@@ -14,7 +14,9 @@ let h: Harness | undefined;
 afterEach(() => h?.close());
 
 const DAY = 86_400_000;
-const START = Date.UTC(2026, 9, 17);
+// Today, not a fixed date: the class store stamps `archived_at` with the real clock, so a fixed
+// start drifts away from it and the archived-class test began failing weeks after it was written.
+const START = Date.now();
 
 /** The real clean-up job, wired as in production, on a clock the test can move. */
 const drops: (() => Promise<void>)[] = [];
