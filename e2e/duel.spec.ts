@@ -1,12 +1,18 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { CONSENT_STATEMENTS, CONSENT_VERSION } from '@heist/shared';
 
 const ADMIN = 'http://localhost:8081/api';
 const headers = { 'x-heist-admin': '1' };
 const E2E_ADMIN = { email: 'e2e-admin@school.test', password: 'e2e-only-not-a-real-secret' };
 
+// Each student is a whole game rendered in software on the CPU: close them after the test, or they
+// keep running under the next tests (and a retry) and starve them of CPU.
+const contexts: BrowserContext[] = [];
+test.afterEach(() => Promise.all(contexts.splice(0).map((c) => c.close())));
+
 async function student(browser: Browser, name: string, code: string): Promise<Page> {
   const context = await browser.newContext();
+  contexts.push(context);
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] pageerror`, e.message));
   page.on(
