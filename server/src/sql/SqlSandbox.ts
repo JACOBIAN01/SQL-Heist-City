@@ -164,7 +164,10 @@ function authorize(action: number, arg1: string | null, arg2: string | null): nu
     case constants.SQLITE_RECURSIVE:
       return constants.SQLITE_OK;
     case constants.SQLITE_READ:
-      return arg1?.startsWith('pragma_') ? constants.SQLITE_DENY : constants.SQLITE_OK;
+      // SQLite passes the name as the student typed it, so compare without case.
+      return arg1?.toLowerCase().startsWith('pragma_')
+        ? constants.SQLITE_DENY
+        : constants.SQLITE_OK;
     case constants.SQLITE_FUNCTION:
       return arg2 && DENIED_FUNCTIONS.has(arg2.toLowerCase())
         ? constants.SQLITE_DENY

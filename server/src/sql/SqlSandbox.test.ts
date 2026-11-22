@@ -97,6 +97,16 @@ describe('SqlSandbox: security', () => {
     expect(errorCode(() => make().query(sql))).toBe(code);
   });
 
+  // Found by the nightly fuzzer: SQLite reports the name as typed, so the check must ignore case.
+  it.each([
+    'SELECT * FROM pRAgmA_DATAbasE_LISt',
+    'WITH c AS (SELECT 1) SELECT * FROM PRAGMA_DATABASE_LIST',
+    "SELECT * FROM Pragma_Table_Info('accounts')",
+  ])('blocks mixed-case pragma functions in query and plan: %j', (sql) => {
+    expect(errorCode(() => make().query(sql))).toBe('not_allowed');
+    expect(errorCode(() => make().plan(sql))).toBe('not_allowed');
+  });
+
   it('caps generated strings instead of allocating them', () => {
     // Over-limit printf never builds a 100 MB string: older SQLite returns NULL, newer ones
     // (Node 26.11+) stop with "string or blob too big". Either way the cap holds.
