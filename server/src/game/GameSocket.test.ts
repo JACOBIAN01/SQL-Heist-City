@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import {
   Button,
@@ -68,6 +68,47 @@ async function connect() {
     ws.send(encodeClientMessage({ t: 'join', protocol, name, ticket: '' }));
   return { ws, messages, closed, waitFor, join };
 }
+
+describe('GameSocket: heartbeat', () => {
+  // A busy page sends no pings of its own, but its browser still answers protocol pings.
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])(
+    'a client whose browser answers pings (%s) stays in the match: %i player(s)',
+    async (autoPong, left) => {
+      let now = 0;
+      const idleMatch = new Match({
+        map: TEST_MAP,
+        settings: { ...DEFAULT_MATCH_SETTINGS, idleTimeoutMs: 1_000 },
+        now: () => now,
+      });
+      const idleHttp = createServer();
+      const idleSocket = attachGameSocket(idleHttp, idleMatch, { heartbeatMs: 20 });
+      await new Promise<void>((resolve) => idleHttp.listen(0, '127.0.0.1', resolve));
+      const ws = new WebSocket(
+        `ws://localhost:${(idleHttp.address() as AddressInfo).port}/ws/game`,
+        { autoPong },
+      );
+      clients.push(ws);
+      await new Promise<void>((resolve) => ws.on('open', () => resolve()));
+      ws.send(
+        encodeClientMessage({ t: 'join', protocol: PROTOCOL_VERSION, name: 'Ben', ticket: '' }),
+      );
+      await vi.waitFor(() => expect(idleMatch.players.size).toBe(1));
+      // Five idle timeouts pass with no message from the page, a heartbeat or two inside each.
+      for (let i = 0; i < 10; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        now += 500;
+        idleMatch.step();
+      }
+      expect(idleMatch.players.size).toBe(left);
+      ws.terminate();
+      await idleSocket.close();
+      await new Promise((resolve) => idleHttp.close(resolve));
+    },
+  );
+});
 
 describe('GameSocket', () => {
   it('welcomes a joining client and registers the player', async () => {

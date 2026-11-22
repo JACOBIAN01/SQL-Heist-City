@@ -18,6 +18,8 @@ Binary frames for high-rate data, JSON frames (`{t, ...}`) for rare messages. Fi
 | `challenge_abandon` | event | ref |
 | `ping` | 1 Hz | t |
 
+A player not heard from for `idleTimeoutMs` (default 15 s) is dropped. Besides the client's own `ping`, the server sends a WebSocket protocol ping to each joined client every 5 s, and the pong counts as a sign of life. The browser's network layer answers it even while the page's main thread is busy, so a slow laptop that freezes while building the city or compiling shaders keeps its seat. Only a dead connection idles out.
+
 ### Server → Client
 | Type | Rate | Payload |
 |---|---|---|

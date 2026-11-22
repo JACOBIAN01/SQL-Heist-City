@@ -29,6 +29,8 @@ export interface GameSocketOptions {
   readonly classId?: number;
   /** Unsent bytes allowed to queue for one client before it is dropped as too slow. */
   readonly maxBufferedBytes?: number;
+  /** How often a joined client gets a WebSocket protocol ping (its pong keeps it from idling out). */
+  readonly heartbeatMs?: number;
 }
 
 export interface GameSocket {
@@ -174,7 +176,18 @@ export function serveGameConnection(
       }
     });
 
+    // Liveness from the browser's network layer, not the page: a protocol ping is answered even
+    // while the page's main thread is busy (a slow laptop building the city or compiling shaders
+    // can freeze it for longer than the idle timeout), so only a dead connection idles out.
+    const heartbeat = setInterval(() => {
+      if (playerId !== undefined && socket.readyState === socket.OPEN) socket.ping();
+    }, options.heartbeatMs ?? 5_000);
+    socket.on('pong', () => {
+      if (playerId !== undefined) match.touch(playerId);
+    });
+
     socket.on('close', () => {
+      clearInterval(heartbeat);
       clearTimeout(joinTimer);
       if (playerId !== undefined) match.leave(playerId);
       hooks.onClosed?.();
