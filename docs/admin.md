@@ -22,7 +22,7 @@ Express (REST API; serves the built React UI under `/admin/`, with `/` redirecti
 8. **Pools** — named question sets (e.g. "Week 3: JOINs") assignable to rooms/matches (classroom mode).
 9. **Audit log** — who changed what, when.
 10. **Analytics** — solve rate, median time, wrong-answer rate per question. *(Deferred: needs the game to record attempts — Phase 7+.)*
-11. **Light / dark theme** — one icon toggle (top bar and login page); follows the OS until clicked, then remembered per browser. SQL/JSON editor colours follow the theme.
+11. **Light / dark theme** — one icon toggle (sidebar foot and login page); follows the OS until clicked, then remembered per browser. SQL/JSON editor colours follow the theme.
 12. **Briefs to mark** (Phase 17.11) — the queue of open briefs handed in from the game, from the teacher's own classes (admins: all). Each shows the student's write-up, queries and the rubric; the teacher scores each criterion (0 to its marks) and adds optional feedback; **Save and next** moves to the next one. The first mark adds the brief to the student's profile as one Build item (its weight available, weight × share of the rubric earned); a re-mark moves only the earned marks. `GET /api/briefs?status=&classId=`, `GET /api/briefs/:id`, `POST /api/briefs/:id/mark {marks[], feedback?}`; every mark is audited.
 13. **Hot reload** — after save, calls game server `POST /internal/reload` (shared secret); active challenges keep their original version.
 
@@ -71,3 +71,9 @@ The game server records every class round: where each student stood every 3 s se
 ## Cheat code (Phase 37)
 
 Settings → **Cheat code** (admins only). Choose where it works (`off` by default), record the key combination, and set the code. The code is write-only: it is stored as a scrypt hash, cannot be read back, and never appears in the audit trail (which records only that it changed). Leave the code field empty to keep the current one. Each use is kept as a question with outcome `cheat`; the class's **Learning → Questions** tab lists them (student, question, round, time), and the round replay shows them too. It cannot be switched on without a code.
+
+## Look (Phase 39)
+The console has a formal look of its own and uses nothing from the game's (it never loads the game's `look.css` or its font).
+- **Layout:** a navy sidebar groups the pages under **Teaching** (Classes, Briefs to mark), **Content** (Questions, Pools, My heists, Concepts, Import / Export) and **System** (Settings; Audit log and Users for admins; Privacy). Who is signed in, the theme switch and Sign out sit at its foot. Below 900 px the sidebar slides over the page from a menu button and closes when a page is picked.
+- **Tokens:** `admin/ui/src/styles.css` holds every colour as a custom property: neutral slate surfaces and one blue accent. The light theme, the dark theme and the OS-dark ("System") block share the same names. `theme/tokens.test.ts` keeps the OS-dark block identical to the dark theme and holds every text and status colour to WCAG AA (4.5:1) on each surface, in both themes.
+- **Pieces:** the system font at 14 px; a page header (title, description and a rule); white cards with a hairline border; tables with sticky uppercase heads, hover rows and tabular figures; focus rings on every control; pill badges; underlined tabs. Fieldsets scroll sideways instead of widening the page on a phone.

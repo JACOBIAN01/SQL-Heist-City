@@ -16,6 +16,9 @@ Weapon, heal, ammo, vault and cash icons come from [game-icons.net](https://game
 
 Files live in `client/src/ui/icons/svg/`.
 
+## Fonts
+[Oswald](https://github.com/googlefonts/OswaldFont), copyright 2016 The Oswald Project Authors, licensed under the [SIL Open Font License 1.1](https://openfontlicense.org). Used for the game's headings, labels and numbers (Phase 39). Bundled unmodified as the Google Fonts latin and latin-ext WOFF2 subsets in `client/src/ui/style/fonts/`, with the licence text beside them (`OFL.txt`). The admin console uses the system font only.
+
 ## Characters and animations
 The player model and its animations are from [Quaternius](https://quaternius.com), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain; credit not required but given gladly):
 - **Universal Base Characters** (Superhero male and female, hairstyles)

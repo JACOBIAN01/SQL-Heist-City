@@ -132,7 +132,7 @@ Preview: `kit.html?city&lod` shows the city as streamed from its centre, with fo
 
 ## Day and night (Phase 8.5)
 - **The clock:** the hour comes from the match clock, so every player sees the same sky and nothing new is sent. `hourAt(serverMs, AtmosphereSettings)` uses `dayMinutes` (30) and `startHour` (9) from `shared/src/config/atmosphere.ts` (defaults only), so a 15-minute round runs from morning into the evening.
-- **The sky model:** `skyAt(hour)` (`render/dayNight.ts`, pure) blends keyframes (night, pre-dawn, dawn, morning, noon, afternoon, dusk, evening) into a `SkyState`, which holds:
+- **The sky model:** `skyAt(hour)` (`render/dayNight.ts`, pure) blends keyframes (night, pre-dawn, dawn, morning, noon, a golden afternoon at 16:00 and 17:30, sunset, a pink-violet dusk at 19:20, evening; warmed in 39.9) into a `SkyState`, which holds:
   - the light's colour, intensity and direction (the sun by day; the moon, opposite it, by night; never below 0.25 elevation, so shadows stay finite);
   - the hemisphere fill;
   - the zenith and horizon colours;
@@ -150,7 +150,7 @@ Preview: `kit.html?city&lod` shows the city as streamed from its centre, with fo
 
 ## Post-processing (Phase 8.6)
 `PostFx` (`render/PostFx.ts`) chains render → bloom (`UnrealBloomPass`) → output (tone mapping and colour space) → FXAA.
-- **Bloom:** works at half resolution with a high threshold (0.82), so only really bright things glow: the sun, lit windows at night, muzzle flashes. Its strength follows the sky's `night` factor, 0.22 by day and 0.75 at night.
+- **Bloom:** works at half resolution with a high threshold (0.82), so only really bright things glow: the sun, lit windows at night, muzzle flashes. Its strength follows the sky's `night` factor, 0.26 by day and 0.8 at night (raised slightly in 39.9).
 - **Quality levels:** `high` (bloom + FXAA), `fxaa`, `off` (plain render, where the canvas's MSAA does the edges).
 - **Frame budget:** `FrameBudget` averages frame times over 3 s windows. If a window averages over 18 ms (60 fps plus a little slack), the game steps one rung down the `QualityLadder` and logs it. Single spikes, such as a chunk being built, do not count.
 - **The ladder** (8.11): bloom + FXAA at up to 2× pixels → FXAA at 2× → FXAA at 1.5× → off at 1.5× → off at 1×. Effects go first; resolution goes in two steps, because on a high-DPI laptop screen 2× pixels is the costliest thing of all and 1.5× still looks sharp. Rungs that change nothing on this screen are skipped (a 1× screen has three).
@@ -244,7 +244,24 @@ Which picture a reward shows (pop-up, task menu, weapon bar) is a setting, not c
 - **Model:** `shared/src/settings/playerSettings.ts` (zod; look, audio, graphics, keys, access, gamepad, touch, locale). Keys store only what differs from `DEFAULT_KEYS`. `SettingsStore` (Observer) keeps it in `localStorage` and, signed in, on the account (`GET/PUT /auth/player/settings`, newest `updatedAt` wins). `startSettings()` (`settings/bootstrap.ts`) runs on the menu, game, practice and assessment pages.
 - **Keys:** the game thinks in actions. `Bindings` maps action → key codes live; `InputSampler` and `Hotkeys` take bindings and also accept actions from a gamepad or touch (`setActionHeld`, `setStick`, `look`, `trigger`).
 - **Panel:** `ui/settings/SettingsPanel.ts` only edits the store (Mediator). Esc is reserved and cannot be bound.
-- **Accessibility:** CSS sizes are rem; colours are `--c-good/bad/warn/info/accent` with the original colours as fallbacks, so the default palette is unchanged. Palettes are tested for WCAG contrast and colour-vision distinguishability. `CaptionedAudio` (Decorator) writes captions for sounds that matter. Structural checks use `axe-core` in tests.
+- **Accessibility:** CSS sizes are rem; colours are `--c-good/bad/warn/info/accent`. The default palette sets none of them, so the look's `--gx-*` fallbacks (equal to `PALETTES.default`; a test checks) are its colours, and the other palettes override them. Palettes are tested for WCAG contrast and colour-vision distinguishability. `CaptionedAudio` (Decorator) writes captions for sounds that matter. Structural checks use `axe-core` in tests.
 - **Devices:** `GamepadAdapter` and `TouchControls` call the same actions as keys.
 - **Language:** `i18n/en.ts` is the source (`MessageKey`); `hi.ts` may be partial and falls back per key. Add a string: add it to `en.ts`, use `t('key')`. Question text is not translated (it comes from the database).
 
+
+## Visual identity (Phase 39)
+Menus, HUD, panels, the SQL pop-up, maps and the share card share one look: a crime city at sunset. It takes its mood from open-world crime games and borrows nothing specific from any: no logos, lettering, place names or HUD layout of a real game. The death screen still says "YOU DIED".
+- **Tokens:** `ui/style/look.css` (imported once by `entry.ts` and by each preview page) defines the `--gx-*` custom properties. They cover:
+  - surfaces: ink, panel, dense and solid panels, lines;
+  - meaning colours (`--gx-text/muted/accent/good/bad/warn/info`), each `var(--c-*, fallback)` so palettes still apply, plus washes mixed from them;
+  - the sunset gradient and two skyline silhouettes (inline SVG, no requests);
+  - type faces, square corners (`--gx-radius` 2px), the amber top bar `--gx-bar` and shadows;
+  - motion: `--gx-fast` and `--gx-slow` with the keyframes `gx-rise/fade/slide-in/drop/wipe`.
+  Every client stylesheet uses them. `look.test.ts` fails on a `var(--gx-…)` that `look.css` does not define and on a stylesheet with unbalanced brackets.
+- **Type:** headings, labels, numbers and buttons use Oswald, condensed and bold, mostly uppercase. It is bundled as two WOFF2 subsets (latin and latin-ext, about 40 KB together, `font-display: swap`) in `ui/style/fonts/` with its OFL licence. Body text stays in the system face. Canvas text (minimap, full map, share card) uses the same face through `MAP_FONT` and `CARD_DISPLAY_FONT`, and the share card paints again once the font has loaded.
+- **Colour:** an amber accent (`#ffa31a`) on near-black glass; green for money and success, red for damage, amber-yellow for warnings and wanted stars, cyan for information. The default palette in `settings/palettes.ts` holds these colours. High contrast and the colour-vision palettes override them as before.
+- **Shapes:** square panels marked by a coloured edge (a 3–4 px top bar or left border) instead of rounded cards. The health bar is skewed. Nothing uses `backdrop-filter`, so panels over the 3D view cost nothing per frame.
+- **Menus:** the menu pages sit under a sunset gradient with a low sun and two layers of skyline. Menu buttons are rows whose edge lights up and steps in on hover.
+- **The city:** a warmer day with a long golden hour (39.9); see Day and night.
+- **Motion:** entrances are short (140–320 ms) and animate only opacity and transform. `prefers-reduced-motion` and the game's own less-motion setting (`data-reduced-motion`) turn them off.
+- **Previews without a server:** `sounds.html`, `missions.html`, `story.html`, `card.html`, `sql-demo.html` and `kit.html?hour=17`.
