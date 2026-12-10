@@ -2,6 +2,7 @@ import type { I18n } from '../../i18n/I18n';
 import type { MessageKey } from '../../i18n/en';
 import { h } from '../dom';
 import {
+  CARD_DISPLAY_FONT,
   CARD_HEIGHT,
   CARD_WIDTH,
   buildCard,
@@ -72,7 +73,13 @@ export class ShareCardView {
     const ctx = this.canvas.getContext('2d');
     this.round = input.round;
     this.ready = ctx !== null;
-    if (ctx) drawCard(ctx as unknown as Pen, buildCard(input, options));
+    if (ctx) {
+      const card = buildCard(input, options);
+      const paint = () => drawCard(ctx as unknown as Pen, card);
+      paint();
+      // The display face may still be on its way on a first round: paint again once it is in.
+      document.fonts?.load(CARD_DISPLAY_FONT).then(paint, () => undefined);
+    }
     this.draw();
   }
 

@@ -1,6 +1,6 @@
 import type { GameMap } from '@heist/shared';
 import { h } from '../dom';
-import { drawMarker, MAP_COLOURS } from './markerArt';
+import { drawMarker, MAP_COLOURS, MAP_FONT } from './markerArt';
 import { pinToRim, project, type Marker } from './minimapModel';
 
 /** Minimap size on screen (CSS px) and how much of the world it shows (m, centre to rim). */
@@ -118,7 +118,7 @@ export class MinimapView {
     const north = project(0, -1, player.yaw, 1);
     const len = Math.hypot(north.x, north.y) || 1;
     ctx.fillStyle = COLOURS.player;
-    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.font = `bold 11px ${MAP_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('N', (north.x / len) * (r - 9), (north.y / len) * (r - 9));

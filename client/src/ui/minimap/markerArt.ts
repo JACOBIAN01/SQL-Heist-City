@@ -1,11 +1,14 @@
 import type { MapPoint, Marker } from './minimapModel';
 
-/** Map colours shared by the minimap and the full-screen map. */
+/** Map colours shared by the minimap and the full-screen map (warm greys and amber banks, 39.8). */
+/** The bundled display face (ui/style/look.css) for labels on both maps. */
+export const MAP_FONT = "Oswald, 'Arial Narrow', sans-serif";
+
 export const MAP_COLOURS = {
-  street: '#2b2f36',
-  sidewalk: '#5a5f68',
-  building: '#8a8f99',
-  bankRing: '#ffd34d',
+  street: '#26252a',
+  sidewalk: '#55525a',
+  building: '#8f8a82',
+  bankRing: '#ffa31a',
   alert: '#ff4d4d',
   safehouse: '#3ddc84',
   hospital: '#e5484d',
@@ -37,7 +40,7 @@ export function drawMarker(
 ): void {
   const label = (text: string, colour: string, size: number) => {
     ctx.fillStyle = colour;
-    ctx.font = `bold ${size}px system-ui, sans-serif`;
+    ctx.font = `bold ${size}px ${MAP_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, at.x, at.y + 0.5);
@@ -178,7 +181,7 @@ function drawBank(ctx: CanvasRenderingContext2D, m: Marker, at: MapPoint, now: n
     ctx.stroke();
   }
   ctx.fillStyle = open ? '#15181d' : MAP_COLOURS.bankRing;
-  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.font = `bold 10px ${MAP_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(m.tier ?? ''), at.x, at.y + 0.5);

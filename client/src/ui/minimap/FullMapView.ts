@@ -1,7 +1,7 @@
 import { theme } from '../../theme/theme';
 import { BANK_LAYOUTS, type CityLayout, type GameMap } from '@heist/shared';
 import { h } from '../dom';
-import { drawMarker, MAP_COLOURS } from './markerArt';
+import { drawMarker, MAP_COLOURS, MAP_FONT } from './markerArt';
 import type { MapPoint, Marker } from './minimapModel';
 import { streetPlanCanvas } from './MinimapView';
 
@@ -142,7 +142,7 @@ export class FullMapView {
     ctx.restore();
     // North.
     ctx.fillStyle = MAP_COLOURS.player;
-    ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.font = `bold 14px ${MAP_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillText('N ↑', fit.ox + fit.half * fit.scale, fit.oy + 4);
@@ -152,7 +152,7 @@ export class FullMapView {
   private caption(ctx: CanvasRenderingContext2D, m: Marker, at: MapPoint): void {
     const text = captionFor(m);
     if (!text) return;
-    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.font = `600 12px ${MAP_FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 3;
@@ -195,7 +195,7 @@ export function drawDistricts(
   ctx.strokeStyle = 'rgba(0,0,0,0.75)';
   for (const d of city.districts) {
     const at = toScreen(fit, d.x, d.z);
-    ctx.font = '700 15px system-ui, sans-serif';
+    ctx.font = `700 15px ${MAP_FONT}`;
     if (!known(d.id)) {
       ctx.fillStyle = 'rgba(255,255,255,0.35)';
       ctx.fillText('?', at.x, at.y);
@@ -206,7 +206,7 @@ export function drawDistricts(
     ctx.fillText(d.name.toUpperCase(), at.x, at.y);
     if (!d.landmark) continue;
     const l = toScreen(fit, d.landmark.x, d.landmark.z);
-    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.font = `600 11px ${MAP_FONT}`;
     ctx.strokeText(`★ ${d.landmark.name}`, l.x, l.y);
     ctx.fillStyle = '#fff';
     ctx.fillText(`★ ${d.landmark.name}`, l.x, l.y);

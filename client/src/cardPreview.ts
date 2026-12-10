@@ -1,4 +1,4 @@
-import { buildCard, drawCard, type Pen } from './ui/share/shareCard';
+import { CARD_DISPLAY_FONT, buildCard, drawCard, type Pen } from './ui/share/shareCard';
 import './ui/style/look.css';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -34,5 +34,6 @@ const card = buildCard(
   },
   { showQuery: true, maxQueryLines: 8 },
 );
+await document.fonts.load(CARD_DISPLAY_FONT);
 drawCard(canvas.getContext('2d') as unknown as Pen, card);
 document.title = 'ready';

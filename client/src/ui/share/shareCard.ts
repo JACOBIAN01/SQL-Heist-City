@@ -105,14 +105,20 @@ export interface Pen {
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1350;
 const PAD = 72;
+/** The game's look (39.8): near-black, warm white, sunset amber, cash green. */
 const COLORS = {
-  bg: '#12161d',
-  panel: '#1c232e',
-  text: '#f2f4f8',
-  muted: '#9aa6b8',
-  accent: '#4da3ff',
-  good: '#7be08f',
+  bg: '#0b0a0d',
+  panel: '#17151b',
+  text: '#f4f1ea',
+  muted: '#b9b2a5',
+  accent: '#ffa31a',
+  good: '#72d572',
 };
+/** The bundled display face (ui/style/look.css), for the title, labels and figures. */
+const DISPLAY = "Oswald, 'Arial Narrow', sans-serif";
+const BODY = 'system-ui, sans-serif';
+/** Asked for before drawing, so a first card does not fall back to another face. */
+export const CARD_DISPLAY_FONT = `700 84px ${DISPLAY}`;
 
 /** Cuts a line to fit `width`, ending in an ellipsis. */
 export function fit(pen: Pen, text: string, width: number): string {
@@ -128,7 +134,9 @@ export function drawCard(pen: Pen, card: CardModel): void {
   pen.fillStyle = COLORS.bg;
   pen.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
   pen.fillStyle = COLORS.accent;
-  pen.fillRect(0, 0, CARD_WIDTH, 16);
+  pen.fillRect(0, 0, CARD_WIDTH, 24);
+  // An amber stroke under the title, as on the game's menus.
+  pen.fillRect(PAD, 166, 120, 6);
   pen.textBaseline = 'alphabetic';
   pen.textAlign = 'left';
   let y = 150;
@@ -138,9 +146,9 @@ export function drawCard(pen: Pen, card: CardModel): void {
     pen.fillText(fit(pen, text, width), x, y);
     y += gap;
   };
-  line(card.title, '700 44px system-ui, sans-serif', COLORS.accent, 64);
-  line(card.round, '500 36px system-ui, sans-serif', COLORS.muted, 90);
-  line(card.name, '700 84px system-ui, sans-serif', COLORS.text, 120);
+  line(card.title.toUpperCase(), `700 52px ${DISPLAY}`, COLORS.accent, 64);
+  line(card.round, `500 36px ${BODY}`, COLORS.muted, 90);
+  line(card.name, `700 96px ${DISPLAY}`, COLORS.text, 120);
 
   // The numbers, side by side.
   const colWidth = inner / Math.max(1, card.stats.length);
@@ -150,20 +158,20 @@ export function drawCard(pen: Pen, card: CardModel): void {
     y = top;
     line(
       s.label.toUpperCase(),
-      '600 26px system-ui, sans-serif',
+      `600 28px ${DISPLAY}`,
       COLORS.muted,
-      52,
+      66,
       x,
       colWidth - 16,
     );
-    line(s.value, '700 54px system-ui, sans-serif', COLORS.text, 0, x, colWidth - 16);
+    line(s.value, `700 64px ${DISPLAY}`, COLORS.text, 0, x, colWidth - 16);
   });
   y = top + 130;
 
   if (card.awards.length > 0) {
-    line('AWARDS', '600 26px system-ui, sans-serif', COLORS.muted, 52);
+    line('AWARDS', `600 28px ${DISPLAY}`, COLORS.muted, 52);
     for (const a of card.awards.slice(0, 4))
-      line(`★ ${a}`, '600 40px system-ui, sans-serif', COLORS.good, 58);
+      line(`★ ${a}`, `600 42px ${DISPLAY}`, COLORS.good, 58);
     y += 36;
   }
 
@@ -175,7 +183,7 @@ export function drawCard(pen: Pen, card: CardModel): void {
     y += 24;
     line(
       card.query.heading.toUpperCase(),
-      '600 26px system-ui, sans-serif',
+      `600 28px ${DISPLAY}`,
       COLORS.muted,
       44,
       PAD + 32,
@@ -183,7 +191,7 @@ export function drawCard(pen: Pen, card: CardModel): void {
     );
     line(
       card.query.detail,
-      '500 30px system-ui, sans-serif',
+      `500 30px ${BODY}`,
       COLORS.text,
       56,
       PAD + 32,
@@ -195,5 +203,5 @@ export function drawCard(pen: Pen, card: CardModel): void {
 
   pen.textAlign = 'left';
   y = CARD_HEIGHT - 72;
-  line(card.footer, '500 30px system-ui, sans-serif', COLORS.muted, 0);
+  line(card.footer, `500 30px ${BODY}`, COLORS.muted, 0);
 }
