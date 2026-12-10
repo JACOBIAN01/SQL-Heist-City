@@ -55,6 +55,7 @@
 | 35 | Polish | 🟨 |
 | 36 | GTA scorecard gate | 🟨 |
 | 37 | Cheat code (owner's skip) | ✅ done (owner to set the real code) |
+| 39 | Visual identity: a crime-city look for the game, a formal admin | 🟦 in progress |
 
 ---
 ## Phase 0 — Docs & scaffold  ✅
@@ -659,3 +660,24 @@ Requested by the owner (2026-12-10): production is built only as images in GitHu
 | 38.9 | One container (owner, 2026-12-11: the owner's platform takes an image and a port, nothing else): the image with no argument runs every part behind one port (`server/src/allInOne/`), SQLite and generated secrets in `/data`, content seeded at start, first admin printed once; the admin UI moved under `/admin`; the Google client pasted in the admin (Settings) instead of the environment | the image alone, started with no argument, serves the page, admin, sign-in and game on 8080 | 🟨 local run passes (268 questions, admin sign-in, Google redirect from the saved client, game socket through `/at/<port>`, restart keeps data, secrets and admin, clean stop); found and fixed `/at/<own port>` answering 404 with `MATCH_WORKERS=0`, which also hit browsers on Kubernetes |
 | 38.8 | One image for everything (owner, 2026-12-11): `ghcr.io/jacobian01/sql-heist-city` run as `server`, `admin`, `web` or `seed` (`scripts/container-entrypoint.sh`); the game page served by Node (`server/src/web/StaticSite.ts`, nginx's rules, brotli/gzip copies made at build) instead of nginx; Kubernetes, compose, CI, deploy scripts and docs use it | every part passes the smoke test from the one image and the local cluster runs on it | ✅ 2026-12-11: `scripts/smoke-image.sh` passes for server, admin and web (read-only, uid 1000, `heist health`, clean SIGTERM; the page and a brotli script for web); on minikube every Deployment and the seed job run `sql-heist-city:local-…` with their argument: the page through ingress-nginx (brotli assets, 404 for a missing asset, deep links), admin sign-in across two replicas with 268 questions, three signed-in bots joined and left (tick p99 2.2 ms); staging dry run as `heist-deployer` passes. Web pod: ~55 MiB, requests 64Mi, limit 192Mi |
 
+
+---
+## Phase 39 — Visual identity: a crime-city look for the game, a formal admin  🟦
+Requested by the owner (2026-12-11): the whole game in a bold, sunlit, open-world crime style (inspired by the genre GTA V defined, not a copy of it: no Rockstar logo, lettering, place names or HUD layout), every mechanic unchanged; the admin panel kept apart in a formal, professional style. Look only: no rule, number or message changes. The accessibility palettes (22.3), "less motion" and the budgets (first load < 8 MB, 60 fps) still hold.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 39.1 | Look tokens (`client/src/ui/style/look.css`: surfaces, type, shape, motion) and a bundled display face (Oswald, OFL, 40 KB) on every game page | tokens load on the menu, game, practice and assessment pages | ⬜ |
+| 39.2 | Warmer default palette (sunset amber accent, cash green, coral danger) | palette tests (4.5:1 on the panel) pass | ⬜ |
+| 39.3 | Menu, sign-in and waiting room: sunset sky over a skyline, menu-list buttons | every menu screen uses the look | ⬜ |
+| 39.4 | Settings, profile, skills, journal and share panels | every panel uses the look | ⬜ |
+| 39.5 | HUD: cash, health, weapons, timer, feed, prompts, scenes, results, badges | the HUD uses the look; no per-frame cost added | ⬜ |
+| 39.6 | SQL pop-up: frame, type, buttons, tiles | the pop-up uses the look; editor colours unchanged | ⬜ |
+| 39.7 | Tutorial card and touch controls | both use the look | ⬜ |
+| 39.8 | Minimap, full map and share card drawn in the look | canvas colours and type match | ⬜ |
+| 39.9 | The city's light: warmer, longer golden hours; dusk bloom | `dayNight` tests pass; frame budget unchanged | ⬜ |
+| 39.10 | Admin: formal tokens and type (neutral slate, one blue accent, light and dark) | admin pages read as one product | ⬜ |
+| 39.11 | Admin: grouped sidebar navigation that folds on a phone | every page reachable; tests pass | ⬜ |
+| 39.12 | Admin: page headers, tables, forms, badges, tabs, notices | every page uses them | ⬜ |
+| 39.13 | Docs: `frontend.md` "Visual identity", `admin.md` "Look", credits | docs match what runs | ⬜ |
+| 39.14 | Review: `npm run ci`, axe, phone and desktop checks of the game and admin | CI green; checked at 375 px and desktop | ⬜ |
