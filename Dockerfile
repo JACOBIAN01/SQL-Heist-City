@@ -14,7 +14,9 @@ ARG NODE_IMAGE=node:24-slim
 ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.27-alpine
 
 # --- everything needed to build ------------------------------------------------------------------
-FROM ${NODE_IMAGE} AS build
+# Runs on the builder's own platform: its output (the UI bundles) is the same for every
+# architecture, so a multi-arch build does not emulate Vite.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/
