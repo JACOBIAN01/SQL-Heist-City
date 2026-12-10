@@ -17,6 +17,12 @@ export interface AdminAppDeps {
   readonly uiDistDir?: string;
   /** Per-address limits (Phase 18.2): every /api call, and the sign-in routes on top. */
   readonly limits?: { readonly api: KeyedLimiter; readonly auth: KeyedLimiter };
+  /**
+   * Behind our own proxy (ingress, load balancer): take the client's address from the first
+   * `X-Forwarded-For` entry, as the game server does with `TRUST_PROXY=1`. Without it every
+   * request would come from the proxy and a whole class would share one rate limit.
+   */
+  readonly trustProxy?: boolean;
 }
 
 // SOLID: D (Dependency Inversion) — Why: the app is assembled from injected
@@ -26,7 +32,7 @@ export interface AdminAppDeps {
 export function createAdminApp(deps: AdminAppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 'loopback');
+  app.set('trust proxy', deps.trustProxy ? true : 'loopback');
   app.use(express.json({ limit: '5mb' }));
   if (deps.limits) app.use(limitRequests(deps.limits));
 

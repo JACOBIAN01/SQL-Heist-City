@@ -55,6 +55,7 @@ const admin = buildAdmin(
   {
     secureCookies: process.env.NODE_ENV === 'production',
     rateLimits: rateLimitsFrom(process.env.RATE_LIMITS),
+    trustProxy: process.env.TRUST_PROXY === '1',
     sessionTtlMs: 12 * 60 * 60 * 1000,
     uiDistDir: fileURLToPath(new URL('../ui/dist', import.meta.url)),
     ...(playerAuth ? { playerAuth } : {}),

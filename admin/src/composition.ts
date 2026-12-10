@@ -67,6 +67,8 @@ export interface AdminConfig {
   readonly gameServer?: { readonly url: string; readonly secret: string };
   /** Per-address request limits; the defaults when absent. */
   readonly rateLimits?: RateLimits;
+  /** Count the client's address from `X-Forwarded-For` (`TRUST_PROXY=1`, behind our own proxy). */
+  readonly trustProxy?: boolean;
 }
 
 export interface AdminOverrides {
@@ -195,6 +197,7 @@ export function buildAdmin(
   const limits = config.rateLimits ?? DEFAULT_RATE_LIMITS;
   const app = createAdminApp({
     logger,
+    ...(config.trustProxy ? { trustProxy: true } : {}),
     limits: {
       api: new KeyedLimiter(limits.adminApiPerIp, now),
       auth: new KeyedLimiter(limits.authPerIp, now),

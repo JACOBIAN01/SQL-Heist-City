@@ -21,6 +21,7 @@ export async function startAdmin(
     playerAuth?: AdminConfig['playerAuth'];
     /** Request limits; by default high enough that only the limit tests reach them. */
     rateLimits?: AdminConfig['rateLimits'];
+    trustProxy?: boolean;
     gameControl?: GameControl;
   } = {},
 ) {
@@ -34,6 +35,7 @@ export async function startAdmin(
       sessionTtlMs: 60 * 60 * 1000,
       ...(options.gameServer ? { gameServer: options.gameServer } : {}),
       ...(options.playerAuth ? { playerAuth: options.playerAuth } : {}),
+      ...(options.trustProxy ? { trustProxy: true } : {}),
       rateLimits: options.rateLimits ?? {
         ...DEFAULT_RATE_LIMITS,
         adminApiPerIp: { burst: 100_000, perMinute: 1_000_000 },
