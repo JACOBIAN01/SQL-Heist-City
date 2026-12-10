@@ -1,7 +1,7 @@
 import type { AdminUser, Role, UpdateUserRequest } from '@heist/shared';
 import type { PasswordHasher } from './PasswordHasher';
 import type { SessionStore } from './SessionStore';
-import { toPublic, type UserRepository } from './UserRepository';
+import { DuplicateEmailError, toPublic, type UserRepository } from './UserRepository';
 
 export type LoginOutcome =
   { readonly ok: true; readonly user: AdminUser; readonly token: string } | { readonly ok: false };
@@ -71,6 +71,13 @@ export class AuthService {
     password: string | undefined,
   ): Promise<AdminUser | undefined> {
     if ((await this.users.count()) > 0 || !email || !password) return undefined;
-    return this.createUser(email, password, 'admin');
+    try {
+      return await this.createUser(email, password, 'admin');
+    } catch (err) {
+      // Several replicas start on an empty database at once (Kubernetes): one creates the
+      // admin, the others find it made and carry on.
+      if (err instanceof DuplicateEmailError) return undefined;
+      throw err;
+    }
   }
 }

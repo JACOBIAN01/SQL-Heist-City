@@ -121,6 +121,17 @@ describe('auth API', () => {
       await h.admin.auth.ensureInitialAdmin('other@school.test', TEST_PASSWORD),
     ).toBeUndefined();
   });
+
+  it('creates one initial admin when two replicas start at once', async () => {
+    h = await startAdmin();
+    const auth = h.admin.auth;
+    const both = await Promise.all([
+      auth.ensureInitialAdmin('root@school.test', TEST_PASSWORD),
+      auth.ensureInitialAdmin('root@school.test', TEST_PASSWORD),
+    ]);
+    expect(both.filter(Boolean)).toHaveLength(1);
+    expect(await auth.listUsers()).toHaveLength(1);
+  });
 });
 
 describe('ScryptPasswordHasher', () => {
