@@ -19,6 +19,11 @@ async function student(browser: Browser, name: string, code: string): Promise<Pa
     'console',
     (m) => m.type() === 'error' && console.log(`[${name}] console`, m.text().slice(0, 200)),
   );
+  // When a game socket closes, say so: a student turned away shows up here and in the server log.
+  page.on('websocket', (ws) => {
+    if (ws.url().includes('/ws/game'))
+      ws.on('close', () => console.log(`[${name}] game socket closed`));
+  });
   await page.goto('/');
   await page.getByPlaceholder('Test player name').fill(name);
   await page.getByRole('button', { name: 'Dev sign-in' }).click();
