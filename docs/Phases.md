@@ -55,7 +55,7 @@
 | 35 | Polish | 🟨 |
 | 36 | GTA scorecard gate | 🟨 |
 | 37 | Cheat code (owner's skip) | ✅ done (owner to set the real code) |
-| 39 | Visual identity: a crime-city look for the game, a formal admin | 🟦 in progress |
+| 39 | Visual identity: a crime-city look for the game, a formal admin | 🟨 built; waits for the owner's look at it |
 
 ---
 ## Phase 0 — Docs & scaffold  ✅
@@ -680,4 +680,4 @@ Requested by the owner (2026-12-11): the whole game in a bold, sunlit, open-worl
 | 39.11 | Admin: grouped sidebar navigation that folds on a phone | every page reachable; tests pass | ✅ navy sidebar under Teaching, Content and System; on a phone it slides over the page from a menu button and closes when a page is picked. Ten pages checked at 375 px and 1280 px in both themes, no sideways scroll |
 | 39.12 | Admin: page headers, tables, forms, badges, tabs, notices | every page uses them | ✅ one stylesheet for all pages: page header rule under the description, tables with sticky uppercase heads, hover rows and tabular figures, focus rings on every control, pill badges, underlined tabs (the duplicated tab rules are gone), fieldsets that scroll instead of widening the page |
 | 39.13 | Docs: `frontend.md` "Visual identity", `admin.md` "Look", credits | docs match what runs | ✅ frontend.md gains a Visual identity section and correct sky, bloom and palette lines; admin.md gains a Look section and the toggle moves to the sidebar; credits.md lists Oswald (OFL 1.1) |
-| 39.14 | Review: `npm run ci`, axe, phone and desktop checks of the game and admin | CI green; checked at 375 px and desktop | ⬜ |
+| 39.14 | Review: `npm run ci`, axe, phone and desktop checks of the game and admin | CI green; checked at 375 px and desktop | ✅ `npm run ci` green (PostgreSQL tests skip in a worktree); first load 3.5 MB of 8; game and all ten admin pages checked at 375 px and desktop; fixed on the way: the pop-up title on a phone and the health bar under the weapon slots; the admin bundle has no game font or tokens |
