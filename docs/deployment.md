@@ -1,54 +1,167 @@
 # Deployment
 
+Production runs on **Kubernetes from images in GitHub Container Registry (GHCR)** (Phase 38). CI builds
+the images, publishes them, and deploys them; a cluster only ever runs what CI built.
+
 ## Environments
-- **dev:** `npm run dev:*` (server :8080, admin :8081, client :5173); SQLite file `data/dev.db`.
-- **prod:** Docker images behind Caddy for TLS (WSS); the client static behind a CDN; managed PostgreSQL. See `docs/operations.md`.
+- **dev:** `npm run dev:*` (server :8080, admin :8081, client :5173); SQLite file `data/dev.db`. `docker compose up --build` runs the same images with PostgreSQL on one machine.
+- **local cluster:** `deploy/k8s/local-up.sh`, the Kubernetes manifests on minikube with images built locally.
+- **staging:** namespace `heist-staging`; every merge to `main` deploys there.
+- **production:** namespace `heist`; a release tag `v1.2.3` deploys there after approval.
+
+## Images (GHCR)
+`Dockerfile` has one target per service, published for **linux/amd64 and linux/arm64**:
+
+| Image | What | Port | User |
+|---|---|---|---|
+| `ghcr.io/jacobian01/sql-heist-city/server` | game server (matches, class rooms, grading) | 8080 | 1000 |
+| `ghcr.io/jacobian01/sql-heist-city/admin` | admin API and UI, student sign-in, content seed | 8081 | 1000 |
+| `ghcr.io/jacobian01/sql-heist-city/client` | the game page on nginx-unprivileged | 8080 | 101 |
+
+Tags: `sha-<commit>` for every build of `main` (deploys use these: immutable), `main` (latest build of
+main), and on a release tag `1.2.3`, `1.2` and `latest`. Each image has build provenance and an SBOM.
+The Node images hold production packages only, run `node --import tsx` under `tini`, and write only to
+`/tmp` (and `/data` for the game server's content snapshot), so they run with a read-only root
+filesystem. Before anything is published CI starts each image that way (`scripts/smoke-image.sh`):
+health check, user, and a clean exit on SIGTERM.
+
+The pipeline (`.github/workflows/ci.yml`): **verify** (format, lint, types, tests, content, build,
+browser tests, audit, manifests render) → **images** (amd64 smoke test, then the multi-arch publish) →
+**deploy** (`deploy.yml`). Pull requests build and smoke-test without publishing.
+
+**Pulling.** The repository is public; make the three packages public too (GitHub → your profile →
+Packages → each package → Package settings → Change visibility) and clusters pull them with no
+credentials. Kept private, give the cluster a pull secret: set `GHCR_PULL_TOKEN` (a token with only
+`read:packages`) in the GitHub environment and the deploy creates `ghcr-pull`, which every pod uses.
+
+## Kubernetes
+Everything is in `deploy/k8s` (Kustomize; `kubectl` ≥ 1.27, no Helm):
+
+```
+base/          game (1 pod), admin (2), web (2), Services, Ingress, PDBs, NetworkPolicies, the seed CronJob, config
+components/    postgres (in-cluster database), backup (nightly pg_dump), tls (cert-manager)
+overlays/      local, staging, production
+cluster/       one-time setup: namespaces and the CI deployer account; issuer.yaml for TLS
+deploy.sh      render an overlay with a tag and hosts, apply, wait, undo on failure, seed
+```
+
+**Why the game server is one pod.** A match lives in the process's memory, so a second replica would be
+a second, empty city. It uses the `Recreate` strategy: during a deploy players see "Server restarting"
+and rejoin a few seconds later (measured 7 s on minikube). Grow it vertically and with `MATCH_WORKERS`
+(more matches as threads in the same pod); class rooms are already threads. Deploy outside class time.
+The admin and web are stateless (sessions live in PostgreSQL) and roll one pod at a time.
+
+**What every pod gets:** non-root, read-only root filesystem, no capabilities, no service-account
+token, `RuntimeDefault` seccomp, so the namespaces enforce the **restricted** Pod Security Standard.
+Probes on `/health` (`/healthz` for web), a startup probe while migrations run, a 30 s grace period
+(both services shut down cleanly on SIGTERM within 20 s), memory limits and no CPU limit on the game
+server (throttling would stretch the tick). NetworkPolicies let only this app's pods reach the
+database (where the CNI enforces them).
+
+### Cluster setup (once, by a cluster admin)
+1. An ingress controller with a default IngressClass. The Ingress carries ingress-nginx annotations
+   (1 h socket timeouts, 8 MB bodies for question imports); other controllers ignore them. With
+   Traefik nothing else is needed; with others, check the WebSocket timeout and the body-size limit.
+2. TLS: install cert-manager, then `kubectl apply -f deploy/k8s/cluster/issuer.yaml` (Let's Encrypt,
+   HTTP-01 through the app's own Ingress, no e-mail needed).
+3. `kubectl apply -k deploy/k8s/cluster`: the `heist-staging` and `heist` namespaces and in each a
+   `heist-deployer` account that can manage this app in its own namespace and nothing else.
+4. DNS: point the game host and the admin host at the ingress's address. With no domain of your own,
+   a free name from the address works: `heist.<ip-with-dashes>.sslip.io` and
+   `admin.heist.<ip-with-dashes>.sslip.io`.
+
+### Secrets
+`deploy/k8s/make-secrets.sh staging.env you@school.org` writes a fresh env file (random hex values,
+nothing printed) with the keys of the `heist-secrets` Secret: `POSTGRES_PASSWORD`, `DATABASE_URL`,
+`TICKET_SECRET`, `COOKIE_SECRET`, `INTERNAL_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`. Use a different file per environment. Either paste it into the GitHub
+environment secret `APP_ENV` (each deploy syncs it into the namespace), or create it yourself and
+keep it out of GitHub: `kubectl -n heist create secret generic heist-secrets --from-env-file=prod.env`.
+Delete the file afterwards.
+
+### GitHub environments
+In the repository: Settings → Environments → `staging` and `production`:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `KUBE_CONFIG` | `deploy/k8s/kubeconfig-for-ci.sh heist-staging staging.kubeconfig` (and `heist` for production) |
+| Secret | `APP_ENV` | optional, the secrets file above |
+| Secret | `GHCR_PULL_TOKEN` | only if the packages stay private |
+| Variable | `SITE_HOST` | the game's host, e.g. `heist.school.org` |
+| Variable | `ADMIN_HOST` | optional, default `admin.<SITE_HOST>` |
+
+Give `production` required reviewers so a release waits for approval. Until `KUBE_CONFIG` is set the
+deploy job only notes that it skipped, so CI stays green. The cluster's API server must be reachable
+from GitHub's runners (otherwise use a self-hosted runner inside the network).
+
+### Deploying, rolling back
+- **Staging:** merge to `main`.
+- **Production:** `git tag v1.2.0 && git push origin v1.2.0`, then approve the run.
+- **By hand / rollback:** Actions → Deploy → Run workflow, pick the environment and an older tag
+  (`sha-<commit>` or `1.1.0`). From a workstation: `SITE_HOST=heist.school.org deploy/k8s/deploy.sh production sha-<commit>`.
+
+`deploy.sh` applies the overlay with that tag and hosts, waits for PostgreSQL and every deployment, and
+**if any rollout fails it undoes all of them** and exits 1 (rehearsed: an image that cannot be pulled
+went back to the previous version by itself). Then it runs the content seed (new questions only) and
+the seed asks the game server to reload. `DRY_RUN=1` checks the manifests against the cluster and
+changes nothing. Migrations only add, so the previous images always run on the new schema.
+
+### Local cluster
+```
+minikube start && minikube addons enable ingress
+deploy/k8s/local-up.sh
+kubectl -n ingress-nginx port-forward svc/ingress-nginx-controller 8089:80
+```
+Admin http://admin.heist.localhost:8089 (the first admin is in `deploy/k8s/overlays/local/secrets.env`).
+The local cluster runs in production mode, so it serves plain http only to `*.localhost` and students
+need Google sign-in; the game page is http://heist.localhost:8089/?server=http://heist.localhost:8089&account=http://heist.localhost:8089
+(on https the page finds both by itself). Bots can join with the cluster's ticket secret:
+`BOT_TICKET_SECRET=… npm run bot -w @heist/server -- 3 ws://heist.localhost:8089/ws/game`.
 
 ## Config (env)
-`PORT`, `DB_PATH`, `INTERNAL_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (first run), `SESSION_SECRET`, `MAX_PLAYERS`, `LOG_LEVEL`.
+Set in `deploy/k8s/base/config.env` (non-secret) and the `heist-secrets` Secret.
 
-`GAME_ORIGINS` (game server and admin): the comma-separated origins the game page is served from, e.g. `https://heist.school.org`. The game server refuses WebSocket upgrades and lobby/class-status reads whose `Origin` is not listed (or the server's own); in development any localhost page is allowed. Requests without an `Origin` (bots, load tests) are not browser pages and are let through.
-
-`RATE_LIMITS` (game server and admin, optional): JSON over the default limits, e.g. `{"connectionsPerIp":{"burst":600,"perMinute":2000}}` (docs/backend.md, "Rate limits"). `TRUST_PROXY=1`: count the first `X-Forwarded-For` address (only behind your own proxy).
-
-## Containers and local staging (Phase 20.1)
-`Dockerfile` has one target per service: `server` (game), `admin` (API and React UI) and `client` (the game page on nginx). `compose.yaml` runs them with PostgreSQL:
-
-```
-ADMIN_PASSWORD='choose-one' docker compose up --build
-docker compose exec admin npm run db:seed -w @heist/admin     # the 268 questions and 62 concept cards
-curl -X POST -H 'x-internal-secret: local-internal-secret-not-for-production' localhost:8080/internal/reload
-```
-Game http://localhost:8088, game server :8080, admin http://localhost:8081 (`admin@heist.test` and your `ADMIN_PASSWORD`; `DEV_LOGIN=1` for student sign-in without Google). Each service has a health check; the services run as the unprivileged `node` user; the game server's content snapshot lives in a volume. Verified: all four containers healthy, 20 socket bots join, a question is issued and graded through the containerised sandbox, a request from another origin is refused. The compose file is for development and staging: for real use set `NODE_ENV=production`, your own secrets, TLS and `GAME_ORIGINS` (see Secrets).
-
-## Sizing guide (to be measured in Phase 6/10)
-- 100 players/match ≈ 1 core for match worker + grader pool cores; expect ~400 KB/s outbound per match.
-- Scale out by running more game-server processes; lobby assigns matches.
-
-## Operations
-Health `/health`, metrics `/metrics`, backups, logs, releases: see `docs/operations.md`.
-
-## Release checklist
-Tests green · budgets met · `questions:validate` green · migrations applied · backup taken.
+| Variable | Service | Default | Meaning |
+|---|---|---|---|
+| `NODE_ENV` | both | `production` in the images | production enforces secrets, tickets, secure cookies |
+| `PORT` | both | 8080 game, 8081 admin | |
+| `DATABASE_URL` | both | — | PostgreSQL, the system of record (without it: SQLite at `DB_PATH`, development) |
+| `GAME_ORIGINS` | both | localhost in development | comma-separated origins the game page is served from, e.g. `https://heist.school.org`; other origins cannot open sockets or read the lobby |
+| `TRUST_PROXY` | both | off | `1`: the client's address is the first `X-Forwarded-For` entry (only behind your own proxy or ingress) |
+| `TICKET_SECRET` | both | — | signs game tickets; required for the game server in production |
+| `INTERNAL_SECRET` | both | — | admin → game server reloads, and the bearer token for `/metrics` |
+| `COOKIE_SECRET` | admin | `TICKET_SECRET` | student session cookies |
+| `GAME_SERVER_URL` | admin, seed | `http://localhost:8080` | where to send reloads (`http://heist-game:8080` in the cluster) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | admin, seed | — | the first admin, on an empty database only |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | admin | off | student sign-in with Google (docs/identity.md); the redirect is `https://<SITE_HOST>/auth/google/callback` |
+| `ALLOWED_EMAIL_DOMAINS` | admin | any | comma-separated school domains allowed to sign in |
+| `DEV_LOGIN` | admin | off | `1`: sign in by name without Google (never in production) |
+| `MATCH_WORKERS` | game | 0 | N matches, each on its own thread and port, reached through `/at/<port>/` |
+| `MATCH_MAP`, `MATCH_MAX_PLAYERS`, `MATCH_DUMMIES` | game | | the open match |
+| `REQUIRE_TICKET` | game | on in production | `1` refuses players without a ticket outside production too |
+| `SANDBOX_PROCESSES`, `SANDBOX_SPARES` | game | CPUs − 1, 2 | SQL sandbox processes per match thread (about 45 MB each); set them in containers, where Node sees the whole node's CPUs |
+| `SNAPSHOT_PATH` | game | `/data/content-snapshot.db` in the image | the local copy of questions and settings |
+| `RATE_LIMITS` | both | built in | JSON over the default limits, e.g. `{"connectionsPerIp":{"burst":600,"perMinute":2000}}` (docs/backend.md) |
+| `LOG_LEVEL` | both | `info` | |
 
 ## Secrets (Phase 18.5)
 No secret lives in the repository. `scripts/check-secrets.mjs` runs first in `npm run ci` and fails on private keys, cloud and OAuth keys, tokens, database URLs with passwords, tracked `.env` files and random-looking values assigned to `*SECRET*`/`*PASSWORD*`/`*TOKEN*` names in code. CI also runs `npm audit --audit-level=high`: a known high or critical advisory blocks the merge.
 
-Secrets come from the environment (or the host's secret store injecting it):
+Secrets come from the environment; on Kubernetes from the `heist-secrets` Secret (see Kubernetes → Secrets above, which makes them all):
 
 | Secret | Used by | Make it with |
 |---|---|---|
-| `TICKET_SECRET` | game server (required in production), admin (player sign-in) — the same value on both | `openssl rand -base64 32` |
-| `INTERNAL_SECRET` | admin → game server calls — the same value on both | `openssl rand -base64 32` |
-| `COOKIE_SECRET` | admin player-session cookies (defaults to `TICKET_SECRET`; set its own in production) | `openssl rand -base64 32` |
+| `TICKET_SECRET` | game server (required in production), admin (player sign-in) — the same value on both | `openssl rand -hex 32` |
+| `INTERNAL_SECRET` | admin → game server calls — the same value on both | `openssl rand -hex 32` |
+| `COOKIE_SECRET` | admin player-session cookies (defaults to `TICKET_SECRET`; set its own in production) | `openssl rand -hex 32` |
 | `GOOGLE_CLIENT_SECRET` | admin Google sign-in | Google Cloud console |
 | `DATABASE_URL` | both (PostgreSQL, with its password) | your database host |
 | `ADMIN_PASSWORD` | admin, first start only, to create the first admin | a password manager |
 
-In production (`NODE_ENV=production`) both services refuse to start if a required secret is missing, if one is shorter than 32 characters or a development placeholder, or if two are the same. Rotate by setting the new value on both services and restarting them together; tickets last 60 s and admin sessions 12 h, so a rotation signs people out at most once.
+In production (`NODE_ENV=production`) both services refuse to start if a required secret is missing, if one is shorter than 32 characters or a development placeholder, or if two are the same. Rotate by changing the Secret and restarting both (`kubectl -n heist rollout restart deploy/heist-game deploy/heist-admin`); tickets last 60 s and admin sessions 12 h, so a rotation signs people out at most once.
 
 ## Sizing: classes per server (Phase 19.4)
-Each class room is one match on its own thread; student SQL runs in a shared pool of sandbox processes (one per core minus one, plus two spares). Measured with `npm run capacity -w @heist/server -- --matches 1,2,4,7 --players 100` (matches ticking back to back on a laptop, so the CPU figures are an upper bound), and the socket test of 19.1 (sending adds about a third):
+Each class room is one match on its own thread with its own pool of sandbox processes (`SANDBOX_PROCESSES` + `SANDBOX_SPARES`, 2 + 1 in the cluster). Measured with `npm run capacity -w @heist/server -- --matches 1,2,4,7 --players 100` (matches ticking back to back on a laptop, so the CPU figures are an upper bound), and the socket test of 19.1 (sending adds about a third):
 
 | | one 100-player class | why it matters |
 |---|---|---|
@@ -64,5 +177,5 @@ Rule of thumb: half the cores for the game, half for grading; **4 classes of 100
 | 4 vCPU, 4 GB | 8 | ~1.5 GB used |
 | 8 vCPU, 8 GB | 16 | ~2.5 GB used |
 
-Watch `/metrics` (tick p99, `anomalies`) and add a server before tick p99 passes 15 ms. These are laptop numbers; the cloud run of 19.1 should confirm them.
+On Kubernetes this is the game pod's CPU request and memory limit (production overlay: 1 CPU, 3 GiB). Watch `/metrics` (tick p99, `anomalies`) and give the pod more before tick p99 passes 15 ms. These are laptop numbers; the cloud run of 19.1 should confirm them.
 
