@@ -415,9 +415,7 @@
   border-radius: var(--gx-radius);
   background: var(--gx-panel-dense);
   border: 1px solid var(--gx-line);
-  box-shadow:
-    var(--gx-bar),
-    var(--gx-shadow);
+  box-shadow: var(--gx-bar), var(--gx-shadow);
 }
 .hud-board[hidden],
 .hud-results[hidden],

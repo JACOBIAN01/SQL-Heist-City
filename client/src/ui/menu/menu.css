@@ -33,9 +33,7 @@
   background: var(--gx-panel);
   border: 1px solid var(--gx-line);
   border-radius: var(--gx-radius);
-  box-shadow:
-    var(--gx-bar),
-    var(--gx-shadow);
+  box-shadow: var(--gx-bar), var(--gx-shadow);
   animation: gx-rise var(--gx-slow) var(--gx-ease) both;
 }
 /* The game's name, set big and condensed, underlined by a slanted accent stroke. */

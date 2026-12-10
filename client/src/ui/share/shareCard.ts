@@ -156,22 +156,14 @@ export function drawCard(pen: Pen, card: CardModel): void {
   card.stats.forEach((s, i) => {
     const x = PAD + i * colWidth;
     y = top;
-    line(
-      s.label.toUpperCase(),
-      `600 28px ${DISPLAY}`,
-      COLORS.muted,
-      66,
-      x,
-      colWidth - 16,
-    );
+    line(s.label.toUpperCase(), `600 28px ${DISPLAY}`, COLORS.muted, 66, x, colWidth - 16);
     line(s.value, `700 64px ${DISPLAY}`, COLORS.text, 0, x, colWidth - 16);
   });
   y = top + 130;
 
   if (card.awards.length > 0) {
     line('AWARDS', `600 28px ${DISPLAY}`, COLORS.muted, 52);
-    for (const a of card.awards.slice(0, 4))
-      line(`★ ${a}`, `600 42px ${DISPLAY}`, COLORS.good, 58);
+    for (const a of card.awards.slice(0, 4)) line(`★ ${a}`, `600 42px ${DISPLAY}`, COLORS.good, 58);
     y += 36;
   }
 
@@ -189,14 +181,7 @@ export function drawCard(pen: Pen, card: CardModel): void {
       PAD + 32,
       inner - 64,
     );
-    line(
-      card.query.detail,
-      `500 30px ${BODY}`,
-      COLORS.text,
-      56,
-      PAD + 32,
-      inner - 64,
-    );
+    line(card.query.detail, `500 30px ${BODY}`, COLORS.text, 56, PAD + 32, inner - 64);
     for (const l of lines)
       line(l, '500 30px ui-monospace, Menlo, monospace', COLORS.text, 44, PAD + 32, inner - 64);
   }

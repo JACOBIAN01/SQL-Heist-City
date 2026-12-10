@@ -8,9 +8,7 @@
   color: var(--gx-text);
   border: 1px solid var(--gx-line-strong);
   border-radius: var(--gx-radius);
-  box-shadow:
-    var(--gx-bar),
-    var(--gx-shadow);
+  box-shadow: var(--gx-bar), var(--gx-shadow);
   font-family: var(--gx-body);
   animation: gx-rise var(--gx-slow) var(--gx-ease) both;
 }
