@@ -45,7 +45,8 @@ spec:
               app.kubernetes.io/name: heist-admin
       containers:
         - name: admin
-          image: heist-admin
+          image: heist
+          args: [admin]
           imagePullPolicy: Always
           ports:
             - name: http
@@ -54,6 +55,9 @@ spec:
             - configMapRef:
                 name: heist-config
           env:
+            # The image listens on 8080 unless told otherwise; the admin keeps its usual port.
+            - name: PORT
+              value: '8081'
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef: { name: heist-secrets, key: DATABASE_URL }

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Deploys SQL Heist City from its GHCR images to the cluster kubectl points at (Phase 38).
+# Deploys SQL Heist City from its GHCR image to the cluster kubectl points at (Phase 38).
 #   deploy/k8s/deploy.sh <local|staging|production> <tag>
 #     tag: sha-<commit> (every build of main), a release version (1.2.0), or main
 # Environment:
 #   SITE_HOST     the game's host, e.g. heist.school.org (required for staging and production)
 #   ADMIN_HOST    the admin's host (default admin.$SITE_HOST)
-#   IMAGE_PREFIX  where the images are (default ghcr.io/jacobian01/sql-heist-city)
+#   IMAGE         the image, without its tag (default ghcr.io/jacobian01/sql-heist-city)
 #   SEED=0        skip the content import after the rollout
 #   DRY_RUN=1     render and check against the cluster (server-side dry run); change nothing
 #   TIMEOUT       how long to wait for each rollout (default 300s)
@@ -16,10 +16,11 @@ set -euo pipefail
 overlay=${1:?usage: deploy.sh <local|staging|production> <tag>}
 tag=${2:?usage: deploy.sh <local|staging|production> <tag>}
 here=$(cd "$(dirname "$0")" && pwd)
-prefix=${IMAGE_PREFIX:-ghcr.io/jacobian01/sql-heist-city}
+image=${IMAGE:-ghcr.io/jacobian01/sql-heist-city}
 timeout=${TIMEOUT:-300s}
 [ -d "$here/overlays/$overlay" ] || { echo "no overlay $overlay" >&2; exit 2; }
 [[ $tag =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "bad image tag: $tag" >&2; exit 2; }
+[[ $image =~ ^[a-z0-9][a-z0-9._/:-]*$ ]] || { echo "bad image name: $image" >&2; exit 2; }
 ns=$(sed -n 's/^namespace: *//p' "$here/overlays/$overlay/kustomization.yaml")
 log() { printf '\n== %s\n' "$*"; }
 
@@ -33,14 +34,10 @@ kind: Kustomization
 resources:
   - ../overlays/$overlay
 images:
-EOF
-  for pair in server:server admin:admin client:client; do
-    cat <<EOF
-  - name: ghcr.io/jacobian01/sql-heist-city/${pair%%:*}
-    newName: $prefix/${pair##*:}
+  - name: ghcr.io/jacobian01/sql-heist-city
+    newName: $image
     newTag: $tag
 EOF
-  done
 } > "$work/kustomization.yaml"
 
 overlay_out=$(kubectl kustomize "$here/overlays/$overlay")
@@ -86,7 +83,7 @@ if grep -q 'example\.com' "$rendered"; then
   echo "the $overlay overlay needs its hosts: set SITE_HOST (and ADMIN_HOST if not admin.\$SITE_HOST)" >&2
   exit 2
 fi
-log "deploying $prefix/{server,admin,client}:$tag to namespace $ns ($(kubectl config current-context))"
+log "deploying $image:$tag to namespace $ns ($(kubectl config current-context))"
 
 if [ "${DRY_RUN:-0}" = 1 ]; then
   kubectl apply --dry-run=server -f "$rendered"

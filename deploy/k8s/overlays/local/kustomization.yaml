@@ -1,5 +1,5 @@
-# A local cluster (minikube, kind, Docker Desktop) with images built on this machine:
-#   deploy/k8s/local-up.sh        builds the images, makes secrets.env and deploys this overlay
+# A local cluster (minikube, kind, Docker Desktop) with the image built on this machine:
+#   deploy/k8s/local-up.sh        builds the image, makes secrets.env and deploys this overlay
 # Game: http://heist.localhost:8089   Admin: http://admin.heist.localhost:8089 (through a
 # port-forward to the ingress controller; *.localhost resolves to this machine).
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -32,7 +32,7 @@ patches:
       - op: replace
         path: /spec/rules/1/host
         value: admin.heist.localhost
-  # The images are loaded into the cluster, not pulled.
+  # The image is loaded into the cluster, not pulled.
   - target:
       kind: Deployment
     patch: |-

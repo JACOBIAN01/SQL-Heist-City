@@ -27,11 +27,10 @@ spec:
       enableServiceLinks: false
       imagePullSecrets:
         - name: ghcr-pull
-      # nginx-unprivileged runs as uid 101.
       securityContext:
         runAsNonRoot: true
-        runAsUser: 101
-        runAsGroup: 101
+        runAsUser: 1000
+        runAsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       topologySpreadConstraints:
@@ -43,17 +42,20 @@ spec:
               app.kubernetes.io/name: heist-web
       containers:
         - name: web
-          image: heist-web
+          image: heist
+          args: [web]
           imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080
+          # Node idles at about 55 MiB serving the page (measured 2026-12-11); files are streamed
+          # from disk, so the limit only needs room for many downloads at once.
           resources:
             requests:
-              cpu: 20m
-              memory: 32Mi
+              cpu: 50m
+              memory: 64Mi
             limits:
-              memory: 128Mi
+              memory: 192Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

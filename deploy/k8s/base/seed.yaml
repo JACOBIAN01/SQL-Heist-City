@@ -1,5 +1,5 @@
 # The content import (content/questions, content/concepts), kept as a suspended CronJob so it
-# always carries the deployed admin image and settings. deploy.sh runs it after each rollout:
+# always carries the deployed image and settings. deploy.sh runs it after each rollout:
 #   kubectl create job --from=cronjob/heist-seed heist-seed-manual
 # It adds new questions, skips existing ones and asks the game server to reload.
 apiVersion: batch/v1
@@ -38,9 +38,9 @@ spec:
               type: RuntimeDefault
           containers:
             - name: seed
-              image: heist-admin
+              image: heist
+              args: [seed]
               imagePullPolicy: Always
-              command: [node, --import, tsx, admin/src/cli/seed.ts]
               envFrom:
                 - configMapRef:
                     name: heist-config

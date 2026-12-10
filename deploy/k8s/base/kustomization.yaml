@@ -20,14 +20,9 @@ resources:
 configMapGenerator:
   - name: heist-config
     envs: [config.env]
-# The images CI publishes to GHCR; deploy.sh pins the tag to the commit (sha-<commit>).
+# The one image CI publishes to GHCR, run as the game server, the admin and the web page (each
+# Deployment says which in its args); deploy.sh pins the tag to the commit (sha-<commit>).
 images:
-  - name: heist-server
-    newName: ghcr.io/jacobian01/sql-heist-city/server
-    newTag: main
-  - name: heist-admin
-    newName: ghcr.io/jacobian01/sql-heist-city/admin
-    newTag: main
-  - name: heist-web
-    newName: ghcr.io/jacobian01/sql-heist-city/client
+  - name: heist
+    newName: ghcr.io/jacobian01/sql-heist-city
     newTag: main

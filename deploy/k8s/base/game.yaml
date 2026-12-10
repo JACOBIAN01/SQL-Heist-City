@@ -38,7 +38,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: game
-          image: heist-server
+          image: heist
+          args: [server]
           imagePullPolicy: Always
           ports:
             - name: http

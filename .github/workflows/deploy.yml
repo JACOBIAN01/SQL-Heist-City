@@ -1,6 +1,6 @@
 name: Deploy
 
-# Deploys published GHCR images to a Kubernetes cluster with deploy/k8s/deploy.sh (Phase 38).
+# Deploys the published GHCR image to a Kubernetes cluster with deploy/k8s/deploy.sh (Phase 38).
 # Called by CI (main → staging, a v* tag → production), or run by hand from the Actions tab to
 # redeploy or roll back to any published tag.
 #
@@ -8,7 +8,7 @@ name: Deploy
 #   Secret   KUBE_CONFIG      kubeconfig of the heist-deployer account (deploy/k8s/kubeconfig-for-ci.sh)
 #   Secret   APP_ENV          optional: the heist-secrets env file (deploy/k8s/make-secrets.sh);
 #                             without it the Secret must already be in the namespace
-#   Secret   GHCR_PULL_TOKEN  optional: a token with read:packages, only if the images are private
+#   Secret   GHCR_PULL_TOKEN  optional: a token with read:packages, only if the image is private
 #   Variable SITE_HOST        the game's host, e.g. heist.school.org
 #   Variable ADMIN_HOST       optional: the admin's host (default admin.<SITE_HOST>)
 # Until KUBE_CONFIG is set the job only reports that it skipped. Add required reviewers to the
@@ -75,18 +75,16 @@ jobs:
         if: steps.ready.outputs.ok == 'true'
         with:
           version: v1.34.2
-      - name: Image prefix and a look at the images
+      - name: Image name and a look at the image
         if: steps.ready.outputs.ok == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "IMAGE_PREFIX=$prefix" >> "$GITHUB_ENV"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for target in server admin client; do
-            docker buildx imagetools inspect "$prefix/$target:$TAG" --format '{{json .Manifest}}' > /dev/null \
-              || { echo "::error::$prefix/$target:$TAG is not published"; exit 1; }
-          done
+          docker buildx imagetools inspect "$image:$TAG" --format '{{json .Manifest}}' > /dev/null \
+            || { echo "::error::$image:$TAG is not published"; exit 1; }
       - name: Cluster access
         if: steps.ready.outputs.ok == 'true'
         run: |
