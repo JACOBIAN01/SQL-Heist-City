@@ -20,12 +20,12 @@
   "dependencies": {
     "@heist/shared": "*",
     "pg": "^8.23.1",
+    "tsx": "^4.23.15",
     "ws": "^8.22.0"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
-    "@types/ws": "^8.18.2",
-    "tsx": "^4.23.15"
+    "@types/ws": "^8.18.2"
   },
   "exports": {
     "./*": "./src/*.ts"
