@@ -110,6 +110,48 @@ describe('GameSocket: heartbeat', () => {
   );
 });
 
+describe('GameSocket: logs', () => {
+  it('logs a join, a refused join and a leave, by player key and never by name', async () => {
+    const lines: [string, Record<string, unknown>][] = [];
+    const logHttp = createServer();
+    const logMatch = new Match({ map: TEST_MAP, settings: DEFAULT_MATCH_SETTINGS });
+    const logSocket = attachGameSocket(logHttp, logMatch, {
+      log: (message, meta) => lines.push([message, meta]),
+    });
+    await new Promise<void>((resolve) => logHttp.listen(0, '127.0.0.1', resolve));
+    const at = `ws://localhost:${(logHttp.address() as AddressInfo).port}/ws/game`;
+    const open = async () => {
+      const ws = new WebSocket(at);
+      clients.push(ws);
+      await new Promise<void>((resolve) => ws.on('open', () => resolve()));
+      return ws;
+    };
+    const ana = await open();
+    ana.send(
+      encodeClientMessage({ t: 'join', protocol: PROTOCOL_VERSION, name: 'Ana', ticket: '' }),
+    );
+    await vi.waitFor(() => expect(lines.map(([m]) => m)).toContain('player joined'));
+    const old = await open();
+    old.send(encodeClientMessage({ t: 'join', protocol: 0, name: 'Old', ticket: '' }));
+    await vi.waitFor(() => expect(lines.map(([m]) => m)).toContain('game join refused'));
+    ana.close();
+    await vi.waitFor(() => expect(lines.map(([m]) => m)).toContain('player left'));
+
+    expect(lines.find(([m]) => m === 'player joined')?.[1]).toMatchObject({
+      player: 'p1',
+      players: 1,
+    });
+    expect(lines.find(([m]) => m === 'game join refused')?.[1]).toMatchObject({ code: 4000 });
+    expect(lines.find(([m]) => m === 'player left')?.[1]).toMatchObject({
+      player: 'p1',
+      players: 0,
+    });
+    expect(JSON.stringify(lines)).not.toMatch(/Ana|Old/);
+    await logSocket.close();
+    await new Promise((resolve) => logHttp.close(resolve));
+  });
+});
+
 describe('GameSocket', () => {
   it('welcomes a joining client and registers the player', async () => {
     const c = await connect();

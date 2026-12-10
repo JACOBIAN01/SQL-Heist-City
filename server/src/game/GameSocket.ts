@@ -36,6 +36,8 @@ export interface GameSocketOptions {
   readonly maxBufferedBytes?: number;
   /** How often a joined client gets a WebSocket protocol ping (its pong keeps it from idling out). */
   readonly heartbeatMs?: number;
+  /** Joins, refusals and leaves, so "a student could not get in" can be answered from the logs. */
+  readonly log?: (message: string, meta: Record<string, unknown>) => void;
 }
 
 export interface GameSocket {
@@ -125,6 +127,12 @@ export function serveGameConnection(
     // blocked, so even the socket's open event waits. Its browser still answers protocol pings, so
     // the socket is pinged before the join too, and the wait goes on while the pongs come back —
     // up to a hard cap, so a socket that never joins cannot be held open for ever.
+    const where = options.classId === undefined ? {} : { classId: options.classId };
+    let playerKey: string | undefined;
+    const refuse = (code: number, reason: string) => {
+      options.log?.('game join refused', { ...where, code, reason });
+      socket.close(code, reason);
+    };
     const silentMs = options.joinTimeoutMs ?? 20_000;
     const maxWaitMs = options.joinMaxWaitMs ?? 120_000;
     const openedAt = Date.now();
@@ -135,6 +143,11 @@ export function serveGameConnection(
         const now = Date.now();
         if (now - answeredAt > silentMs || now - openedAt > maxWaitMs) {
           clearInterval(joinTimer);
+          options.log?.('game socket closed without a join', {
+            ...where,
+            waitedMs: now - openedAt,
+            silentMs: now - answeredAt,
+          });
           socket.close(CLOSE_BAD_MESSAGE, 'Join expected');
         } else if (socket.readyState === socket.OPEN) socket.ping();
       },
@@ -157,17 +170,17 @@ export function serveGameConnection(
 
       if (playerId === undefined) {
         if (message.t !== 'join') {
-          socket.close(CLOSE_BAD_MESSAGE, 'Join first');
+          refuse(CLOSE_BAD_MESSAGE, 'Join first');
           return;
         }
         const verdict = options.auth?.admit(message.ticket) ?? { ok: true as const };
         if (!verdict.ok) {
-          socket.close(CLOSE_SIGN_IN, verdict.reason);
+          refuse(CLOSE_SIGN_IN, verdict.reason);
           return;
         }
         const ticketClass = verdict.identity?.classId ?? 0;
         if (verdict.identity && ticketClass !== (options.classId ?? 0)) {
-          socket.close(CLOSE_SIGN_IN, 'This ticket is for a different room');
+          refuse(CLOSE_SIGN_IN, 'This ticket is for a different room');
           return;
         }
         // The account decides the name; a typed one is only for play without sign-in.
@@ -178,11 +191,19 @@ export function serveGameConnection(
           verdict.identity?.playerId,
         );
         if (!result.ok) {
-          socket.close(result.code, result.reason);
+          refuse(result.code, result.reason);
           return;
         }
         playerId = result.player.id;
+        playerKey = result.player.key;
         clearInterval(joinTimer);
+        options.log?.('player joined', {
+          ...where,
+          player: playerKey,
+          ...(result.player.accountId === undefined ? {} : { account: result.player.accountId }),
+          waitedMs: Date.now() - openedAt,
+          players: match.humanCount,
+        });
         hooks.onJoined?.(result.player);
         return;
       }
@@ -217,10 +238,18 @@ export function serveGameConnection(
       if (playerId !== undefined) match.touch(playerId);
     });
 
-    socket.on('close', () => {
+    socket.on('close', (code: number) => {
       clearInterval(heartbeat);
       clearInterval(joinTimer);
-      if (playerId !== undefined) match.leave(playerId);
+      if (playerId !== undefined) {
+        match.leave(playerId);
+        options.log?.('player left', {
+          ...where,
+          player: playerKey,
+          code,
+          players: match.humanCount,
+        });
+      }
       hooks.onClosed?.();
     });
     socket.on('error', () => socket.terminate());

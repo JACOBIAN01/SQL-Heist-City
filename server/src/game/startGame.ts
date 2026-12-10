@@ -53,6 +53,8 @@ export interface GameOptions {
   readonly auth?: GameAuth;
   /** This match is a room for a class. */
   readonly classConfig?: ClassMatchConfig;
+  /** Joins, refusals and leaves (see GameSocketOptions.log). */
+  readonly log?: (message: string, meta: Record<string, unknown>) => void;
 }
 
 /** Wires one match to the HTTP server and starts ticking. Composition only, no rules. */
@@ -78,6 +80,7 @@ export function startGame(
   const socket: GameSocket = attachGameSocket(http, match, {
     ...(options.auth ? { auth: options.auth } : {}),
     ...(options.classConfig ? { classId: options.classConfig.classId } : {}),
+    ...(options.log ? { log: options.log } : {}),
   });
   const bytes = new RateMeter();
   const snapshots = new RateMeter();

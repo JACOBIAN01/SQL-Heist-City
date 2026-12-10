@@ -85,6 +85,7 @@ const stack: ChallengeStack | undefined =
 holder.stack = stack;
 const heist = data.heist ?? stack?.heistSettings();
 const game = startGame(http, data.settings, mapByName(data.map), {
+  log: (message, meta) => log.info(message, meta),
   ...(heist ? { heist } : {}),
   ...(data.classConfig ? { classConfig: data.classConfig } : {}),
   ...(data.ticketSecret

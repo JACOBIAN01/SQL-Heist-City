@@ -251,6 +251,7 @@ if (workers > 0) {
   }
 } else {
   running.game = startGame(server, matchSettings, mapByName(mapName), {
+    log: (message, meta) => log.info(message, meta),
     ...(challenges
       ? {
           heist: challenges.heistSettings(),
