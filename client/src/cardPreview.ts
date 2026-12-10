@@ -1,4 +1,5 @@
 import { buildCard, drawCard, type Pen } from './ui/share/shareCard';
+import './ui/style/look.css';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const card = buildCard(

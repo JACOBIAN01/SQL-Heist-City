@@ -7,6 +7,7 @@ import { StorageDraftStore } from '../ui/sql/DraftStore';
 import { SqlPanelController } from '../ui/sql/SqlPanelController';
 import type { TaskOption } from '../ui/sql/TaskSwitcher';
 import '../ui/sql/sqlPanel.css';
+import '../ui/style/look.css';
 
 /**
  * Demo composition root: a spinning cube stands in for the world so you can

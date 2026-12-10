@@ -5,6 +5,7 @@ import { BarkView, SceneView } from './ui/hud/SceneView';
 import { StoryView } from './ui/hud/StoryView';
 import { ProblemPane } from './ui/sql/ProblemPane';
 import './ui/sql/sqlPanel.css';
+import './ui/style/look.css';
 
 // Development only: the story screens with the default words, for reviews and screenshots.
 const i18n = new I18n('en');

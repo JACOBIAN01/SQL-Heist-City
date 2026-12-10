@@ -3,6 +3,7 @@ import { ActsView } from './ui/hud/ActsView';
 import { BoardView } from './ui/hud/BoardView';
 import { JobView } from './ui/hud/JobView';
 import { PayoutView } from './ui/hud/PayoutView';
+import './ui/style/look.css';
 
 // Development only: the mission screens with sample data, for reviews and screenshots.
 const i18n = new I18n('en');

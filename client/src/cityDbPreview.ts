@@ -1,6 +1,7 @@
 import { CITY_TABLES, DEFAULT_CITY_DB_SETTINGS, publicRequests, publicSplits } from '@heist/shared';
 import { I18n } from './i18n/I18n';
 import { CityDbView } from './ui/hud/CityDbView';
+import './ui/style/look.css';
 
 // Development only: the city database terminal with the default requests, for reviews and screenshots.
 const i18n = new I18n('en');

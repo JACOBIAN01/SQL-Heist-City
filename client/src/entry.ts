@@ -6,6 +6,7 @@ import { MainMenu } from './ui/menu/MainMenu';
 import { SettingsPanel } from './ui/settings/SettingsPanel';
 import { ProfilePage } from './ui/menu/ProfilePage';
 import { startSettings } from './settings/bootstrap';
+import './ui/style/look.css';
 
 /**
  * The page's front door. With no address parameters it shows the main menu;

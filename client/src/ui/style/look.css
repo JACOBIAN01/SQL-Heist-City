@@ -1,0 +1,154 @@
+/*
+ * The game's look (Phase 39): one place for its surfaces, type, shape and motion.
+ * Bold and sunlit, in the spirit of open-world crime games, drawn for this game.
+ * Meaning colours come from the player's palette (--c-*, settings/palettes.ts), so the
+ * colour-vision and high-contrast palettes keep working; these tokens only fall back to them.
+ * The admin panel has its own look and never loads this file.
+ */
+
+/* Oswald (SIL Open Font License, fonts/OFL.txt): a condensed face for titles and numbers. */
+@font-face {
+  font-family: 'Oswald';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./fonts/oswald-latin-ext.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Oswald';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./fonts/oswald-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* Surfaces: near-black glass over the city. */
+  --gx-ink: #07080b;
+  --gx-panel: rgba(8, 9, 12, 0.9);
+  --gx-panel-solid: #0e1015;
+  --gx-raised: rgba(255, 255, 255, 0.06);
+  --gx-hover: rgba(255, 255, 255, 0.13);
+  --gx-line: rgba(255, 255, 255, 0.14);
+  --gx-line-strong: rgba(255, 255, 255, 0.34);
+
+  /* Meaning: the player's palette, with the default look as the fallback. */
+  --gx-text: var(--c-text, #f4f1ea);
+  --gx-muted: var(--c-muted, #b9b2a5);
+  --gx-accent: var(--c-accent, #ffa31a);
+  --gx-good: var(--c-good, #72d572);
+  --gx-bad: var(--c-bad, #ff5a4e);
+  --gx-warn: var(--c-warn, #ffc93c);
+  --gx-info: var(--c-info, #5ecbe0);
+  --gx-on-accent: #140d02;
+  --gx-accent-wash: color-mix(in srgb, var(--gx-accent) 16%, transparent);
+  --gx-good-wash: color-mix(in srgb, var(--gx-good) 18%, transparent);
+  --gx-bad-wash: color-mix(in srgb, var(--gx-bad) 22%, transparent);
+
+  /* The signature: a late-afternoon sky over the skyline. */
+  --gx-sunset: linear-gradient(
+    172deg,
+    #2b1647 0%,
+    #7a2a6b 26%,
+    #e0475a 48%,
+    #ff8a3d 66%,
+    #ffc15e 80%,
+    #ffe2a0 100%
+  );
+  --gx-skyline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 200' preserveAspectRatio='none'%3E%3Cpath fill='%2307080b' d='M0 200V160h11V134h4V160h11V109h65V111h67V71h70V47h64V145h25V131h26V145h25V160h54V159h57V149h20V123h4V149h20V96h14V82h14V96h14V112h77V76h29V65h23V39h4V65h22V85h46V62h54V95h46V70h59V123h73V130h53V73h64V91h44V146h32V50h3V24h4V50h2V200Z'/%3E%3C/svg%3E");
+  --gx-stripes: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.035) 0 2px,
+    transparent 2px 9px
+  );
+
+  /* Type: a condensed display face for titles, labels and numbers; the system face for reading. */
+  --gx-display: 'Oswald', 'Arial Narrow', 'Roboto Condensed', 'Helvetica Neue', Arial, sans-serif;
+  --gx-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --gx-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Shape: square edges, a coloured bar on top, hard shadows. */
+  --gx-radius: 2px;
+  --gx-bar: inset 0 3px 0 var(--gx-accent);
+  --gx-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  /* Text over the live city: readable on sky and on asphalt. */
+  --gx-hud-shadow: 0 1px 0 #000, 0 0 3px rgba(0, 0, 0, 0.9), 0 2px 10px rgba(0, 0, 0, 0.55);
+
+  /* Motion: quick out, soft landing. Off under "less motion" (settings/accessibility.css). */
+  --gx-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --gx-fast: 140ms;
+  --gx-slow: 320ms;
+}
+
+/* A heading set in the display face. */
+.gx-display {
+  font-family: var(--gx-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+/* Entrances, used by panels as they appear. */
+@keyframes gx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes gx-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* From the right edge (the SQL pop-up). */
+@keyframes gx-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* A centred element that keeps its translateX(-50%). */
+@keyframes gx-drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+/* A title that wipes in from the left. */
+@keyframes gx-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --gx-fast: 0.01ms;
+    --gx-slow: 0.01ms;
+  }
+}
