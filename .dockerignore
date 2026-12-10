@@ -1,3 +1,4 @@
+# Only what the images are built from goes into the build context.
 node_modules
 **/node_modules
 **/dist
@@ -5,7 +6,18 @@ data
 .git
 .github
 .env
+.env.*
 *.db
-tools/city/inbox
+**/.DS_Store
+# The city kit's source art (300 MB); the game uses the exported files in client/public.
+tools
+deploy
+e2e
+test-results
+playwright-report
+# Docs stay out, except the legal pages the build turns into HTML.
 docs
+!docs/legal
 README.md
+**/*.test.ts
+**/*.test.tsx
