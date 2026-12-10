@@ -57,7 +57,7 @@ Code: `server/src/game/`. Start: `npm run dev:server` (`/ws/game` binary socket;
 | `GameLoop` | `GameLoop.ts` | 20 Hz drift-corrected timeline, skips ahead after a stall instead of bursting; `TickStats` (p50/p95/max tick ms) |
 | `Match` | `Match.ts` | players, join/leave, per-tick input → movement → fire → respawn → history → snapshots. Socket-free: talks to `PlayerConnection` |
 | `Player` | `Player.ts` | body, hp, weapon, cooldown, protection, input queue (dedup by sequence, capped) |
-| `GameSocket` | `GameSocket.ts` | decodes frames strictly, 1 KB cap, 120 msg/s limit, join timeout, slow-client drop |
+| `GameSocket` | `GameSocket.ts` | decodes frames strictly, 1 KB cap, 120 msg/s limit, join timeout (20 s without a pong, 2 min at most, so a page busy building the city still gets in), slow-client drop |
 | `LagCompensator` | `LagCompensator.ts` | per-player position history (~0.4 s); `poseAt(tick)` blends between ticks |
 | `SpawnPolicy` (Strategy) | `SpawnPolicy.ts` | farthest spawn from other players |
 

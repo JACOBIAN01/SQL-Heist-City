@@ -18,8 +18,13 @@ export interface GameSocketOptions {
   readonly maxPayload?: number;
   /** Messages per second one client may send (input batches + pings). */
   readonly messagesPerSecond?: number;
-  /** A client that does not send `join` within this many ms is dropped. */
+  /**
+   * A client that does not send `join` is dropped once its browser has not answered a ping for this
+   * many ms (a dead or idle socket), or after `joinMaxWaitMs` however busy it looks.
+   */
   readonly joinTimeoutMs?: number;
+  /** The longest a socket may stay open without joining, even while its browser answers pings. */
+  readonly joinMaxWaitMs?: number;
   /** Who may join: signed tickets. Without it anyone may, under any name (tests, bots). */
   readonly auth?: GameAuth;
   /**
@@ -115,11 +120,25 @@ export function serveGameConnection(
     const connection = adapt(socket, maxBuffered);
     const bucket = new TokenBucket(rate, rate);
     let playerId: number | undefined;
-    const joinTimer = setTimeout(
-      () => socket.close(CLOSE_BAD_MESSAGE, 'Join expected'),
-      // Generous: a slow school laptop can be busy building the city for many seconds between the
-      // socket opening and its join being sent (seen in the browser tests with software rendering).
-      options.joinTimeoutMs ?? 20_000,
+    // A slow school laptop can be busy building the city (or compiling shaders) for longer than the
+    // silent window between its socket opening and its join being sent: the page's main thread is
+    // blocked, so even the socket's open event waits. Its browser still answers protocol pings, so
+    // the socket is pinged before the join too, and the wait goes on while the pongs come back —
+    // up to a hard cap, so a socket that never joins cannot be held open for ever.
+    const silentMs = options.joinTimeoutMs ?? 20_000;
+    const maxWaitMs = options.joinMaxWaitMs ?? 120_000;
+    const openedAt = Date.now();
+    let answeredAt = openedAt;
+    const joinTimer = setInterval(
+      () => {
+        if (playerId !== undefined) return;
+        const now = Date.now();
+        if (now - answeredAt > silentMs || now - openedAt > maxWaitMs) {
+          clearInterval(joinTimer);
+          socket.close(CLOSE_BAD_MESSAGE, 'Join expected');
+        } else if (socket.readyState === socket.OPEN) socket.ping();
+      },
+      Math.max(10, Math.min(options.heartbeatMs ?? 5_000, silentMs / 4)),
     );
 
     socket.on('message', (data: RawData, isBinary: boolean) => {
@@ -163,7 +182,7 @@ export function serveGameConnection(
           return;
         }
         playerId = result.player.id;
-        clearTimeout(joinTimer);
+        clearInterval(joinTimer);
         hooks.onJoined?.(result.player);
         return;
       }
@@ -194,12 +213,13 @@ export function serveGameConnection(
       if (playerId !== undefined && socket.readyState === socket.OPEN) socket.ping();
     }, options.heartbeatMs ?? 5_000);
     socket.on('pong', () => {
+      answeredAt = Date.now();
       if (playerId !== undefined) match.touch(playerId);
     });
 
     socket.on('close', () => {
       clearInterval(heartbeat);
-      clearTimeout(joinTimer);
+      clearInterval(joinTimer);
       if (playerId !== undefined) match.leave(playerId);
       hooks.onClosed?.();
     });

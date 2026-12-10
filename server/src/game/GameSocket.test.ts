@@ -26,7 +26,7 @@ const clients: WebSocket[] = [];
 beforeEach(async () => {
   http = createServer();
   match = new Match({ map: TEST_MAP, settings: DEFAULT_MATCH_SETTINGS });
-  socket = attachGameSocket(http, match, { joinTimeoutMs: 200 });
+  socket = attachGameSocket(http, match, { joinTimeoutMs: 200, joinMaxWaitMs: 1_000 });
   await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
   url = `ws://localhost:${(http.address() as AddressInfo).port}/ws/game`;
 });
@@ -191,9 +191,27 @@ describe('GameSocket', () => {
     expect(await reason).toBe('Server restarting');
   });
 
-  it('drops a client that never joins', async () => {
+  it('drops a client that never joins, even one whose browser answers pings', async () => {
     const c = await connect();
     expect(await c.closed).toBe(1008);
+  });
+
+  it('drops a silent socket that never joins quickly', async () => {
+    const ws = new WebSocket(url, { autoPong: false });
+    clients.push(ws);
+    const started = Date.now();
+    const code = await new Promise<number>((resolve) => ws.on('close', (c) => resolve(c)));
+    expect(code).toBe(1008);
+    expect(Date.now() - started).toBeLessThan(800); // the silent window, not the 1 s cap
+  });
+
+  it('waits for a busy page that answers pings to send its join late', async () => {
+    const c = await connect();
+    // Three silent windows pass before the join: the page was building the city.
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    c.join('Late');
+    await c.waitFor((m) => m.t === 'welcome');
+    expect(match.players.size).toBe(1);
   });
 
   it('queues input for the player', async () => {
