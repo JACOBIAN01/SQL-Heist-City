@@ -11,8 +11,8 @@ export type FxLevel = 'high' | 'fxaa' | 'off';
 /** Only light brighter than this blooms: the sun, lit windows at night, muzzle flashes. */
 const BLOOM_THRESHOLD = 0.82;
 const BLOOM_RADIUS = 0.45;
-const BLOOM_DAY = 0.22;
-const BLOOM_NIGHT = 0.75;
+const BLOOM_DAY = 0.26;
+const BLOOM_NIGHT = 0.8;
 /** Bloom is soft anyway; blurring at half resolution costs a quarter as much. */
 const BLOOM_SCALE = 0.5;
 

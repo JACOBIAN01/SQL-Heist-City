@@ -35,6 +35,16 @@ describe('skyAt', () => {
     expect(skyAt(-1).hour).toBeCloseTo(23);
   });
 
+  it('holds a long golden hour through the late afternoon (39.9)', () => {
+    for (const h of [16.5, 17, 17.5, 18]) {
+      const light = skyAt(h).lightColor;
+      expect(light.r - light.b, `at ${h}:00`).toBeGreaterThan(0.25);
+    }
+    // …while noon stays close to white, so colours read true.
+    const noon = skyAt(13).lightColor;
+    expect(noon.r - noon.b).toBeLessThan(0.2);
+  });
+
   it('warms the horizon at dawn and dusk', () => {
     const dusk = skyAt(18.5).horizon;
     expect(dusk.r).toBeGreaterThan(dusk.b);
