@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { PALETTES } from '../../settings/palettes';
 
 const SRC = join(__dirname, '../..');
 const look = readFileSync(join(__dirname, 'look.css'), 'utf8');
@@ -19,6 +20,14 @@ describe('the game look (39.1)', () => {
     for (const file of cssFiles(SRC)) {
       for (const [, name] of readFileSync(file, 'utf8').matchAll(/var\((--gx-[a-z-]+)/g))
         expect(defined.has(name), `${name} in ${file}`).toBe(true);
+    }
+  });
+
+  it('falls back to the default palette, which the page never sets (39.2)', () => {
+    // applyAccessibility() writes nothing for the default palette: these fallbacks are its colours.
+    for (const key of ['good', 'bad', 'warn', 'info', 'accent', 'text', 'muted'] as const) {
+      const m = look.match(new RegExp(`var\\(--c-${key}, (#[0-9a-f]{6})\\)`));
+      expect(m?.[1], key).toBe(PALETTES.default[key]);
     }
   });
 

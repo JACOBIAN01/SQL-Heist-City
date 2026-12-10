@@ -28,15 +28,16 @@ export interface PaletteColors {
  * white text on near-black with saturated colours.
  */
 export const PALETTES: Readonly<Record<Palette, PaletteColors>> = {
+  // The game's look (39.2): sunset amber, cash green, coral danger, warm white on near-black.
   default: {
-    good: '#4cc38a',
-    bad: '#ef6b5f',
-    warn: '#ffd34d',
-    info: '#6cc4e8',
-    accent: '#d4a017',
-    text: '#e8ebf0',
-    muted: '#a9b3c2',
-    bg: '#0e1116',
+    good: '#72d572',
+    bad: '#ff5a4e',
+    warn: '#ffc93c',
+    info: '#5ecbe0',
+    accent: '#ffa31a',
+    text: '#f4f1ea',
+    muted: '#b9b2a5',
+    bg: '#0b0a0d',
   },
   deuteranopia: {
     good: '#4aa3ff',
