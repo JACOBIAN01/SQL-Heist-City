@@ -131,7 +131,8 @@
   position: absolute;
   left: 24px;
   bottom: 24px;
-  width: min(260px, 40vw);
+  /* On a phone, stop short of three weapon slots (3 × 60 px + gaps + margins = 248 px). */
+  width: max(110px, min(260px, 40vw, calc(100vw - 248px)));
 }
 .hud-health-label {
   display: flex;
