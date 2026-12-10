@@ -1,3 +1,4 @@
+import { setSecurityHeaders } from '@heist/server/http/securityHeaders';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import express, { type Express, type RequestHandler, type Router } from 'express';
@@ -32,6 +33,10 @@ export interface AdminAppDeps {
 export function createAdminApp(deps: AdminAppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    setSecurityHeaders(res);
+    next();
+  });
   app.set('trust proxy', deps.trustProxy ? true : 'loopback');
   app.use(express.json({ limit: '5mb' }));
   if (deps.limits) app.use(limitRequests(deps.limits));

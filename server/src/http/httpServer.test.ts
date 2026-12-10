@@ -18,6 +18,8 @@ describe('game server HTTP', () => {
   it('reports health with protocol version and uptime', async () => {
     const res = await get('/health');
     expect(res.status).toBe(200);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
     expect(await res.json()).toEqual({
       status: 'ok',
       protocolVersion: PROTOCOL_VERSION,

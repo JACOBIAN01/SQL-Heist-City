@@ -9,10 +9,13 @@ afterEach(() => client?.close());
 describe('admin app', () => {
   it('reports health', async () => {
     client = await startTestServer(createAdminApp({ logger: { error: () => {} } }));
-    expect(await client.get('/health')).toMatchObject({
+    const res = await client.get('/health');
+    expect(res).toMatchObject({
       status: 200,
       body: { status: 'ok', service: 'admin', protocolVersion: PROTOCOL_VERSION },
     });
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
   });
 
   it('returns a JSON 404 for unknown API routes', async () => {

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { setSecurityHeaders } from './securityHeaders';
 import { PROTOCOL_VERSION } from '@heist/shared';
 import {
   CLIENT_ERROR_PATH,
@@ -71,6 +72,7 @@ export function createHttpServer(deps: HttpServerDeps): Server {
   const limiter = deps.limiter ?? new KeyedLimiter(limits.gameHttpPerIp);
   const errorLimiter = new KeyedLimiter(limits.clientErrorsPerIp);
   return createServer((req: IncomingMessage, res: ServerResponse) => {
+    setSecurityHeaders(res);
     if (!limiter.take(clientAddress(req))) {
       res.setHeader('retry-after', '5');
       sendJson(res, 429, { error: { code: 'rate_limited', message: 'Too many requests' } });
