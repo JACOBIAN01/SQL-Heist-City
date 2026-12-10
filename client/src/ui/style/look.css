@@ -63,6 +63,8 @@
     #ffe2a0 100%
   );
   --gx-skyline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 200' preserveAspectRatio='none'%3E%3Cpath fill='%2307080b' d='M0 200V160h11V134h4V160h11V109h65V111h67V71h70V47h64V145h25V131h26V145h25V160h54V159h57V149h20V123h4V149h20V96h14V82h14V96h14V112h77V76h29V65h23V39h4V65h22V85h46V62h54V95h46V70h59V123h73V130h53V73h64V91h44V146h32V50h3V24h4V50h2V200Z'/%3E%3C/svg%3E");
+  /* The same skyline mirrored and hazy, for a far row of towers behind the near one. */
+  --gx-skyline-far: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 200' preserveAspectRatio='none'%3E%3Cpath transform='translate(1200 0) scale(-1 1)' fill='%23401c4a' fill-opacity='0.75' d='M0 200V160h11V134h4V160h11V109h65V111h67V71h70V47h64V145h25V131h26V145h25V160h54V159h57V149h20V123h4V149h20V96h14V82h14V96h14V112h77V76h29V65h23V39h4V65h22V85h46V62h54V95h46V70h59V123h73V130h53V73h64V91h44V146h32V50h3V24h4V50h2V200Z'/%3E%3C/svg%3E");
   --gx-stripes: repeating-linear-gradient(
     -45deg,
     rgba(255, 255, 255, 0.035) 0 2px,

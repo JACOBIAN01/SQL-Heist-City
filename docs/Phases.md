@@ -669,7 +669,7 @@ Requested by the owner (2026-12-11): the whole game in a bold, sunlit, open-worl
 |---|---|---|---|
 | 39.1 | Look tokens (`client/src/ui/style/look.css`: surfaces, type, shape, motion) and a bundled display face (Oswald, OFL, 40 KB) on every game page | tokens load on the menu, game, practice and assessment pages | ✅ `look.css` loaded by `entry.ts` (and the UI preview pages); Oswald Latin + Latin-extended (for ₹), 40 KB, licence beside it; `look.test.ts` fails on any undefined `--gx-` token |
 | 39.2 | Warmer default palette (sunset amber accent, cash green, coral danger) | palette tests (4.5:1 on the panel) pass | ✅ amber `#ffa31a`, cash green `#72d572`, coral `#ff5a4e`, warm white on `#0b0a0d`; every colour ≥ 4.5:1; a test holds `look.css`'s fallbacks equal to it (the page never sets the default) |
-| 39.3 | Menu, sign-in and waiting room: sunset sky over a skyline, menu-list buttons | every menu screen uses the look | ⬜ |
+| 39.3 | Menu, sign-in and waiting room: sunset sky over a skyline, menu-list buttons | every menu screen uses the look | ✅ sign-in, signed-in, waiting room, practice and assessment share one sheet: a sunset sky, a far and a near skyline (drawn for the game, inline SVG), a dark card with an amber bar, menu-row buttons; 16 px side margins on a 375 px phone |
 | 39.4 | Settings, profile, skills, journal and share panels | every panel uses the look | ⬜ |
 | 39.5 | HUD: cash, health, weapons, timer, feed, prompts, scenes, results, badges | the HUD uses the look; no per-frame cost added | ⬜ |
 | 39.6 | SQL pop-up: frame, type, buttons, tiles | the pop-up uses the look; editor colours unchanged | ⬜ |
