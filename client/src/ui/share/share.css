@@ -1,27 +1,33 @@
 .share {
   margin: 0 0 1rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid #3a4150;
-  border-radius: 0.4rem;
+  border: 1px solid var(--gx-line-strong);
+  border-left: 4px solid var(--gx-accent);
+  border-radius: var(--gx-radius);
+  background: rgba(255, 255, 255, 0.03);
 }
 .share[hidden] {
   display: none;
 }
 .share h3 {
   margin: 0 0 0.25rem;
-  font-size: 1rem;
+  font-family: var(--gx-display);
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 .share-help {
   margin: 0 0 0.5rem;
-  color: #9aa3b2;
+  color: var(--gx-muted);
   font-size: 0.85rem;
 }
 .share-canvas {
   width: 216px;
   height: 270px;
   display: block;
-  border-radius: 0.3rem;
-  background: #12161d;
+  border-radius: var(--gx-radius);
+  background: var(--gx-panel-solid);
 }
 .share-buttons {
   display: flex;
@@ -29,12 +35,19 @@
   margin-top: 0.5rem;
 }
 .share-buttons button {
-  background: #232a36;
+  background: var(--gx-raised);
   color: inherit;
-  border: 1px solid #3a4150;
-  border-radius: 0.25rem;
-  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--gx-line-strong);
+  border-radius: 0;
+  padding: 0.3rem 0.8rem;
+  font: 600 0.85rem/1.2 var(--gx-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   cursor: pointer;
+}
+.share-buttons button:hover:not([disabled]) {
+  background: var(--gx-hover);
+  border-color: var(--gx-accent);
 }
 .share-buttons button[disabled] {
   opacity: 0.5;

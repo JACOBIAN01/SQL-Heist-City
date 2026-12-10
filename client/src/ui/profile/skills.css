@@ -4,11 +4,15 @@
   z-index: 900;
   overflow: auto;
   padding: 1rem 1.25rem;
-  background: rgba(14, 18, 24, 0.96);
-  color: #e8eaed;
-  border: 1px solid #3a4150;
-  border-radius: 0.5rem;
-  font-family: system-ui, sans-serif;
+  background: var(--gx-panel-dense);
+  color: var(--gx-text);
+  border: 1px solid var(--gx-line-strong);
+  border-radius: var(--gx-radius);
+  box-shadow:
+    var(--gx-bar),
+    var(--gx-shadow);
+  font-family: var(--gx-body);
+  animation: gx-rise var(--gx-slow) var(--gx-ease) both;
 }
 .skills[hidden] {
   display: none;
@@ -17,13 +21,56 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;
 }
 .skills-head h2 {
   margin: 0;
-  font-size: 1.25rem;
+  font-family: var(--gx-display);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.05;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.skills h3 {
+  font-family: var(--gx-display);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+/* Every button in a panel (shop, jobs, contracts, journal, close): square, raised, amber on hover. */
+.skills button {
+  font: 600 0.85rem/1.2 var(--gx-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.35rem 0.75rem;
+  color: var(--gx-text);
+  background: var(--gx-raised);
+  border: 1px solid var(--gx-line-strong);
+  border-radius: 0;
+  cursor: pointer;
+  transition:
+    background var(--gx-fast),
+    border-color var(--gx-fast);
+}
+.skills button:hover:not([disabled]),
+.skills button:focus-visible {
+  background: var(--gx-hover);
+  border-color: var(--gx-accent);
+}
+.skills button[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.skills select,
+.skills input:not([type='checkbox']):not([type='radio']) {
+  font: inherit;
+  color: var(--gx-text);
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--gx-line-strong);
+  border-radius: 0;
 }
 .skills-help {
-  color: #9aa3b2;
+  color: var(--gx-muted);
   margin: 0.25rem 0 0.75rem;
 }
 .skills-row {
@@ -37,9 +84,9 @@
 .skills-node {
   min-width: 11rem;
   padding: 0.5rem 0.75rem;
-  border: 2px solid #3a4150;
-  border-radius: 0.4rem;
-  background: #1a2029;
+  border: 2px solid var(--gx-line-strong);
+  border-radius: var(--gx-radius);
+  background: rgba(255, 255, 255, 0.04);
 }
 .skills-name {
   font-weight: 600;
@@ -52,13 +99,13 @@
 .skills-progress,
 .skills-needs {
   font-size: 0.8rem;
-  color: #9aa3b2;
+  color: var(--gx-muted);
 }
 .skills-mastered {
-  border-color: var(--c-good, #7be08f);
+  border-color: var(--gx-good);
 }
 .skills-open {
-  border-color: var(--c-accent, #4da3ff);
+  border-color: var(--gx-accent);
   border-style: dashed;
 }
 .skills-locked {
@@ -78,15 +125,9 @@
 }
 .skills-node button {
   margin-top: 0.3rem;
-  background: #232a36;
-  color: inherit;
-  border: 1px solid #3a4150;
-  border-radius: 0.25rem;
-  padding: 0.2rem 0.6rem;
-  cursor: pointer;
 }
 .skills-node button[aria-pressed='true'] {
-  border-color: var(--c-good, #7be08f);
+  border-color: var(--gx-good);
 }
 .league-rows {
   padding-left: 2rem;
@@ -95,7 +136,7 @@
   margin: 0.25rem 0;
 }
 .league-you {
-  border-left: 4px solid var(--c-accent, #4da3ff);
+  border-left: 4px solid var(--gx-accent);
   padding-left: 0.5rem;
 }
 
@@ -116,9 +157,7 @@
   padding: 6px 10px;
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.55);
-  font:
-    0.75rem system-ui,
-    sans-serif;
+  font: 0.75rem var(--gx-body);
   color: #fff;
   pointer-events: none;
 }
@@ -140,7 +179,7 @@
 }
 .squad-mate-role,
 .squad-mate-task {
-  color: #9aa6b8;
+  color: var(--gx-muted);
   font-size: 0.7rem;
 }
 .squad-hp {
@@ -152,7 +191,7 @@
 }
 .squad-hp-fill {
   height: 100%;
-  background: var(--c-good, #7be08f);
+  background: var(--gx-good);
 }
 .squad-choices {
   display: flex;
@@ -161,7 +200,7 @@
   margin: 0.4rem 0;
 }
 .squad-choices button[aria-pressed='true'] {
-  border-color: var(--c-good, #7be08f);
+  border-color: var(--gx-good);
 }
 .squad-roles {
   list-style: none;
@@ -184,27 +223,25 @@
   padding: 0.35rem 0.9rem;
   border-radius: 0.4rem;
   background: rgba(14, 18, 24, 0.92);
-  border: 2px solid var(--c-accent, #4da3ff);
+  border: 2px solid var(--gx-accent);
   color: #fff;
-  font:
-    0.9rem system-ui,
-    sans-serif;
+  font: 0.9rem var(--gx-body);
   pointer-events: none;
 }
 .duel[hidden] {
   display: none;
 }
 .duel-title {
-  color: var(--c-accent, #4da3ff);
+  color: var(--gx-accent);
 }
 .duel-draw {
-  border-color: var(--c-warn, #ffb02e);
+  border-color: var(--gx-warn);
 }
 .duel-win {
-  border-color: var(--c-good, #7be08f);
+  border-color: var(--gx-good);
 }
 .duel-lose {
-  border-color: var(--c-bad, #ff6b6b);
+  border-color: var(--gx-bad);
 }
 
 /* Street shop (Phase 29.6). */
@@ -224,9 +261,7 @@
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.55);
   color: #8ecbff;
-  font:
-    700 0.8rem system-ui,
-    sans-serif;
+  font: 700 0.8rem var(--gx-body);
   pointer-events: none;
 }
 .armour-bar[hidden] {
@@ -237,7 +272,7 @@
 .collection-card {
   margin: 0.5rem 0;
   padding: 0.4rem 0.6rem;
-  border-left: 3px solid #55d6ff;
+  border-left: 3px solid var(--gx-info);
 }
 .collection-card h3 {
   margin: 0 0 0.2rem;
@@ -276,7 +311,14 @@
 }
 .payout-total td {
   border-top: 1px solid rgba(255, 255, 255, 0.3);
+  font-family: var(--gx-display);
+  font-size: 1.15rem;
   font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.payout-total td:last-child {
+  color: var(--gx-good);
 }
 
 /* City database terminal (Phase 33). */
@@ -317,7 +359,7 @@
 .story-chain {
   margin: 0.6rem 0;
   padding: 0.4rem 0.6rem;
-  border-left: 3px solid #ffd98a;
+  border-left: 3px solid var(--gx-accent);
 }
 .story-chain h3 {
   margin: 0 0 0.2rem;
@@ -328,7 +370,7 @@
   border-left-color: #555;
 }
 .story-done {
-  border-left-color: #7dffb0;
+  border-left-color: var(--gx-good);
 }
 .story-page {
   font-style: italic;

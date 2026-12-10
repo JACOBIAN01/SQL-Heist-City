@@ -33,6 +33,8 @@
   /* Surfaces: near-black glass over the city. */
   --gx-ink: #07080b;
   --gx-panel: rgba(8, 9, 12, 0.9);
+  /* For panels of reading (profile, journal, skills) over the moving game. */
+  --gx-panel-dense: rgba(8, 9, 12, 0.96);
   --gx-panel-solid: #0e1015;
   --gx-raised: rgba(255, 255, 255, 0.06);
   --gx-hover: rgba(255, 255, 255, 0.13);

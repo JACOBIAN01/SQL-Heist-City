@@ -1,14 +1,14 @@
 .profile {
-  color: #f2f4f8;
-  font:
-    0.875rem/1.4 system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+  color: var(--gx-text);
+  font: 0.875rem/1.4 var(--gx-body);
 }
 .profile h2 {
   margin: 0 0 0.5rem;
-  font-size: 1.1rem;
+  font-family: var(--gx-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 .profile-radars {
   display: flex;
@@ -21,19 +21,23 @@
   max-width: 20rem;
 }
 .profile-card figcaption {
+  font-family: var(--gx-display);
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gx-accent);
   margin-bottom: 0.25rem;
 }
 .radar {
   width: 100%;
   height: auto;
-  color: #f2f4f8;
+  color: var(--gx-text);
 }
 .profile-lines {
   margin: 0.25rem 0 0;
   padding-left: 1.1rem;
   font-size: 0.85rem;
-  color: #c4cbda;
+  color: var(--gx-muted);
 }
 .profile-lines li.pulse {
   color: #fff;
@@ -46,7 +50,7 @@
 .profile-note,
 .profile-legend {
   margin: 0.25rem 0 0;
-  color: #a7b0c2;
+  color: var(--gx-muted);
   font-size: 0.85rem;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -70,9 +74,13 @@
   position: fixed;
   inset: 4vh 4vw;
   overflow: auto;
-  background: rgba(14, 17, 24, 0.96);
-  border: 1px solid #2c3445;
-  border-radius: 12px;
+  background: var(--gx-panel-dense);
+  border: 1px solid var(--gx-line);
+  border-radius: var(--gx-radius);
+  box-shadow:
+    var(--gx-bar),
+    var(--gx-shadow);
+  animation: gx-rise var(--gx-slow) var(--gx-ease) both;
   padding: 1rem 1.25rem;
   z-index: 40;
 }
@@ -86,9 +94,13 @@
   width: min(34rem, 92vw);
   max-height: 80vh;
   overflow: auto;
-  background: rgba(14, 17, 24, 0.94);
-  border: 1px solid #2c3445;
-  border-radius: 12px;
+  background: var(--gx-panel-dense);
+  border: 1px solid var(--gx-line);
+  border-radius: var(--gx-radius);
+  box-shadow:
+    var(--gx-bar),
+    var(--gx-shadow);
+  animation: gx-rise var(--gx-slow) var(--gx-ease) both;
   padding: 0.75rem 1rem;
   z-index: 30;
   pointer-events: none;
@@ -97,17 +109,18 @@
   display: none;
 }
 .review-item {
-  border: 1px solid #2c3445;
+  border: 1px solid var(--gx-line);
   border-left-width: 4px;
-  border-radius: 8px;
+  border-radius: var(--gx-radius);
+  background: rgba(255, 255, 255, 0.03);
   padding: 0.5rem 0.75rem;
   margin: 0.75rem 0;
 }
 .review-item.solved {
-  border-left-color: #2ad25a;
+  border-left-color: var(--gx-good);
 }
 .review-item.missed {
-  border-left-color: #e69f00;
+  border-left-color: var(--gx-warn);
 }
 .review-item h3 {
   margin: 0 0 0.25rem;
@@ -116,8 +129,9 @@
 .review-sql pre {
   margin: 0.15rem 0 0.5rem;
   padding: 0.4rem 0.6rem;
-  background: #0b0d10;
-  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: var(--gx-radius);
+  font-family: var(--gx-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 0.85rem;
