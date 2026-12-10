@@ -14,6 +14,7 @@ import { openDatabase } from './db/database';
 import { PgDatabase } from './pg/PgDatabase';
 import { syncContent } from './pg/ContentSnapshot';
 import { migratePg } from './pg/migrate';
+import { waitForDatabase } from './pg/waitForDatabase';
 import {
   DEFAULT_ANALYTICS_SETTINGS,
   DEFAULT_MATCH_SETTINGS,
@@ -49,6 +50,9 @@ let refreshContent: () => Promise<void> = async () => {};
 let pg: PgDatabase | undefined;
 if (process.env.DATABASE_URL) {
   pg = PgDatabase.open({ url: process.env.DATABASE_URL, max: 2 });
+  await waitForDatabase(pg, {
+    onRetry: (attempt, err) => log.warn('waiting for PostgreSQL', { attempt, error: err.message }),
+  });
   await migratePg(pg);
   dbPath =
     process.env.SNAPSHOT_PATH ??
