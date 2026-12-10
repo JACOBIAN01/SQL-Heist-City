@@ -1,4 +1,5 @@
 import { WebSocket } from 'ws';
+import { issueTicket } from '../auth/ticket';
 import {
   Button,
   PROTOCOL_VERSION,
@@ -14,9 +15,11 @@ import {
  * Dev tool: a bot that joins the match and walks in circles (jumping now and
  * then), so a second browser tab has someone to see. Phase 6's load harness
  * generalises this. Usage: npm run bot -w @heist/server -- [count] [ws-url]
+ * Against a production server set BOT_TICKET_SECRET to its TICKET_SECRET.
  */
 const count = Number(process.argv[2] ?? 1);
 const url = process.argv[3] ?? 'ws://localhost:8080/ws/game';
+const ticketSecret = process.env.BOT_TICKET_SECRET;
 
 for (let n = 0; n < count; n++) {
   const ws = new WebSocket(url);
@@ -29,7 +32,11 @@ for (let n = 0; n < count; n++) {
         t: 'join',
         protocol: PROTOCOL_VERSION,
         name: `Bot ${n + 1}`,
-        ticket: '',
+        // A production server only takes signed-in players: with the server's TICKET_SECRET the
+        // bot signs its own ticket, as the account service does after sign-in.
+        ticket: ticketSecret
+          ? issueTicket(ticketSecret, { id: 900_000 + n, name: `Bot ${n + 1}` })
+          : '',
       }),
     ),
   );
