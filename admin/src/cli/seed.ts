@@ -5,6 +5,7 @@ import { openStores } from '../openStores';
 import { buildAdmin } from '../composition';
 import { conceptFileSchema } from '@heist/shared';
 import { questionFormats } from '../questions/io/formats';
+import { ReloadNotifier } from '../reload/ReloadNotifier';
 
 /**
  * Seeds a database with the content in content/questions/ through the same
@@ -14,6 +15,8 @@ import { questionFormats } from '../questions/io/formats';
  *   npm run db:seed -- --update     → also update existing questions from the files
  *
  * On an empty database, set ADMIN_EMAIL + ADMIN_PASSWORD to create the first admin.
+ * With GAME_SERVER_URL + INTERNAL_SECRET set (a Kubernetes Job beside a running game server),
+ * the game server is told to load what changed, as an admin edit would.
  */
 const update = process.argv.includes('--update');
 const dbPath =
@@ -36,6 +39,7 @@ if (!actor) {
 }
 
 let failed = 0;
+let changed = 0;
 for (const file of readdirSync(contentDir)
   .filter((f) => f.endsWith('.json'))
   .sort()) {
@@ -54,6 +58,7 @@ for (const file of readdirSync(contentDir)
     console.log(`  ✗ ${item.slug}: ${item.errors?.join('; ')}`);
   }
   failed += invalid;
+  changed += created + updated;
 }
 
 // Concept cards: one per SQL topic (content/concepts/cards.json). Existing cards are kept unless --update.
@@ -70,6 +75,20 @@ for (const card of conceptFile.cards) {
   else cardsAdded++;
 }
 console.log(`concept cards: ${cardsAdded} added, ${cardsUpdated} updated`);
+changed += cardsAdded + cardsUpdated;
+
+const gameServerUrl = process.env.GAME_SERVER_URL;
+const internalSecret = process.env.INTERNAL_SECRET;
+if (changed > 0 && gameServerUrl && internalSecret) {
+  const notifier = new ReloadNotifier({
+    gameServerUrl,
+    secret: internalSecret,
+    logger: { warn: (m, meta) => console.error(m, meta ?? '') },
+  });
+  notifier.schedule();
+  await notifier.flush();
+  console.log(`asked the game server at ${gameServerUrl} to reload`);
+}
 
 await admin.close();
 await opened.close();
