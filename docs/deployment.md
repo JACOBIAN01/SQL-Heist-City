@@ -1,38 +1,57 @@
 # Deployment
 
-Production runs on **Kubernetes from images in GitHub Container Registry (GHCR)** (Phase 38). CI builds
-the images, publishes them, and deploys them; a cluster only ever runs what CI built.
+Production runs on **Kubernetes from one image in GitHub Container Registry (GHCR)** (Phase 38). CI
+builds the image, publishes it, and deploys it; a cluster only ever runs what CI built.
 
 ## Environments
-- **dev:** `npm run dev:*` (server :8080, admin :8081, client :5173); SQLite file `data/dev.db`. `docker compose up --build` runs the same images with PostgreSQL on one machine.
-- **local cluster:** `deploy/k8s/local-up.sh`, the Kubernetes manifests on minikube with images built locally.
+- **dev:** `npm run dev:*` (server :8080, admin :8081, client :5173); SQLite file `data/dev.db`. `docker compose up --build` runs the same image with PostgreSQL on one machine.
+- **local cluster:** `deploy/k8s/local-up.sh`, the Kubernetes manifests on minikube with the image built locally.
 - **staging:** namespace `heist-staging`; every merge to `main` deploys there.
 - **production:** namespace `heist`; a release tag `v1.2.3` deploys there after approval.
 
-## Images (GHCR)
-`Dockerfile` has one target per service, published for **linux/amd64 and linux/arm64**:
+## The image (GHCR)
+**`ghcr.io/jacobian01/sql-heist-city`**, published for **linux/amd64 and linux/arm64**, holds the
+whole game. Its first argument says which part a container is (`scripts/container-entrypoint.sh`):
 
-| Image | What | Port | User |
-|---|---|---|---|
-| `ghcr.io/jacobian01/sql-heist-city/server` | game server (matches, class rooms, grading) | 8080 | 1000 |
-| `ghcr.io/jacobian01/sql-heist-city/admin` | admin API and UI, student sign-in, content seed | 8081 | 1000 |
-| `ghcr.io/jacobian01/sql-heist-city/client` | the game page on nginx-unprivileged | 8080 | 101 |
+| Argument | What | Port in Kubernetes |
+|---|---|---|
+| `server` | game server (matches, class rooms, grading) | 8080 |
+| `admin` | admin API and UI, student sign-in | 8081 (`PORT=8081`) |
+| `web` | the game page's files (Node; was nginx) | 8080 |
+| `seed` | imports `content/` into the database, then exits | - |
+| `health` | exits 0 if this container's service answers `/health` (the image's `HEALTHCHECK`) | - |
+
+Every part listens on `PORT` (8080 unless set) and runs as user 1000. Any other first argument runs
+as a command, e.g. the admin's account tool: `docker run --rm -e DATABASE_URL=…
+ghcr.io/jacobian01/sql-heist-city:main node --import tsx admin/src/cli/createUser.ts --email … --password
+… --role teacher` (the first admin comes from `ADMIN_EMAIL`/`ADMIN_PASSWORD` instead).
 
 Tags: `sha-<commit>` for every build of `main` (deploys use these: immutable), `main` (latest build of
-main), and on a release tag `1.2.3`, `1.2` and `latest`. Each image has build provenance and an SBOM.
-The Node images hold production packages only, run `node --import tsx` under `tini`, and write only to
-`/tmp` (and `/data` for the game server's content snapshot), so they run with a read-only root
-filesystem. Before anything is published CI starts each image that way (`scripts/smoke-image.sh`):
-health check, user, and a clean exit on SIGTERM.
+main), and on a release tag `1.2.3`, `1.2` and `latest`. The image has build provenance and an SBOM.
+It holds production packages only, runs `node --import tsx` under `tini`, and writes only to `/tmp`
+(and `/data` for the game server's content snapshot), so it runs with a read-only root filesystem.
+Before anything is published CI starts it that way as each of `server`, `admin` and `web`
+(`scripts/smoke-image.sh`): health check, the image's own `HEALTHCHECK` command, user, a clean exit on
+SIGTERM, and for `web` the page and a compressed script.
+
+**The web part.** `server/src/web/StaticSite.ts` serves `client/dist` the way nginx did: hashed
+`/assets/` cached for a year (`immutable`), every page `no-cache`, any other path gets `index.html`
+(except a missing asset, which is a 404), `/healthz` and `/health` for probes, the security headers on
+every response, ETags and 304s. The image build writes brotli and gzip copies of the page's files
+(`server/src/tools/precompressCli.ts`; 4.1 MB → 1.1 MB as brotli), and the web part sends the best
+copy a browser takes, so it never compresses per request. It reads the folder once at start: only
+those files can ever be sent.
 
 The pipeline (`.github/workflows/ci.yml`): **verify** (format, lint, types, tests, content, build,
-browser tests, audit, manifests render) → **images** (amd64 smoke test, then the multi-arch publish) →
-**deploy** (`deploy.yml`). Pull requests build and smoke-test without publishing.
+browser tests, audit, manifests render) → **images** (amd64 smoke test of every part, then the
+multi-arch publish) → **deploy** (`deploy.yml`). Pull requests build and smoke-test without publishing.
 
-**Pulling.** The repository is public; make the three packages public too (GitHub → your profile →
-Packages → each package → Package settings → Change visibility) and clusters pull them with no
+**Pulling.** The repository is public; make the package public too (GitHub → your profile →
+Packages → `sql-heist-city` → Package settings → Change visibility) and clusters pull it with no
 credentials. Kept private, give the cluster a pull secret: set `GHCR_PULL_TOKEN` (a token with only
 `read:packages`) in the GitHub environment and the deploy creates `ghcr-pull`, which every pod uses.
+The three packages of the first publishes (`sql-heist-city/server`, `/admin`, `/client`) are no
+longer used or updated; delete them in their package settings when nothing runs them.
 
 ## Kubernetes
 Everything is in `deploy/k8s` (Kustomize; `kubectl` ≥ 1.27, no Helm):
@@ -123,7 +142,7 @@ Set in `deploy/k8s/base/config.env` (non-secret) and the `heist-secrets` Secret.
 
 | Variable | Service | Default | Meaning |
 |---|---|---|---|
-| `NODE_ENV` | both | `production` in the images | production enforces secrets, tickets, secure cookies |
+| `NODE_ENV` | both | `production` in the image | production enforces secrets, tickets, secure cookies |
 | `PORT` | both | 8080 game, 8081 admin | |
 | `DATABASE_URL` | both | — | PostgreSQL, the system of record (without it: SQLite at `DB_PATH`, development) |
 | `GAME_ORIGINS` | both | localhost in development | comma-separated origins the game page is served from, e.g. `https://heist.school.org`; other origins cannot open sockets or read the lobby |

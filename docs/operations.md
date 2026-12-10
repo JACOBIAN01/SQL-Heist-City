@@ -32,7 +32,7 @@ DATABASE_URL=… npm run backup:pg -w @heist/server -- drill  --out /backups
 ## Staging (20.2)
 Staging is the production setup with test data only: the `staging` overlay in the `heist-staging`
 namespace (in-cluster PostgreSQL, nightly backup, TLS), with its own secrets. Every merge to `main`
-publishes the images and deploys them there (`.github/workflows/ci.yml` → `deploy.yml`). It switches
+publishes the image and deploys it there (`.github/workflows/ci.yml` → `deploy.yml`). It switches
 on when the `staging` GitHub environment has `KUBE_CONFIG` and `SITE_HOST` (docs/deployment.md,
 "Kubernetes"); until then the deploy job reports a skip.
 

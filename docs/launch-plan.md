@@ -31,7 +31,7 @@ Phases 26–37 were planned as post-launch work and they are already built: cops
 
 ### Stage 1: infrastructure (owner inputs, start now, about 1–2 weeks)
 The critical path. Nothing in stages 2–4 can start without it.
-- #10 a Kubernetes cluster (any provider; an ingress controller and cert-manager), domain (or a free `sslip.io` name), alert address. Apply `deploy/k8s/cluster`, then fill the `staging` GitHub environment (`KUBE_CONFIG`, `APP_ENV`, `SITE_HOST`); docs/deployment.md, "Kubernetes". Update 2026-12-10: the images, the GHCR publishing, the manifests and the deploy workflow are built and tested on a local cluster (Phase 38).
+- #10 a Kubernetes cluster (any provider; an ingress controller and cert-manager), domain (or a free `sslip.io` name), alert address. Apply `deploy/k8s/cluster`, then fill the `staging` GitHub environment (`KUBE_CONFIG`, `APP_ENV`, `SITE_HOST`); docs/deployment.md, "Kubernetes". Update 2026-12-10: the image, the GHCR publishing, the manifests and the deploy workflow are built and tested on a local cluster (Phase 38); since 2026-12-11 one image serves all three parts. Make the `sql-heist-city` package public (or set `GHCR_PULL_TOKEN`).
 - #3 database: the in-cluster PostgreSQL with its nightly backup is ready to use; or a managed PostgreSQL (drop the component, point `DATABASE_URL` at it). Either way, a restore drill on the real one (20.3).
 - #1 / #2 Google OAuth client and allowed school domains → real sign-in on staging.
 - DNS for the game and admin hosts, Let's Encrypt certificates through cert-manager, optionally a CDN in front of `/assets/*` (20.6).

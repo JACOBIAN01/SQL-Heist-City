@@ -50,7 +50,7 @@ npm run fuzz:sql -w @heist/server -- --iterations 3000 --seed x   # SQL sandbox 
 deploy/k8s/local-up.sh                          # the Kubernetes manifests on minikube with locally built images
 SITE_HOST=heist.school.org deploy/k8s/deploy.sh production sha-<commit>   # deploy a GHCR tag (CI does this)
 ```
-- Production: images on GHCR (`ghcr.io/jacobian01/sql-heist-city/{server,admin,client}`, amd64+arm64) run on Kubernetes from `deploy/k8s`; CI publishes and deploys (docs/deployment.md). The game server is a single pod (match state is in memory).
+- Production: one image on GHCR (`ghcr.io/jacobian01/sql-heist-city`, amd64+arm64; its first argument picks `server`, `admin`, `web` or `seed`) runs on Kubernetes from `deploy/k8s`; CI publishes and deploys (docs/deployment.md). The game server is a single pod (match state is in memory).
 - TypeScript is pinned to 6.0.x until typescript-eslint supports 7.
 - Game server env: `PORT` (default 8080), `GAME_ORIGINS` (pages allowed to open sockets and read the lobby; localhost is allowed outside production), `MATCH_WORKERS=N` runs N matches each in its own thread on its own port (clients ask `GET /lobby` where to connect; 0 = one in-process match), `/metrics` serves tick time, players and bandwidth.
 - Admin env: `DB_PATH` (default `data/dev.db`), `ADMIN_EMAIL` + `ADMIN_PASSWORD` (create the first admin on an empty DB), `INTERNAL_SECRET` + `GAME_SERVER_URL` (hot reload to the game server; same `INTERNAL_SECRET` on the game server).
