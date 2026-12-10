@@ -46,12 +46,12 @@ The pipeline (`.github/workflows/ci.yml`): **verify** (format, lint, types, test
 browser tests, audit, manifests render) → **images** (amd64 smoke test of every part, then the
 multi-arch publish) → **deploy** (`deploy.yml`). Pull requests build and smoke-test without publishing.
 
-**Pulling.** The repository is public; make the package public too (GitHub → your profile →
-Packages → `sql-heist-city` → Package settings → Change visibility) and clusters pull it with no
-credentials. Kept private, give the cluster a pull secret: set `GHCR_PULL_TOKEN` (a token with only
-`read:packages`) in the GitHub environment and the deploy creates `ghcr-pull`, which every pod uses.
-The three packages of the first publishes (`sql-heist-city/server`, `/admin`, `/client`) are no
-longer used or updated; delete them in their package settings when nothing runs them.
+**Pulling.** The package is public, like the repository (checked 2026-12-11: a cluster with no
+credentials pulled it), so clusters need no pull secret. If it is ever made private, set
+`GHCR_PULL_TOKEN` (a token with only `read:packages`) in the GitHub environment and the deploy
+creates `ghcr-pull`, which every pod uses. The three packages of the first publishes
+(`sql-heist-city/server`, `/admin`, `/client`) are no longer used or updated; delete them in their
+package settings (GitHub → your profile → Packages) when nothing runs them.
 
 ## Kubernetes
 Everything is in `deploy/k8s` (Kustomize; `kubectl` ≥ 1.27, no Helm):
@@ -105,7 +105,7 @@ In the repository: Settings → Environments → `staging` and `production`:
 |---|---|---|
 | Secret | `KUBE_CONFIG` | `deploy/k8s/kubeconfig-for-ci.sh heist-staging staging.kubeconfig` (and `heist` for production) |
 | Secret | `APP_ENV` | optional, the secrets file above |
-| Secret | `GHCR_PULL_TOKEN` | only if the packages stay private |
+| Secret | `GHCR_PULL_TOKEN` | only if the image is made private (it is public) |
 | Variable | `SITE_HOST` | the game's host, e.g. `heist.school.org` |
 | Variable | `ADMIN_HOST` | optional, default `admin.<SITE_HOST>` |
 
