@@ -1,0 +1,124 @@
+name: Deploy
+
+# Deploys published GHCR images to a Kubernetes cluster with deploy/k8s/deploy.sh (Phase 38).
+# Called by CI (main → staging, a v* tag → production), or run by hand from the Actions tab to
+# redeploy or roll back to any published tag.
+#
+# Set up once per GitHub environment ("staging", "production"); docs/deployment.md has the steps:
+#   Secret   KUBE_CONFIG      kubeconfig of the heist-deployer account (deploy/k8s/kubeconfig-for-ci.sh)
+#   Secret   APP_ENV          optional: the heist-secrets env file (deploy/k8s/make-secrets.sh);
+#                             without it the Secret must already be in the namespace
+#   Secret   GHCR_PULL_TOKEN  optional: a token with read:packages, only if the images are private
+#   Variable SITE_HOST        the game's host, e.g. heist.school.org
+#   Variable ADMIN_HOST       optional: the admin's host (default admin.<SITE_HOST>)
+# Until KUBE_CONFIG is set the job only reports that it skipped. Add required reviewers to the
+# "production" environment so a release waits for approval.
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        required: true
+      tag:
+        description: Image tag, e.g. sha-<commit> or 1.2.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars.SITE_HOST && format('https://{0}', vars.SITE_HOST) || '' }}
+    env:
+      KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+      APP_ENV: ${{ secrets.APP_ENV }}
+      GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+      SITE_HOST: ${{ vars.SITE_HOST }}
+      ADMIN_HOST: ${{ vars.ADMIN_HOST }}
+      TAG: ${{ inputs.tag }}
+      OVERLAY: ${{ inputs.environment }}
+    steps:
+      - name: Check the environment is set up
+        id: ready
+        run: |
+          if [ -z "$KUBE_CONFIG" ]; then
+            echo "::notice::No KUBE_CONFIG secret in the '$OVERLAY' environment: skipping the deploy (docs/deployment.md)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$SITE_HOST" ]; then
+            echo "::error::Set the SITE_HOST variable in the '$OVERLAY' environment."
+            exit 1
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.ready.outputs.ok == 'true'
+      - uses: azure/setup-kubectl@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          version: v1.34.2
+      - name: Image prefix and a look at the images
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGE_PREFIX=$prefix" >> "$GITHUB_ENV"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for target in server admin client; do
+            docker buildx imagetools inspect "$prefix/$target:$TAG" --format '{{json .Manifest}}' > /dev/null \
+              || { echo "::error::$prefix/$target:$TAG is not published"; exit 1; }
+          done
+      - name: Cluster access
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          install -m 600 /dev/null "$RUNNER_TEMP/kubeconfig"
+          printf '%s\n' "$KUBE_CONFIG" > "$RUNNER_TEMP/kubeconfig"
+          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
+      - name: Secrets in the cluster
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          ns=$(sed -n 's/^namespace: *//p' "deploy/k8s/overlays/$OVERLAY/kustomization.yaml")
+          if [ -n "$APP_ENV" ]; then
+            install -m 600 /dev/null "$RUNNER_TEMP/app.env"
+            printf '%s\n' "$APP_ENV" > "$RUNNER_TEMP/app.env"
+            kubectl -n "$ns" create secret generic heist-secrets --from-env-file="$RUNNER_TEMP/app.env" \
+              --dry-run=client -o yaml | kubectl apply -f -
+            rm -f "$RUNNER_TEMP/app.env"
+          fi
+          if [ -n "$GHCR_PULL_TOKEN" ]; then
+            kubectl -n "$ns" create secret docker-registry ghcr-pull --docker-server=ghcr.io \
+              --docker-username="$GITHUB_REPOSITORY_OWNER" --docker-password="$GHCR_PULL_TOKEN" \
+              --dry-run=client -o yaml | kubectl apply -f -
+          fi
+      - name: Deploy
+        if: steps.ready.outputs.ok == 'true'
+        run: RENDERED="$RUNNER_TEMP/rendered.yaml" deploy/k8s/deploy.sh "$OVERLAY" "$TAG"
+      - name: Keep what was applied
+        if: always() && steps.ready.outputs.ok == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: manifests-${{ inputs.environment }}-${{ inputs.tag }}
+          path: ${{ runner.temp }}/rendered.yaml
+          if-no-files-found: ignore
+      - name: Forget the cluster credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/kubeconfig"
