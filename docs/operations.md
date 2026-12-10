@@ -30,24 +30,49 @@ DATABASE_URL=… npm run backup:pg -w @heist/server -- drill  --out /backups
 | — | managed PostgreSQL | **not yet**: needs the production database (inputs-needed #10) |
 
 ## Staging (20.2)
-Staging is the production stack on a small machine with test data only: `deploy/compose.staging.yaml` (the three images, PostgreSQL managed elsewhere) driven by `deploy/release.sh`, with settings in a `.env` made from `deploy/env.example` (a different set of secrets from production).
+Staging is the production setup with test data only: the `staging` overlay in the `heist-staging`
+namespace (in-cluster PostgreSQL, nightly backup, TLS), with its own secrets. Every merge to `main`
+publishes the images and deploys them there (`.github/workflows/ci.yml` → `deploy.yml`). It switches
+on when the `staging` GitHub environment has `KUBE_CONFIG` and `SITE_HOST` (docs/deployment.md,
+"Kubernetes"); until then the deploy job reports a skip.
 
-`.github/workflows/deploy-staging.yml` builds the three images on every merge to `main`, pushes them to GitHub's container registry tagged with the commit, and runs `release.sh <commit>` on the staging host over SSH. **It is switched off until you set** the repository variables `STAGING_HOST` and `STAGING_USER` and the secret `STAGING_SSH_KEY` (a key for a deploy-only user on that host). Prepare the host once: Docker with the compose plugin, a folder `heist/` holding `.env` and `release.sh`, and the registry login. This needs your cloud account (inputs-needed #10).
+## Releases and rollback (20.7, 38)
+- **Release:** `git tag v1.2.0 && git push origin v1.2.0`. CI verifies, publishes `1.2.0`, and the
+  production deploy waits for approval in the `production` environment.
+- **Automatic rollback:** `deploy/k8s/deploy.sh` waits for every rollout; if one fails it prints the
+  events and logs, undoes all three deployments and fails the run. Rehearsed on minikube
+  (2026-12-10): a tag that could not be pulled went back to the previous images by itself and the
+  lobby answered again a few seconds later.
+- **Manual rollback:** Actions → Deploy → Run workflow with the previous tag, or
+  `kubectl -n heist rollout undo deploy/heist-game deploy/heist-admin deploy/heist-web`.
+- **Restarts:** `kubectl -n heist rollout restart deploy/heist-game` (players are told the server is
+  restarting and rejoin).
 
-## Releases and rollback (20.7)
-`deploy/release.sh`:
+The game server is a single pod replaced with `Recreate`, so any game release (or a node drain) ends
+the running matches: release outside class time. The admin and web roll without downtime.
+
+**Checklist for a release**: `npm run ci` green on the commit · nightly fuzz green · the migration
+list reviewed (migrations only add; a rollback does not undo them, so the previous images must run on
+the new schema) · a fresh backup and a drill within the month · release to staging, play a round with
+bots (`BOT_TICKET_SECRET=… npm run bot -w @heist/server -- 20 wss://<staging-host>/ws/game`), then
+production · watch tick p99 and errors for 15 minutes.
+
+## Kubernetes: backups and restore (20.3, 38)
+The `backup` component runs `pg_dump` every night at 02:30 Singapore time into the `heist-backups`
+volume, keeps the last 14 and checks each with `pg_restore --list`. Run one now:
+`kubectl -n heist create job --from=cronjob/heist-backup heist-backup-now`. The volume is in the
+cluster, so also copy the dumps off it (or use a managed database's backups):
+`kubectl -n heist cp <a-backup-pod>:/backups ./backups`.
+
+Restore into the in-cluster database (stop the services first so nothing writes meanwhile):
 ```
-./release.sh <tag>      # pull, start, wait until every container is healthy; if not, go back to the last good tag
-./release.sh rollback   # go back to the previous tag by hand
-./release.sh status
+kubectl -n heist scale deploy/heist-game deploy/heist-admin --replicas=0
+kubectl -n heist cp heist-2026….dump heist-postgres-0:/tmp/restore.dump
+kubectl -n heist exec heist-postgres-0 -- pg_restore --clean --if-exists --no-owner -U heist -d heist /tmp/restore.dump
+kubectl -n heist scale deploy/heist-game --replicas=1 && kubectl -n heist scale deploy/heist-admin --replicas=2
 ```
-It remembers the current and previous tag in `.release/`, and an optional `BACKUP_CMD` runs first (for example a `backup:pg` dump). "Healthy" means running with a passing health check; a container still starting when `WAIT_SECONDS` (default 120) is up counts as failed.
-
-**Checklist for a release**: `npm run ci` green on the commit · nightly fuzz green · the migration list reviewed (migrations only add; a rollback does not undo them, so the previous images must run on the new schema) · a fresh backup and a drill within the month · release to staging, play a round with bots (`npm run load:bots -- --mode socket`), then production · watch tick p99 and errors for 15 minutes.
-
-**Rehearsed** (2026-10-17, on one machine with `deploy/compose.rehearsal.yaml`, production mode): v1 released healthy; v2 with a game server that never becomes healthy was refused and the stack went back to v1 by itself with the lobby answering; the manual `rollback` command worked. The rehearsal also caught a flaw in the first version of the script (it trusted `docker compose up --wait`, which returned success while a container was still starting), now fixed. A rehearsal on the real staging host is still to do once it exists.
-
-**Rehearsing again**: build the images, tag them `heist-local/{server,admin,client}:v1`, copy the `deploy/` files and a `.env` (`IMAGE_PREFIX=heist-local`, a local `DATABASE_URL`, three random secrets) to a folder, then `COMPOSE_EXTRA='-f compose.rehearsal.yaml' SKIP_PULL=1 ./release.sh v1`.
+The restore drill (`npm run backup:pg -w @heist/server -- drill`, below) works against any database
+your machine can reach, e.g. through `kubectl -n heist port-forward svc/heist-postgres 5432`.
 
 ## Logs, metrics, dashboards and alerts (20.4)
 **Logs.** Both services write one JSON object per line (`server/src/log.ts`): `time`, `level`, `service` (`game` or `admin`), `msg`, plus fields. `LOG_LEVEL` (debug, info, warn, error; default info) sets the floor. Keys that look like secrets (`secret`, `password`, `token`, `ticket`, `cookie`, `authorization`, `api_key`) and `reference_sql` are replaced with `[redacted]` before writing; errors are written as name, message and a short stack; a crash (uncaught exception, unhandled rejection) is logged before the process exits. Point the host's log collector (the provider's, Loki, or `docker logs`) at stdout and search by field, for example `msg="anomaly"` grouped by `player`.
@@ -73,6 +98,8 @@ Every page the game opens (menu, game, practice, assessment) installs an `ErrorR
 The server accepts it only from the game's own pages (`GAME_ORIGINS`), checks it against a schema (messages up to 500 characters, 4 KB body), limits each address (`clientErrorsPerIp`, default burst 30 and 60 a minute), writes it as `msg="client error"` at warn level and counts it (`heist_client_errors`). Search the logs for `msg="client error"` and group by `message` to see what is breaking for students; compare the stack's line numbers with the build. Verified live: a report with the game page's origin answered 204 and appeared in the container's log; one from another origin got 403.
 
 ## TLS, the domain and the CDN (20.6)
+On Kubernetes, TLS ends at the ingress with a Let's Encrypt certificate from cert-manager (docs/deployment.md, "Cluster setup"); the services send their own security headers. The Caddy setup below is for `docker compose --profile tls`.
+
 **Shape.** Two public names, both served by one Caddy (`deploy/Caddyfile`), the only thing open to the internet (ports 80 and 443): `SITE` (say `heist.school.org`) for students and `ADMIN_SITE` (`admin.heist.school.org`) for teachers. Caddy gets and renews Let's Encrypt certificates by itself, redirects http to https and adds HSTS and the usual security headers. On `SITE` it routes `/ws/*`, `/at/*`, `/lobby`, `/class/*` and `/client-error` to the game server, `/auth/*` to the account service, and everything else to the game page; `/metrics` is not routed. On `ADMIN_SITE` everything goes to the admin.
 
 **The browser side.** A page on https talks https and wss to its own host (`client/src/net/serverAddress.ts`), so nothing needs a port or a `?server=`. A match on a worker thread has a port of its own, which the proxy cannot expose, so the game server relays `wss://SITE/at/<port>/ws/game` to it (only ports of real matches; the origin and connection limits apply first and the student's address is passed on). Set `GAME_ORIGINS=https://SITE` and `TRUST_PROXY=1` (both are in `deploy/compose.staging.yaml`).
