@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { AdminUser } from '@heist/shared';
 import { App } from '../App';
 import { admin, fakeApi, renderWithProviders, teacher } from '../testing/render';
 
@@ -9,7 +10,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function signedInAs(user: typeof admin) {
+function signedInAs(user: AdminUser) {
   fakeApi({
     'GET /auth/me': () => ({ body: { user } }),
     'GET /questions': () => ({ body: { questions: [] } }),
