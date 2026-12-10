@@ -5,41 +5,45 @@
   width: 300px;
   max-width: calc(100vw - 32px);
   padding: 12px 14px;
-  border-radius: 8px;
-  border-left: 4px solid var(--c-warn, #ffd34d);
-  background: rgba(10, 12, 16, 0.82);
-  color: #fff;
-  font:
-    0.875rem/1.4 system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+  border-radius: 0;
+  border-left: 4px solid var(--gx-accent);
+  background: var(--gx-panel);
+  box-shadow: var(--gx-shadow);
+  color: var(--gx-text);
+  font: 0.875rem/1.4 var(--gx-body);
+  animation: gx-rise var(--gx-slow) var(--gx-ease) both;
   pointer-events: none;
   z-index: 11;
 }
 .tut-count {
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
+  font-family: var(--gx-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--c-warn, #ffd34d);
+  color: var(--gx-accent);
 }
 .tut-title {
   margin-top: 2px;
-  font-size: 1.125rem;
+  font-family: var(--gx-display);
+  font-size: 1.4rem;
   font-weight: 700;
+  line-height: 1.1;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 .tut-text {
   margin-top: 4px;
-  color: #dfe3ea;
+  color: var(--gx-text);
 }
 .tut-steps {
   margin: 10px 0 0;
   padding-left: 20px;
   font-size: 0.75rem;
-  color: #8b93a1;
+  color: var(--gx-muted);
 }
 .tut-steps li.done {
-  color: #6fd28f;
+  color: var(--gx-good);
   text-decoration: line-through;
 }
 .tut-steps li.current {
@@ -51,16 +55,17 @@
   width: 100%;
   padding: 8px 12px;
   border: 0;
-  border-radius: 6px;
-  background: var(--c-warn, #ffd34d);
-  color: #1a1400;
-  font: inherit;
-  font-weight: 700;
+  border-radius: 0;
+  background: var(--gx-accent);
+  color: var(--gx-on-accent);
+  font: 700 0.95rem/1.2 var(--gx-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   cursor: pointer;
   pointer-events: auto;
 }
 .tut-finished {
-  border-left-color: #6fd28f;
+  border-left-color: var(--gx-good);
 }
 .tut-invite {
   position: fixed;
@@ -68,12 +73,13 @@
   bottom: 140px;
   transform: translateX(-50%);
   padding: 6px 14px;
-  border-radius: 6px;
-  background: var(--c-warn, #ffd34d);
-  color: #1a1400;
-  font:
-    600 0.875rem system-ui,
-    sans-serif;
+  border-radius: 0;
+  background: var(--gx-accent);
+  color: var(--gx-on-accent);
+  font: 700 0.9rem/1.2 var(--gx-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: var(--gx-shadow);
   text-decoration: none;
   z-index: 11;
 }

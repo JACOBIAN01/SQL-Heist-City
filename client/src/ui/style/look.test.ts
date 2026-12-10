@@ -23,6 +23,15 @@ describe('the game look (39.1)', () => {
     }
   });
 
+  it('leaves no stylesheet with unbalanced brackets (a stray one drops the rule silently)', () => {
+    for (const file of cssFiles(SRC)) {
+      const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      const count = (ch: string) => css.split(ch).length - 1;
+      expect(count('('), `( vs ) in ${file}`).toBe(count(')'));
+      expect(count('{'), `{ vs } in ${file}`).toBe(count('}'));
+    }
+  });
+
   it('falls back to the default palette, which the page never sets (39.2)', () => {
     // applyAccessibility() writes nothing for the default palette: these fallbacks are its colours.
     for (const key of ['good', 'bad', 'warn', 'info', 'accent', 'text', 'muted'] as const) {

@@ -24,8 +24,9 @@
   width: 9rem;
   height: 9rem;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
-  border: 2px solid rgba(255, 255, 255, 0.5);
+  background: rgba(8, 9, 12, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 0 0 6px rgba(255, 255, 255, 0.05);
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -35,7 +36,8 @@
   width: 3.5rem;
   height: 3.5rem;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.45);
+  background: color-mix(in srgb, var(--gx-accent) 75%, transparent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 .touch-buttons {
   position: absolute;
@@ -50,14 +52,16 @@
   width: 4rem;
   height: 4rem;
   border-radius: 50%;
+  font-family: var(--gx-display);
   font-size: 1.5rem;
-  color: #fff;
-  background: rgba(20, 24, 31, 0.7);
-  border: 2px solid rgba(255, 255, 255, 0.6);
+  font-weight: 600;
+  color: var(--gx-text);
+  background: var(--gx-panel);
+  border: 2px solid var(--gx-line-strong);
   pointer-events: auto;
 }
 .touch-fire {
-  background: var(--c-bad, rgba(200, 40, 40, 0.8));
+  background: var(--gx-bad);
 }
 /* Left-handed: the stick and the look area swap sides with the buttons. */
 .touch-left-handed .touch-look {
