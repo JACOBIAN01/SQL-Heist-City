@@ -35,6 +35,7 @@ import { startGame, type RunningGame } from './game/startGame';
 import { createHttpServer } from './http/httpServer';
 import { attachTutorialSocket } from './tutorial/TutorialRooms';
 import { sandboxSizingFromEnv } from './sql/sandboxSizing';
+import { installGracefulShutdown } from './lifecycle/GracefulShutdown';
 
 installCrashLogging();
 
@@ -264,3 +265,23 @@ upgradeRouterFor(server).allowRelay((p) => matchPorts().includes(p));
 server.listen(port, () => {
   log.info('game server listening', { port });
 });
+
+// A pod being replaced gets SIGTERM: tell the players, stop the matches, then close the rest.
+installGracefulShutdown(
+  () => [
+    { name: 'class rooms', run: () => classPool?.stop() },
+    { name: 'match workers', run: () => running.pool?.stop() },
+    { name: 'open match', run: () => running.game?.stop() },
+    {
+      name: 'http',
+      // Not awaited: upgraded sockets (tutorial, practice) would hold it open until exit.
+      run: () => {
+        server.close();
+        server.closeAllConnections();
+      },
+    },
+    { name: 'sandboxes', run: () => challenges?.close() },
+    { name: 'database', run: () => pg?.close() },
+  ],
+  { log },
+);

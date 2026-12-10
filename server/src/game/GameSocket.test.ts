@@ -179,6 +179,18 @@ describe('GameSocket', () => {
     expect(await c.closed).toBe(1008);
   });
 
+  it('tells joined players the server is restarting when it closes', async () => {
+    const c = await connect();
+    c.join('Ana');
+    await c.waitFor((m) => m.t === 'welcome');
+    const reason = new Promise<string>((resolve) =>
+      c.ws.on('close', (_code, why) => resolve(why.toString())),
+    );
+    await socket.close();
+    expect(await c.closed).toBe(1012);
+    expect(await reason).toBe('Server restarting');
+  });
+
   it('drops a client that never joins', async () => {
     const c = await connect();
     expect(await c.closed).toBe(1008);

@@ -1,5 +1,6 @@
 import { installCrashLogging, log } from '@heist/server/log';
 import { assertSecrets } from '@heist/server/config/secrets';
+import { installGracefulShutdown } from '@heist/server/lifecycle/GracefulShutdown';
 import { rateLimitsFrom } from '@heist/shared';
 import { fileURLToPath } from 'node:url';
 import { openStores } from './openStores';
@@ -86,6 +87,23 @@ if ((await admin.auth.listUsers()).length === 0) {
 
 // Student data is deleted when its time is up (docs/privacy.md).
 admin.retention.start(undefined, (err) => log.error('privacy clean-up failed', { err }));
-admin.app.listen(port, () => {
+const httpServer = admin.app.listen(port, () => {
   log.info('admin listening', { port, db: opened.label });
 });
+
+installGracefulShutdown(
+  () => [
+    { name: 'retention', run: () => admin.retention.stop() },
+    {
+      name: 'http',
+      run: () =>
+        new Promise<void>((resolve) => {
+          httpServer.close(() => resolve());
+          httpServer.closeIdleConnections();
+        }),
+    },
+    { name: 'audit and sandboxes', run: () => admin.close() },
+    { name: 'database', run: () => opened.close() },
+  ],
+  { log },
+);

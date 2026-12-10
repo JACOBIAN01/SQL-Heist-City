@@ -39,6 +39,8 @@ export interface GameSocket {
 
 const CLOSE_BAD_MESSAGE = 1008;
 const CLOSE_TOO_SLOW = 1013;
+/** RFC 6455 "Service Restart": the server is going away and will be back. */
+const CLOSE_RESTARTING = 1012;
 
 /** Adapter: a `ws` socket seen as the match's `PlayerConnection`. */
 function adapt(socket: WebSocket, maxBufferedBytes: number): PlayerConnection {
@@ -74,10 +76,19 @@ export function attachGameSocket(
   wss.on('connection', (socket: WebSocket) => serve(socket));
 
   return {
+    // Players are told why (1012, the server is restarting) so the page can say so; one that
+    // does not answer the close within a second is cut off.
     close: () =>
       new Promise((resolve) => {
-        for (const client of wss.clients) client.terminate();
-        wss.close(() => resolve());
+        for (const client of wss.clients) client.close(CLOSE_RESTARTING, 'Server restarting');
+        const cutoff = setTimeout(() => {
+          for (const client of wss.clients) client.terminate();
+        }, 1_000);
+        cutoff.unref();
+        wss.close(() => {
+          clearTimeout(cutoff);
+          resolve();
+        });
       }),
   };
 }
