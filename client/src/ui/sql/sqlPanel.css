@@ -444,6 +444,17 @@
   .sqlp-resizer {
     display: none;
   }
+  /* The display face's uppercase buttons leave a phone's title a few letters: give it its own row. */
+  .sqlp-head {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .sqlp-heading {
+    flex-basis: 100%;
+  }
+  .sqlp-actions {
+    margin-left: auto;
+  }
   .sqlp-body {
     display: block;
     overflow-y: auto;
