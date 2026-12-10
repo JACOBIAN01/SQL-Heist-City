@@ -34,6 +34,7 @@ import { mapByName, parseMapName, type MapName } from './game/maps';
 import { startGame, type RunningGame } from './game/startGame';
 import { createHttpServer } from './http/httpServer';
 import { attachTutorialSocket } from './tutorial/TutorialRooms';
+import { sandboxSizingFromEnv } from './sql/sandboxSizing';
 
 installCrashLogging();
 
@@ -78,6 +79,7 @@ const analytics = pg
 if (existsSync(dbPath)) {
   challenges = buildChallengeStack(openDatabase({ path: dbPath, readOnly: true }), {
     logger: { warn: (message, meta) => log.warn(message, meta) },
+    sandboxSizing: sandboxSizingFromEnv(process.env),
     ...(analytics ? { attempts: analytics.sink } : {}),
   });
 } else {

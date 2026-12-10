@@ -26,6 +26,7 @@ import { SqliteQuestionRepository } from './questions/SqliteQuestionRepository';
 import { Grader } from './sql/Grader';
 import type { SandboxRunner } from './sql/SandboxRunner';
 import { WorkerSandboxRunner, type SandboxStats } from './sql/WorkerSandboxRunner';
+import type { SandboxSizing } from './sql/sandboxSizing';
 import { builtInDatasets } from './variants/datasets';
 import { VariantBuilder } from './variants/VariantBuilder';
 
@@ -68,6 +69,8 @@ export interface ChallengeStackOptions {
   readonly logger?: ChallengeLogger;
   /** Tests run SQL in-process; production isolates it in worker threads. */
   readonly sandbox?: SandboxRunner;
+  /** Size of the sandbox pool this stack starts when `sandbox` is not given. */
+  readonly sandboxSizing?: SandboxSizing;
   readonly matchSeed?: string;
   /** Hears what happens to every issued question (the learning record). */
   readonly attempts?: AttemptSink;
@@ -87,7 +90,7 @@ export function buildChallengeStack(
 ): ChallengeStack {
   const questions = new CachedQuestionReader(new SqliteQuestionRepository(db));
   const settings = new CachedSettingsReader(new SqliteSettingsReader(db));
-  const sandbox = options.sandbox ?? new WorkerSandboxRunner();
+  const sandbox = options.sandbox ?? new WorkerSandboxRunner({ ...options.sandboxSizing });
   const concepts = options.concepts ?? new SqliteConceptReader(db);
   const review = new ReviewKeeper(concepts);
   const service = new ChallengeService({

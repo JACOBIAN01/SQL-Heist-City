@@ -11,6 +11,7 @@ import {
 import { existsSync } from 'node:fs';
 import { AnalyticsKit } from '../analytics/AnalyticsKit';
 import { buildChallengeStack, type ChallengeStack } from '../composition';
+import { sandboxSizingFromEnv } from '../sql/sandboxSizing';
 import { PgDatabase } from '../pg/PgDatabase';
 import { openDatabase } from '../db/database';
 import { mapByName, type MapName } from './maps';
@@ -76,6 +77,8 @@ const stack: ChallengeStack | undefined =
   data.dbPath && existsSync(data.dbPath)
     ? buildChallengeStack(openDatabase({ path: data.dbPath, readOnly: true }), {
         logger: { warn: (message, meta) => log.warn(message, meta) },
+        // Worker threads see the parent's environment, so every class room gets the same cap.
+        sandboxSizing: sandboxSizingFromEnv(process.env),
         ...(analytics ? { attempts: analytics.sink } : {}),
       })
     : undefined;
