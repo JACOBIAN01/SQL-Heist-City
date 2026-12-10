@@ -12,7 +12,7 @@ export class FakeGameTransport implements GameTransport {
   closed = false;
   private openListeners: (() => void)[] = [];
   private messageListeners: ((bytes: Uint8Array) => void)[] = [];
-  private closeListeners: ((reason: string) => void)[] = [];
+  private closeListeners: ((reason: string, code?: number) => void)[] = [];
 
   send(bytes: Uint8Array): void {
     this.sent.push(decodeClientMessage(bytes));
@@ -23,7 +23,7 @@ export class FakeGameTransport implements GameTransport {
   onMessage(listener: (bytes: Uint8Array) => void): void {
     this.messageListeners.push(listener);
   }
-  onClose(listener: (reason: string) => void): void {
+  onClose(listener: (reason: string, code?: number) => void): void {
     this.closeListeners.push(listener);
   }
   close(): void {
@@ -41,8 +41,8 @@ export class FakeGameTransport implements GameTransport {
   receiveRaw(bytes: Uint8Array): void {
     for (const l of this.messageListeners) l(bytes);
   }
-  drop(reason = 'gone'): void {
-    for (const l of this.closeListeners) l(reason);
+  drop(reason = 'gone', code?: number): void {
+    for (const l of this.closeListeners) l(reason, code);
   }
   of<T extends ClientMessage['t']>(type: T): Extract<ClientMessage, { t: T }>[] {
     return this.sent.filter((m): m is Extract<ClientMessage, { t: T }> => m.t === type);

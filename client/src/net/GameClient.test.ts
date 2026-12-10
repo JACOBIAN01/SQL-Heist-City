@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Flag, PROTOCOL_VERSION, type SnapshotMessage } from '@heist/shared';
+import { CLOSE_JOIN_TIMEOUT, Flag, PROTOCOL_VERSION, type SnapshotMessage } from '@heist/shared';
 import { FakeGameTransport } from '../testing/FakeGameTransport';
 import { GameClient } from './GameClient';
 
@@ -32,11 +32,12 @@ const snapshot: SnapshotMessage = {
 };
 const command = { seq: 1, moveX: 0, moveY: 127, yaw: 0, pitch: 0, buttons: 0, viewLagMs: 0 };
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   clock = 1000;
   transport = new FakeGameTransport();
-  client = new GameClient(transport, { name: 'Ana', now: () => clock });
+  client = new GameClient(() => transport, { name: 'Ana', now: () => clock });
+  await client.connect();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -152,5 +153,105 @@ describe('GameClient JSON messages', () => {
     transport.receive({ t: 'json', text: '{broken' });
     expect(seen).toEqual([{ t: 'interact_result', ref: 1 }]);
     expect(client.status).toBe('playing');
+  });
+});
+
+describe('GameClient connecting', () => {
+  /** A client whose every attempt gets a new socket and a new ticket. */
+  async function fresh(options: { joinRetries?: number } = {}) {
+    const sockets: FakeGameTransport[] = [];
+    let tickets = 0;
+    const c = new GameClient(
+      () => {
+        const t = new FakeGameTransport();
+        sockets.push(t);
+        return t;
+      },
+      { name: 'Ben', ticket: () => Promise.resolve(`ticket-${++tickets}`), ...options },
+    );
+    const closed = vi.fn();
+    c.subscribe({ closed });
+    await c.connect();
+    return { c, sockets, closed };
+  }
+  /** Lets the retry timer fire and the next ticket arrive. */
+  async function retry() {
+    vi.advanceTimersByTime(1000);
+    await Promise.resolve();
+    await Promise.resolve();
+  }
+
+  it('opens nothing until connect, then joins with the fetched ticket', async () => {
+    const own = new FakeGameTransport();
+    let opened = 0;
+    const c = new GameClient(
+      () => {
+        opened++;
+        return own;
+      },
+      { name: 'Ana', ticket: () => Promise.resolve('signed') },
+    );
+    expect(opened).toBe(0);
+    await c.connect();
+    await c.connect(); // a second call while connected does nothing
+    expect(opened).toBe(1);
+    own.open();
+    expect(own.of('join')).toEqual([
+      { t: 'join', protocol: PROTOCOL_VERSION, name: 'Ana', ticket: 'signed' },
+    ]);
+  });
+
+  it('tries again with a fresh ticket when the server gave up waiting for the join', async () => {
+    const { c, sockets, closed } = await fresh();
+    // The page was busy: its socket opened and was closed before it could send the join.
+    sockets[0]?.open();
+    sockets[0]?.drop('Join expected', CLOSE_JOIN_TIMEOUT);
+    expect(c.status).toBe('connecting');
+    await retry();
+    expect(sockets).toHaveLength(2);
+    sockets[1]?.open();
+    expect(sockets[1]?.of('join')[0]?.ticket).toBe('ticket-2');
+    sockets[1]?.receive(welcome);
+    expect(c.status).toBe('playing');
+    // The old socket's late events change nothing.
+    sockets[0]?.drop('late close', 1006);
+    expect(c.status).toBe('playing');
+    expect(closed).not.toHaveBeenCalled();
+  });
+
+  it('gives up after its retries and says why', async () => {
+    const { c, sockets, closed } = await fresh({ joinRetries: 2 });
+    for (let i = 0; i < 3; i++) {
+      sockets[i]?.drop('Join expected', CLOSE_JOIN_TIMEOUT);
+      await retry();
+    }
+    expect(sockets).toHaveLength(3);
+    expect(c.status).toBe('closed');
+    expect(closed).toHaveBeenCalledExactlyOnceWith('Join expected');
+  });
+
+  it('does not retry a refusal, or a join timeout once playing', async () => {
+    const refused = await fresh();
+    refused.sockets[0]?.drop('This round is under way. Join the next one.', 4003);
+    await retry();
+    expect(refused.sockets).toHaveLength(1);
+    expect(refused.closed).toHaveBeenCalledOnce();
+
+    const playing = await fresh();
+    playing.sockets[0]?.open();
+    playing.sockets[0]?.receive(welcome);
+    playing.sockets[0]?.drop('Join expected', CLOSE_JOIN_TIMEOUT);
+    await retry();
+    expect(playing.sockets).toHaveLength(1);
+    expect(playing.c.status).toBe('closed');
+  });
+
+  it('close() during the wait before a retry stops it', async () => {
+    const { c, sockets, closed } = await fresh();
+    sockets[0]?.drop('Join expected', CLOSE_JOIN_TIMEOUT);
+    c.close();
+    await retry();
+    expect(sockets).toHaveLength(1);
+    expect(closed).toHaveBeenCalledExactlyOnceWith('left');
   });
 });

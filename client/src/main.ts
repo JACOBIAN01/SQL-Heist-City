@@ -587,16 +587,25 @@ const feedback = new CombatFeedback({
   nameOf: (id) => remotes.nameOf(id),
   positionOf: (id) => remotes.positionOf(id),
 });
-// Connect only once everything that reacts to the server exists: the first messages (welcome, vault and
-// loot state) arrive right after joining and would be dropped if nobody were listening yet.
-// Signed in? The account service gives a one-use ticket; the server then takes the name from the account.
-const ticket = await account.ticket(classId);
-let transport: GameTransport = new WebSocketGameTransport(gameUrl);
-if (lag > 0) transport = new DelayedTransport(transport, lag);
-const client = new GameClient(transport, {
-  name: params.get('name') ?? 'Player',
-  ...(ticket ? { ticket } : {}),
-});
+// The client opens nothing yet: it connects at the end of this file, once everything that reacts to
+// the server exists (the first messages arrive right after joining) and the first frame is drawn.
+// Signed in? The account service gives a one-use ticket for each attempt; the server then takes the
+// name from the account.
+let signedIn = false;
+const client = new GameClient(
+  () => {
+    const socket: GameTransport = new WebSocketGameTransport(gameUrl);
+    return lag > 0 ? new DelayedTransport(socket, lag) : socket;
+  },
+  {
+    name: params.get('name') ?? 'Player',
+    ticket: async () => {
+      const ticket = await account.ticket(classId);
+      signedIn = ticket !== undefined;
+      return ticket;
+    },
+  },
+);
 client.subscribe({
   welcome: (message) => {
     const next = followServerMap(MAP.id, message.mapId, location.search);
@@ -660,7 +669,7 @@ client.subscribe({
       // The round-end card: this round over everything so far, until the next round begins.
       profileCard.hidden = message.phase !== 'ended' || !latestProfile?.round;
       // Between rounds a signed-in player can plan the next heist (an open brief a teacher marks).
-      if (message.phase === 'ended' && ticket && !tutorial)
+      if (message.phase === 'ended' && signedIn && !tutorial)
         scoreboard.setAction('Plan the next heist ✎', () => {
           pointer.release();
           void sqlTasks.start({
@@ -1129,6 +1138,9 @@ function* heardCars(): Iterable<HeardCar> {
 }
 let last = performance.now();
 let lastOverlay = 0;
+/** Resolves once the first frame is drawn (its shaders compiled): the moment to connect. */
+let frameDrawn: () => void = () => {};
+const firstFrame = new Promise<void>((resolve) => (frameDrawn = resolve));
 renderer.setAnimationLoop((now) => {
   const frameMs = now - last;
   last = now;
@@ -1333,6 +1345,7 @@ renderer.setAnimationLoop((now) => {
   weatherFx.frame(frameMs / 1000, camera);
   lighting.follow(myCar ? myCar.model.object : model.object);
   postFx.render(scene, camera);
+  frameDrawn();
 
   if (now - lastOverlay > 500) {
     lastOverlay = now;
@@ -1340,3 +1353,9 @@ renderer.setAnimationLoop((now) => {
     overlay.textContent = `${client.status} · rtt ${client.rttMs.toFixed(0)} ms · players ${remotes.count + 1} · pending ${predicted.pendingCount} · corr ${predicted.lastCorrection.toFixed(3)} m · ${stats.fps.toFixed(0)} fps · worst ${stats.worstMs.toFixed(0)} ms · ${calls} calls · ${(triangles / 1000).toFixed(1)}k tris · fx ${postFx.level} @${renderer.getPixelRatio()}×`;
   }
 });
+
+// Join now (GameClient.connect): on a slow laptop, building the city and compiling its shaders keep
+// the page busy for many seconds, and a socket opened before that could not send its join in time.
+// A hidden tab draws no frames, so it connects after a few seconds anyway.
+await Promise.race([firstFrame, new Promise((resolve) => setTimeout(resolve, 5000))]);
+void client.connect();

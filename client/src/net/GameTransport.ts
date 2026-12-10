@@ -7,7 +7,8 @@ export interface GameTransport {
   send(bytes: Uint8Array): void;
   onOpen(listener: () => void): void;
   onMessage(listener: (bytes: Uint8Array) => void): void;
-  onClose(listener: (reason: string) => void): void;
+  /** The code is the WebSocket close code, when the socket closed rather than failed. */
+  onClose(listener: (reason: string, code?: number) => void): void;
   close(): void;
 }
 
@@ -35,9 +36,9 @@ export class WebSocketGameTransport implements GameTransport {
     });
   }
 
-  onClose(listener: (reason: string) => void): void {
+  onClose(listener: (reason: string, code?: number) => void): void {
     this.socket.addEventListener('close', (event) =>
-      listener(event.reason || `closed (${event.code})`),
+      listener(event.reason || `closed (${event.code})`, event.code),
     );
     this.socket.addEventListener('error', () => listener('connection failed'));
   }
@@ -71,7 +72,7 @@ export class DelayedTransport implements GameTransport {
     this.inner.onMessage((bytes) => setTimeout(() => listener(bytes), this.delayMs));
   }
 
-  onClose(listener: (reason: string) => void): void {
+  onClose(listener: (reason: string, code?: number) => void): void {
     this.inner.onClose(listener);
   }
 

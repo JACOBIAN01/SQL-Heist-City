@@ -12,6 +12,13 @@ export const MAX_TICKET_LENGTH = 255;
 /** Most commands one INPUT message may carry. */
 export const MAX_COMMANDS_PER_MESSAGE = 8;
 
+/**
+ * Close code for a socket that sent no join in time. A page busy building the city can miss the
+ * deadline even though nothing is wrong (its open event waits behind the work), so the client
+ * reconnects with a fresh ticket instead of giving up.
+ */
+export const CLOSE_JOIN_TIMEOUT = 4009;
+
 // --- client → server ---------------------------------------------------------
 
 export interface JoinMessage {
