@@ -1,0 +1,5 @@
+# Made by make-secrets.sh and deploy.sh; never committed.
+overlays/local/secrets.env
+*.env.secret
+.release-*
+*.kubeconfig

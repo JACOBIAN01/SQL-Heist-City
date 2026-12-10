@@ -1,0 +1,75 @@
+# The content import (content/questions, content/concepts), kept as a suspended CronJob so it
+# always carries the deployed admin image and settings. deploy.sh runs it after each rollout:
+#   kubectl create job --from=cronjob/heist-seed heist-seed-manual
+# It adds new questions, skips existing ones and asks the game server to reload.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: heist-seed
+  labels:
+    app.kubernetes.io/name: heist-seed
+    app.kubernetes.io/component: seed
+spec:
+  suspend: true
+  schedule: '0 0 1 1 *'
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: heist-seed
+            app.kubernetes.io/component: seed
+        spec:
+          restartPolicy: Never
+          serviceAccountName: heist
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          imagePullSecrets:
+            - name: ghcr-pull
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: seed
+              image: heist-admin
+              imagePullPolicy: Always
+              command: [node, --import, tsx, admin/src/cli/seed.ts]
+              envFrom:
+                - configMapRef:
+                    name: heist-config
+              env:
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef: { name: heist-secrets, key: DATABASE_URL }
+                - name: INTERNAL_SECRET
+                  valueFrom:
+                    secretKeyRef: { name: heist-secrets, key: INTERNAL_SECRET }
+                - name: ADMIN_EMAIL
+                  valueFrom:
+                    secretKeyRef: { name: heist-secrets, key: ADMIN_EMAIL, optional: true }
+                - name: ADMIN_PASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: heist-secrets, key: ADMIN_PASSWORD, optional: true }
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  memory: 768Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: tmp
+              emptyDir: { sizeLimit: 256Mi }

@@ -1,0 +1,57 @@
+# Nothing reaches a pod in this namespace unless a policy below lets it (enforced where the CNI
+# supports NetworkPolicy). The ingress controller may run in any namespace, so the three
+# services accept their own port from anywhere in the cluster; /internal/* and /metrics on the
+# game server also need INTERNAL_SECRET. Egress is open: the database may be managed elsewhere
+# and the admin calls Google for sign-in.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: heist-default-deny-ingress
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: heist-game
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: heist-game
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: heist-admin
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: heist-admin
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - port: 8081
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: heist-web
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: heist-web
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - port: 8080

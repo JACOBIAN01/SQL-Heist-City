@@ -1,0 +1,22 @@
+# A node drain takes down at most one admin and one web pod at a time (with one replica, as on
+# staging, it never blocks the drain). The game server has no budget on purpose: it
+# is a single pod, so a drain restarts the match; drain outside class time (docs/operations.md).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: heist-admin
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: heist-admin
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: heist-web
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: heist-web

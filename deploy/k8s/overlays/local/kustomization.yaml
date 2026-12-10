@@ -1,0 +1,63 @@
+# A local cluster (minikube, kind, Docker Desktop) with images built on this machine:
+#   deploy/k8s/local-up.sh        builds the images, makes secrets.env and deploys this overlay
+# Game: http://heist.localhost:8089   Admin: http://admin.heist.localhost:8089 (through a
+# port-forward to the ingress controller; *.localhost resolves to this machine).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: heist-local
+resources:
+  - namespace.yaml
+  - ../../base
+components:
+  - ../../components/postgres
+  - ../../components/backup
+# Random secrets made by deploy/k8s/make-secrets.sh; the file is not committed.
+secretGenerator:
+  - name: heist-secrets
+    envs: [secrets.env]
+configMapGenerator:
+  - name: heist-config
+    behavior: merge
+    literals:
+      - GAME_ORIGINS=http://heist.localhost,http://heist.localhost:8089
+      - GOOGLE_REDIRECT_URI=http://heist.localhost:8089/auth/google/callback
+patches:
+  - target:
+      kind: Ingress
+      name: heist
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: heist.localhost
+      - op: replace
+        path: /spec/rules/1/host
+        value: admin.heist.localhost
+  # The images are loaded into the cluster, not pulled.
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
+  - target:
+      kind: CronJob
+      name: heist-seed
+    patch: |-
+      - op: replace
+        path: /spec/jobTemplate/spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
+  # A laptop: less CPU held back, one web pod.
+  - target:
+      kind: Deployment
+      name: heist-game
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 250m
+  - target:
+      kind: Deployment
+      name: heist-web
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1

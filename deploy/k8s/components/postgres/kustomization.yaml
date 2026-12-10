@@ -1,0 +1,8 @@
+# PostgreSQL inside the cluster: one pod with a persistent volume. Fine for local, staging and a
+# small production; for a managed database drop this component and point DATABASE_URL at it.
+# Its password is POSTGRES_PASSWORD in the heist-secrets Secret; DATABASE_URL must match it:
+#   postgres://heist:<POSTGRES_PASSWORD>@heist-postgres:5432/heist
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - postgres.yaml

@@ -1,0 +1,47 @@
+# The same routes as deploy/Caddyfile. One host for the game (page, sockets, sign-in) and one for
+# the admin. /metrics and /internal/* are never routed. The cluster's default IngressClass is
+# used unless an overlay sets spec.ingressClassName.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: heist
+  annotations:
+    # ingress-nginx and compatible controllers (others ignore these): game sockets stay open for
+    # a whole class, and a question import can be up to 5 MB.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-send-timeout: '3600'
+    nginx.ingress.kubernetes.io/proxy-body-size: 8m
+spec:
+  rules:
+    - host: heist.example.com
+      http:
+        paths:
+          - path: /ws
+            pathType: Prefix
+            backend: { service: { name: heist-game, port: { name: http } } }
+          # Worker matches and class rooms, relayed by the game server.
+          - path: /at
+            pathType: Prefix
+            backend: { service: { name: heist-game, port: { name: http } } }
+          - path: /class
+            pathType: Prefix
+            backend: { service: { name: heist-game, port: { name: http } } }
+          - path: /lobby
+            pathType: Exact
+            backend: { service: { name: heist-game, port: { name: http } } }
+          - path: /client-error
+            pathType: Exact
+            backend: { service: { name: heist-game, port: { name: http } } }
+          # Student sign-in lives in the account service.
+          - path: /auth
+            pathType: Prefix
+            backend: { service: { name: heist-admin, port: { name: http } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: heist-web, port: { name: http } } }
+    - host: admin.heist.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: heist-admin, port: { name: http } } }

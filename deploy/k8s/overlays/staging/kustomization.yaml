@@ -1,0 +1,28 @@
+# Staging: every merge to main lands here (.github/workflows/ci.yml → deploy.yml).
+# Needs, once: deploy/k8s/cluster (namespace, deployer account, TLS issuer) and the heist-secrets
+# Secret (docs/deployment.md). The hosts come from SITE_HOST / ADMIN_HOST at deploy time.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: heist-staging
+resources:
+  - ../../base
+components:
+  - ../../components/postgres
+  - ../../components/backup
+  - ../../components/tls
+patches:
+  # Small and cheap: one admin and one web pod.
+  - target:
+      kind: Deployment
+      name: heist-(admin|web)
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  - target:
+      kind: Deployment
+      name: heist-game
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 250m

@@ -1,0 +1,7 @@
+# A nightly pg_dump of the database to a volume, keeping the last 14 (Phase 20.3). The volume is
+# in the cluster: copy the dumps off it too, or use the managed database's own backups. A
+# restore is in docs/operations.md ("Kubernetes: backups and restore").
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - backup.yaml

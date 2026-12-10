@@ -1,0 +1,42 @@
+# Production: a release tag (v1.2.3) lands here after approval in the "production" environment.
+# Needs, once: deploy/k8s/cluster and the heist-secrets Secret (docs/deployment.md).
+# The database runs in the cluster with nightly backups; to use a managed PostgreSQL instead,
+# remove the postgres and backup components and point DATABASE_URL at it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: heist
+resources:
+  - ../../base
+components:
+  - ../../components/postgres
+  - ../../components/backup
+  - ../../components/tls
+patches:
+  # 100 players a match, several class rooms: room for the tick and the sandboxes.
+  - target:
+      kind: Deployment
+      name: heist-game
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: '1'
+            memory: 1Gi
+          limits:
+            memory: 3Gi
+  - target:
+      kind: StatefulSet
+      name: heist-postgres
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 20Gi
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            memory: 2Gi

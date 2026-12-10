@@ -1,0 +1,17 @@
+# HTTPS for both hosts with a certificate from cert-manager (deploy/k8s/cluster/issuer.yaml makes
+# the "letsencrypt" ClusterIssuer). deploy.sh writes the hosts into the rules and into tls.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: Ingress
+      name: heist
+    patch: |-
+      - op: add
+        path: /metadata/annotations/cert-manager.io~1cluster-issuer
+        value: letsencrypt
+      - op: add
+        path: /spec/tls
+        value:
+          - hosts: [heist.example.com, admin.heist.example.com]
+            secretName: heist-tls

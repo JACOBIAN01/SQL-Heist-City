@@ -1,0 +1,33 @@
+# SQL Heist City on Kubernetes (Phase 38). The overlays add the namespace, hosts, TLS and the
+# database; deploy/k8s/deploy.sh sets the image tag and applies one. docs/deployment.md has it all.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: sql-heist-city
+    includeSelectors: false
+    # Pods carry it too: the database's NetworkPolicy lets in this app's pods by this label.
+    includeTemplates: true
+resources:
+  - serviceaccount.yaml
+  - game.yaml
+  - admin.yaml
+  - web.yaml
+  - seed.yaml
+  - ingress.yaml
+  - disruption.yaml
+  - networkpolicy.yaml
+configMapGenerator:
+  - name: heist-config
+    envs: [config.env]
+# The images CI publishes to GHCR; deploy.sh pins the tag to the commit (sha-<commit>).
+images:
+  - name: heist-server
+    newName: ghcr.io/jacobian01/sql-heist-city/server
+    newTag: main
+  - name: heist-admin
+    newName: ghcr.io/jacobian01/sql-heist-city/admin
+    newTag: main
+  - name: heist-web
+    newName: ghcr.io/jacobian01/sql-heist-city/client
+    newTag: main

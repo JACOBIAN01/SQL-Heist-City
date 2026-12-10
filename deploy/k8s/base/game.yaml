@@ -1,0 +1,108 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heist-game
+  labels:
+    app.kubernetes.io/name: heist-game
+    app.kubernetes.io/component: game
+spec:
+  # Exactly one: a match lives in this process's memory (players, vaults, cash), so a second pod
+  # would be a second, empty city. Recreate stops the old pod before the new one starts; players
+  # see "Server restarting" and rejoin. Scale up inside the pod with MATCH_WORKERS instead.
+  replicas: 1
+  strategy:
+    type: Recreate
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: heist-game
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: heist-game
+        app.kubernetes.io/component: game
+    spec:
+      serviceAccountName: heist
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # Shutdown takes at most 20 s (server/src/lifecycle/GracefulShutdown.ts).
+      terminationGracePeriodSeconds: 30
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: game
+          image: heist-server
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: heist-config
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: heist-secrets, key: DATABASE_URL }
+            - name: TICKET_SECRET
+              valueFrom:
+                secretKeyRef: { name: heist-secrets, key: TICKET_SECRET }
+            - name: INTERNAL_SECRET
+              valueFrom:
+                secretKeyRef: { name: heist-secrets, key: INTERNAL_SECRET }
+          # No CPU limit: throttling would stretch the 20 Hz tick. The memory limit covers Node
+          # plus the SQL sandbox processes (about 45 MB each, SANDBOX_PROCESSES + SANDBOX_SPARES
+          # per match thread).
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              memory: 1536Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: data, mountPath: /data }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }
+        # The content snapshot, rebuilt from PostgreSQL at every start.
+        - name: data
+          emptyDir: { sizeLimit: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: heist-game
+  labels:
+    app.kubernetes.io/name: heist-game
+spec:
+  selector:
+    app.kubernetes.io/name: heist-game
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
