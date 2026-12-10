@@ -1,0 +1,18 @@
+# Free TLS certificates from Let's Encrypt for both hosts, once cert-manager is installed:
+#   kubectl apply -f https://github.com/cert-manager/cert-manager/releases/latest/download/cert-manager.yaml
+#   kubectl apply -f deploy/k8s/cluster/issuer.yaml
+# The HTTP-01 challenge is answered through the app's own Ingress ("heist"), so it works with
+# whichever ingress controller the cluster runs. No e-mail address is needed.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-account
+    solvers:
+      - http01:
+          ingress:
+            name: heist

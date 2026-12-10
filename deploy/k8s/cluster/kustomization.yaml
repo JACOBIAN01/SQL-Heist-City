@@ -1,0 +1,11 @@
+# Once per cluster, by someone with cluster-admin (docs/deployment.md, "Cluster setup"):
+#   kubectl apply -k deploy/k8s/cluster
+# Makes the staging and production namespaces (Pod Security "restricted") and in each a
+# heist-deployer account that CI deploys with: it can manage this app in its own namespace and
+# nothing else. deploy/k8s/kubeconfig-for-ci.sh turns it into the KUBE_CONFIG secret.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - staging
+  - production
