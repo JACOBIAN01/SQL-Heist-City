@@ -51,6 +51,7 @@ Plain functions: binary codec, RNG helpers, result comparator, math.
 | **Builder** | `VariantBuilder`, `SnapshotBuilder`, `ChunkBuilder` | Multi-step construction with optional parts stays readable | Add step |
 | **Strategy (Phase 5)** | `SpawnPolicy`, `CameraRig` (CameraMode), `SnapshotInterpolator` (InterpolationPolicy) | Spawn choice, camera behaviour and blending rules vary by mode; each is a small swappable class | New policy class |
 | **Command (Phase 5)** | `InputCommand` in `shared/src/sim/input.ts` | One value type is sequenced, validated, queued, rate-limited and replayed for prediction | New button bit |
+| **Command list (Phase 38)** | `ShutdownStep[]` in `server/src/lifecycle/GracefulShutdown.ts`, handed over by the game server and the admin | The stop order, the timeout and the "keep going after a failed step" rule live in one tested place instead of two entry points | New `{ name, run }` step in a service's list |
 | **Adapter / Decorator (Phase 5)** | `GameTransport` (+ `WebSocketGameTransport`, `DelayedTransport`), `PlayerConnection` over `ws`, `InputSampler` over DOM events | Game code sees bytes and commands, not sockets or DOM; latency can be simulated by wrapping | Wrap another transport |
 | **Object Pool (Phase 5)** | `Tracers` | Fixed set of line objects reused for bullet trails; no allocation mid-fight | — |
 | **Singleton (avoided)** | — | Use DI + composition root instead; singletons hide dependencies and break tests | n/a |

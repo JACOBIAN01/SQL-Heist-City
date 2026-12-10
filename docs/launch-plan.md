@@ -31,11 +31,11 @@ Phases 26–37 were planned as post-launch work and they are already built: cops
 
 ### Stage 1: infrastructure (owner inputs, start now, about 1–2 weeks)
 The critical path. Nothing in stages 2–4 can start without it.
-- #10 cloud account, domain, alert address → staging host, registry login. Turn on `deploy-staging.yml` (`STAGING_HOST`, `STAGING_USER`, `STAGING_SSH_KEY`).
-- #3 managed PostgreSQL (staging and prod are separate) → nightly `backup:pg`, then a restore drill on the managed DB (20.3).
+- #10 a Kubernetes cluster (any provider; an ingress controller and cert-manager), domain (or a free `sslip.io` name), alert address. Apply `deploy/k8s/cluster`, then fill the `staging` GitHub environment (`KUBE_CONFIG`, `APP_ENV`, `SITE_HOST`); docs/deployment.md, "Kubernetes". Update 2026-12-10: the images, the GHCR publishing, the manifests and the deploy workflow are built and tested on a local cluster (Phase 38).
+- #3 database: the in-cluster PostgreSQL with its nightly backup is ready to use; or a managed PostgreSQL (drop the component, point `DATABASE_URL` at it). Either way, a restore drill on the real one (20.3).
 - #1 / #2 Google OAuth client and allowed school domains → real sign-in on staging.
-- DNS for `SITE` and `ADMIN_SITE`, Caddy certificates, CDN in front of `/assets/*` (20.6).
-- Rehearse `release.sh` and the rollback on the real staging host.
+- DNS for the game and admin hosts, Let's Encrypt certificates through cert-manager, optionally a CDN in front of `/assets/*` (20.6).
+- Rehearse a release and its rollback on the real staging cluster (Actions → Deploy with an older tag).
 - Exit when a merge to `main` deploys to staging, the game loads over HTTPS/WSS, and Google sign-in works.
 
 ### Stage 2: prove it on staging (about 2–3 weeks, in parallel)
@@ -62,7 +62,7 @@ The critical path. Nothing in stages 2–4 can start without it.
 ### Stage 5: go live
 1. Walk `release-checklist.md` row by row. Accept the leftovers in writing; they go in the release notes.
 2. Set a fresh cheat code and confirm `scope: off`. Turn the extra modes off as decided above.
-3. Fresh backup, then `release.sh <tag>` on production, then a round with socket bots, then 15 minutes watching tick p99 and errors.
+3. Fresh backup (`kubectl create job --from=cronjob/heist-backup`), then push the release tag and approve the production deploy, then a round with socket bots, then 15 minutes watching tick p99 and errors.
 4. Name an on-call person, and route Alertmanager to them.
 5. First two weeks: daily triage of `msg="client error"`, anomalies and grader timeouts (25.4).
 6. First 30 days: tune tiers, times and rewards from attempt data (25.5). Open the extra modes one at a time.
