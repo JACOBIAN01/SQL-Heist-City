@@ -1,12 +1,13 @@
 name: CI
 
 # verify → images → deploy (Phase 38).
-#   Pull request:   verify, and build + smoke-test the images (amd64, nothing published).
-#   Push to main:   verify, publish the images to GHCR, deploy them to staging.
+#   Pull request:   verify, and build + smoke-test the image (amd64, nothing published).
+#   Push to main:   verify, publish the image to GHCR, deploy it to staging.
 #   Tag v1.2.3:     verify, publish (also as 1.2.3, 1.2 and latest), deploy to production
 #                   after approval in the "production" environment.
-# Images: ghcr.io/<owner>/<repo>/{server,admin,client}, for linux/amd64 and linux/arm64, tagged
-# sha-<commit> (what deploys use), the branch name, and the version on a tag.
+# Image: ghcr.io/<owner>/<repo>, one for the game server, the admin and the game page (each runs
+# it with its own argument), for linux/amd64 and linux/arm64, tagged sha-<commit> (what deploys
+# use), the branch name, and the version on a tag.
 on:
   push:
     branches: [main]
@@ -71,23 +72,14 @@ jobs:
     permissions:
       contents: read
       packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: server
-            description: SQL Heist City game server - matches, class rooms and SQL grading
-          - target: admin
-            description: SQL Heist City admin API and UI, and student sign-in
-          - target: client
-            description: SQL Heist City game page (static files on nginx)
     env:
       PUBLISH: ${{ github.event_name == 'push' }}
+      DESCRIPTION: SQL Heist City - the game server, the admin and the game page in one image (run it as server, admin or web)
     steps:
       - uses: actions/checkout@v5
       - name: Image name (GHCR wants lower case)
         id: name
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.target }}" >> "$GITHUB_OUTPUT"
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v3
         if: env.PUBLISH == 'true'
       - uses: docker/setup-buildx-action@v3
@@ -110,30 +102,31 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
           labels: |
-            org.opencontainers.image.title=sql-heist-city-${{ matrix.target }}
-            org.opencontainers.image.description=${{ matrix.description }}
+            org.opencontainers.image.title=sql-heist-city
+            org.opencontainers.image.description=${{ env.DESCRIPTION }}
           annotations: |
-            org.opencontainers.image.description=${{ matrix.description }}
-      # First the amd64 image alone, loaded here and started read-only: nothing is published
-      # unless it answers its health check and stops cleanly.
+            org.opencontainers.image.description=${{ env.DESCRIPTION }}
+      # First the amd64 image alone, loaded here and started read-only as each part: nothing is
+      # published unless all three answer their health checks and stop cleanly.
       - name: Build for the smoke test
         uses: docker/build-push-action@v6
         with:
           context: .
-          target: ${{ matrix.target }}
           platforms: linux/amd64
           load: true
-          tags: smoke/${{ matrix.target }}:ci
-          cache-from: type=gha,scope=${{ matrix.target }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
-      - name: Smoke test
-        run: scripts/smoke-image.sh ${{ matrix.target }} smoke/${{ matrix.target }}:ci
+          tags: smoke/sql-heist-city:ci
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,mode=max,scope=app
+      - name: Smoke test (server, admin, web)
+        run: |
+          for part in server admin web; do
+            scripts/smoke-image.sh "$part" smoke/sql-heist-city:ci
+          done
       - name: Build and publish (amd64 + arm64)
         if: env.PUBLISH == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
-          target: ${{ matrix.target }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -141,8 +134,8 @@ jobs:
           annotations: ${{ steps.meta.outputs.annotations }}
           provenance: mode=max
           sbom: true
-          cache-from: type=gha,scope=${{ matrix.target }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,mode=max,scope=app
 
   deploy-staging:
     needs: images

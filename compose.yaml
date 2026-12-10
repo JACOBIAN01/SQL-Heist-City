@@ -1,8 +1,15 @@
 # The full stack on one machine (Phase 20.1):  docker compose up --build
 #   game       http://localhost:8088        game server  http://localhost:8080
 #   admin      http://localhost:8081        PostgreSQL   localhost:54330
-# Development settings: dev sign-in is on and the demo secrets are fine here. The images
-# default to NODE_ENV=production; production runs on Kubernetes (deploy/k8s, docs/deployment.md).
+# Development settings: dev sign-in is on and the demo secrets are fine here. The image
+# defaults to NODE_ENV=production; production runs on Kubernetes (deploy/k8s, docs/deployment.md).
+
+# One image for the game server, the admin and the game page (Dockerfile); each service runs it
+# with its own argument.
+x-app: &app
+  build: { context: . }
+  image: sql-heist-city:local
+
 services:
   postgres:
     image: postgres:17
@@ -19,9 +26,11 @@ services:
       retries: 10
 
   admin:
-    build: { context: ., target: admin }
+    <<: *app
+    command: [admin]
     depends_on: { postgres: { condition: service_healthy } }
     environment:
+      PORT: '8081'
       NODE_ENV: development
       DATABASE_URL: postgres://heist:${POSTGRES_PASSWORD:-heist-local-only}@postgres:5432/heist
       GAME_ORIGINS: http://localhost:8088,https://localhost:8443
@@ -34,7 +43,8 @@ services:
     ports: ['8081:8081']
 
   game:
-    build: { context: ., target: server }
+    <<: *app
+    command: [server]
     depends_on: { postgres: { condition: service_healthy } }
     environment:
       NODE_ENV: development
@@ -47,7 +57,8 @@ services:
     ports: ['8080:8080']
 
   web:
-    build: { context: ., target: client }
+    <<: *app
+    command: [web]
     ports: ['8088:8080']
 
   # HTTPS and WSS in front of everything (Phase 20.6):  docker compose --profile tls up -d
