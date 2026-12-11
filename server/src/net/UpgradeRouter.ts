@@ -1,4 +1,5 @@
 import type { IncomingMessage, Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { connect } from 'node:net';
 import type { Duplex } from 'node:stream';
 import type { WebSocketServer } from 'ws';
@@ -38,9 +39,13 @@ export class UpgradeRouter {
         return;
       }
       const url = new URL(request.url ?? '/', 'http://localhost');
-      const path = url.pathname;
+      let path = url.pathname;
       const relay = /^\/at\/(\d{2,5})(\/ws\/[a-z]+)$/.exec(path);
-      if (relay) {
+      // The lobby names this server's own port when its one match runs in-process
+      // (MATCH_WORKERS=0); a page behind a proxy then asks for /at/<own port>/…: serve it here.
+      if (relay && Number(relay[1]) === (http.address() as AddressInfo | null)?.port) {
+        path = relay[2] as string;
+      } else if (relay) {
         const port = Number(relay[1]);
         if (!this.relayAllowed(port)) {
           socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
