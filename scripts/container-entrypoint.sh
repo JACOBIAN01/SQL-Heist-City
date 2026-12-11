@@ -7,6 +7,8 @@
 #   web      the game page's files
 #   seed     import content/questions into the database, then exit
 #   health   exit 0 if the service in this container answers /health (Docker's HEALTHCHECK)
+#   (none)   everything in one container on PORT, data in /data (platforms that run one image
+#            with no settings; docs/deployment.md "One container")
 # Every service listens on PORT (8080 unless set). Anything else runs as a command, e.g.
 #   docker run --rm -e DATABASE_URL=… <image> node --import tsx admin/src/cli/createUser.ts --email …
 set -e
@@ -34,9 +36,9 @@ case $role in
   health)
     exec node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8080) + '/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
     ;;
-  '')
-    echo "usage: <server|admin|web|seed|health> [args…], or any command" >&2
-    exit 64
+  '' | all)
+    export SERVICE_NAME="${SERVICE_NAME:-all-in-one}"
+    exec node --import tsx server/src/allInOne/main.ts "$@"
     ;;
   *)
     exec "$role" "$@"

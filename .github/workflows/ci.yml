@@ -117,9 +117,9 @@ jobs:
           tags: smoke/sql-heist-city:ci
           cache-from: type=gha,scope=app
           cache-to: type=gha,mode=max,scope=app
-      - name: Smoke test (server, admin, web)
+      - name: Smoke test (server, admin, web, and all in one)
         run: |
-          for part in server admin web; do
+          for part in server admin web all; do
             scripts/smoke-image.sh "$part" smoke/sql-heist-city:ci
           done
       - name: Build and publish (amd64 + arm64)
