@@ -20,6 +20,7 @@ whole game. Its first argument says which part a container is (`scripts/containe
 | `web` | the game page's files (Node; was nginx) | 8080 |
 | `seed` | imports `content/` into the database, then exits | - |
 | `health` | exits 0 if this container's service answers `/health` (the image's `HEALTHCHECK`) | - |
+| *(none)* or `all` | everything in one container on one port (below) | - |
 
 Every part listens on `PORT` (8080 unless set) and runs as user 1000. Any other first argument runs
 as a command, e.g. the admin's account tool: `docker run --rm -e DATABASE_URL=…
@@ -41,6 +42,32 @@ every response, ETags and 304s. The image build writes brotli and gzip copies of
 (`server/src/tools/precompressCli.ts`; 4.1 MB → 1.1 MB as brotli), and the web part sends the best
 copy a browser takes, so it never compresses per request. It reads the folder once at start: only
 those files can ever be sent.
+
+### One container (no argument)
+For a platform that runs one image on one port and takes no settings, database or ingress (a "deploy
+an app" form): give it the image and **container port 8080**, and serve it over **https** (the page
+talks to its own address only on https; on plain http it looks for the dev ports). Started with no
+argument (`server/src/allInOne/main.ts`) the image:
+
+- keeps everything in `DATA_DIR` (`/data`): the SQLite database `heist.db` and `secrets.json`, the
+  ticket, cookie and internal secrets it generates on the first start (any of them set in the
+  environment wins). **Without a persistent disk at `/data` a restart starts an empty game:**
+  accounts, progress, classes and the Google client are gone, and a new first admin is made;
+- imports `content/` (existing questions are kept), then starts the game server and the admin on
+  loopback ports 18080/18081, and on `PORT` serves the game page itself and passes `/ws`, `/at`,
+  `/class`, `/lobby`, `/client-error` to the game server and `/auth`, `/api`, `/admin` to the admin,
+  as the ingress would, keeping the Host and adding `X-Forwarded-For`/`-Proto`. `/health` answers
+  200 once both parts do. If either part stops, the container stops so the platform restarts it;
+- on a start that finds no staff account, creates the first admin, **`admin@heist.local`** with a
+  generated password printed once in the container log under "First admin account" (or
+  `ADMIN_EMAIL`/`ADMIN_PASSWORD` if set). Sign in at `https://<address>/admin`, add your own admin on
+  Users, and paste the Google OAuth client on **Settings → Google sign-in for students**, which shows
+  the redirect URI to register in Google (`https://<address>/auth/google/callback`). Until then
+  students cannot sign in;
+- accepts its own address as the game page (`GAME_ORIGINS=self`), so it needs no host name.
+
+One container is one game server and SQLite: fine for a school's classes (docs Sizing), not for
+replicas. CI smoke-tests this mode too (`scripts/smoke-image.sh all`).
 
 The pipeline (`.github/workflows/ci.yml`): **verify** (format, lint, types, tests, content, build,
 browser tests, audit, manifests render) → **images** (amd64 smoke test of every part, then the
