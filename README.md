@@ -129,7 +129,7 @@ Requires **Node ≥ 24**.
 
 ```bash
 npm install
-npm run dev:admin         # admin API :8081 + UI http://localhost:5174 (creates data/dev.db)
+npm run dev:admin         # admin API :8081 + UI http://localhost:5174/admin/ (creates data/dev.db)
 npm run db:seed           # import the question bank
 npm run dev:server        # game server :8080
 npm run dev:client        # game http://localhost:5173

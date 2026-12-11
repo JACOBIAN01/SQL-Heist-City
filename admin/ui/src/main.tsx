@@ -15,7 +15,8 @@ const queryClient = new QueryClient({
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      {/* Under /admin so the admin can share one address with the game (one-container deploys). */}
+      <BrowserRouter basename="/admin">
         <App />
       </BrowserRouter>
     </QueryClientProvider>

@@ -55,9 +55,12 @@ export function createAdminApp(deps: AdminAppDeps): Express {
 
   if (deps.uiDistDir && existsSync(deps.uiDistDir)) {
     const dir = deps.uiDistDir;
-    app.use(express.static(dir));
-    // Client-side routes (e.g. /questions/12) all load the SPA.
-    app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(join(dir, 'index.html')));
+    // The UI lives under /admin, so it can share one address with the game page.
+    app.get('/', (_req, res) => res.redirect(302, '/admin/'));
+    app.use('/legal', express.static(join(dir, 'legal')));
+    app.use('/admin', express.static(dir));
+    // Client-side routes (e.g. /admin/questions/12) all load the SPA.
+    app.get(/^\/admin(\/.*)?$/, (_req, res) => res.sendFile(join(dir, 'index.html')));
   }
 
   app.use(errorHandler(deps.logger));

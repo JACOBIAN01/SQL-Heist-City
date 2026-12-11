@@ -35,7 +35,7 @@ docs/     all design docs (this folder is the source of truth)
 ```
 npm install
 npm run dev:server     # game server  http://localhost:8080  (/health)
-npm run dev:admin      # admin API :8081 + React UI http://localhost:5174
+npm run dev:admin      # admin API :8081 + React UI http://localhost:5174/admin/
 npm run dev:client     # game client  http://localhost:5173
 npm test               # vitest, all workspaces
 npm run lint | typecheck | format
