@@ -17,6 +17,7 @@ export * from './net/clientError';
 export * from './challenges/types';
 export * from './admin/auth';
 export * from './admin/questions';
+export * from './admin/googleSignIn';
 export * from './text/inlineMarkdown';
 export * from './net/challengeMessages';
 export * from './net/heistMessages';

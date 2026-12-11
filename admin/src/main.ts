@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { openStores } from './openStores';
 import { createRemoteJWKSet } from 'jose';
 import { buildAdmin } from './composition';
-import { GoogleOidc } from './players/GoogleOidc';
 
 installCrashLogging();
 
@@ -19,7 +18,8 @@ const logger = {
 
 const opened = await openStores(dbPath);
 
-// Google sign-in for players. Off until GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set (docs/identity.md).
+// Google sign-in for players (docs/identity.md): GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or a
+// client an admin saves on the settings page when the server cannot be given settings.
 const production = process.env.NODE_ENV === 'production';
 // Player sign-in is optional, so its secrets are checked only when set.
 assertSecrets(process.env, {
@@ -27,29 +27,34 @@ assertSecrets(process.env, {
   optional: ['TICKET_SECRET', 'COOKIE_SECRET', 'INTERNAL_SECRET'],
 });
 const ticketSecret = process.env.TICKET_SECRET ?? (production ? undefined : 'dev-ticket-secret');
-const googleConfigured = !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
-const devLogin = process.env.DEV_LOGIN === '1' && !production;
-const playerAuth =
-  (googleConfigured || devLogin) && ticketSecret
+const google = {
+  keys: createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs')),
+  ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
     ? {
-        oidc: new GoogleOidc({
-          clientId: process.env.GOOGLE_CLIENT_ID ?? 'not-configured',
-          clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? 'not-configured',
-          redirectUri:
-            process.env.GOOGLE_REDIRECT_URI ?? `http://localhost:${port}/auth/google/callback`,
-          keys: createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs')),
-        }),
-        googleEnabled: googleConfigured,
-        devLogin,
-        ticketSecret,
-        cookieSecret: process.env.COOKIE_SECRET ?? ticketSecret,
-        gameOrigins: (process.env.GAME_ORIGINS ?? 'http://localhost:5173').split(','),
-        allowedDomains: (process.env.ALLOWED_EMAIL_DOMAINS ?? '')
-          .split(',')
-          .map((d) => d.trim().toLowerCase())
-          .filter(Boolean),
+        fromEnvironment: {
+          clientId: process.env.GOOGLE_CLIENT_ID,
+          clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+        },
       }
-    : undefined;
+    : {}),
+  ...(process.env.GOOGLE_REDIRECT_URI ? { redirectUri: process.env.GOOGLE_REDIRECT_URI } : {}),
+};
+const devLogin = process.env.DEV_LOGIN === '1' && !production;
+const playerAuth = ticketSecret
+  ? {
+      devLogin,
+      ticketSecret,
+      cookieSecret: process.env.COOKIE_SECRET ?? ticketSecret,
+      gameOrigins: (process.env.GAME_ORIGINS ?? 'http://localhost:5173')
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean),
+      allowedDomains: (process.env.ALLOWED_EMAIL_DOMAINS ?? '')
+        .split(',')
+        .map((d) => d.trim().toLowerCase())
+        .filter(Boolean),
+    }
+  : undefined;
 if (production && !ticketSecret) log.warn('TICKET_SECRET is not set: player sign-in is off');
 const admin = buildAdmin(
   opened.stores,
@@ -59,6 +64,7 @@ const admin = buildAdmin(
     trustProxy: process.env.TRUST_PROXY === '1',
     sessionTtlMs: 12 * 60 * 60 * 1000,
     uiDistDir: fileURLToPath(new URL('../ui/dist', import.meta.url)),
+    google,
     ...(playerAuth ? { playerAuth } : {}),
     ...(process.env.INTERNAL_SECRET
       ? {

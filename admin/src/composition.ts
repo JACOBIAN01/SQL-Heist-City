@@ -47,6 +47,8 @@ import type { SandboxRunner } from '@heist/server/sql/SandboxRunner';
 import { WorkerSandboxRunner } from '@heist/server/sql/WorkerSandboxRunner';
 import { builtInDatasets } from '@heist/server/variants/datasets';
 import { VariantBuilder } from '@heist/server/variants/VariantBuilder';
+import { GoogleSignIn, type GoogleSignInDeps } from './players/GoogleSignIn';
+import { googleSignInRoutes } from './players/googleSignInRoutes';
 
 export interface AdminConfig {
   readonly secureCookies: boolean;
@@ -56,6 +58,7 @@ export interface AdminConfig {
   readonly playerAuth?: Pick<
     PlayerAuthOptions,
     | 'oidc'
+    | 'googleClient'
     | 'ticketSecret'
     | 'cookieSecret'
     | 'gameOrigins'
@@ -63,6 +66,11 @@ export interface AdminConfig {
     | 'devLogin'
     | 'googleEnabled'
   >;
+  /**
+   * Google sign-in for players whose client can be saved on the settings page (or fixed by the
+   * environment). Player sign-in uses it unless `playerAuth` brings its own client.
+   */
+  readonly google?: Omit<GoogleSignInDeps, 'settings' | 'events'>;
   /** When set, admin changes trigger a cache reload on the game server. */
   readonly gameServer?: { readonly url: string; readonly secret: string };
   /** Per-address request limits; the defaults when absent. */
@@ -130,6 +138,9 @@ export function buildAdmin(
   const questions = new QuestionAdminService(stores.questions, events, validator);
   const io = new QuestionImportService(questions, validator);
   const settings = new SettingsService(stores.settings, events);
+  const googleSignIn = config.google
+    ? new GoogleSignIn({ ...config.google, settings: stores.settings, events })
+    : undefined;
 
   // Everything that keeps data about a player registers here, so export and deletion stay complete.
   const playerSessions = stores.playerSessions(config.sessionTtlMs, now);
@@ -206,6 +217,7 @@ export function buildAdmin(
       ? {
           root: [
             playerRoutes({
+              ...(googleSignIn ? { googleClient: (req) => googleSignIn.clientFor(req) } : {}),
               ...config.playerAuth,
               players: stores.players,
               nameRules: nameRules,
@@ -230,6 +242,7 @@ export function buildAdmin(
       questionRoutes(questions, tester, io),
       auditRoutes(audit),
       configRoutes(settings),
+      ...(googleSignIn ? [googleSignInRoutes(googleSignIn)] : []),
       poolRoutes(stores.pools, events),
       playerStaffRoutes(stores.players, nameRules, events),
       conceptRoutes(stores.concepts, events),

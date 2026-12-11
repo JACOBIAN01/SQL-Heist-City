@@ -3,6 +3,8 @@ import type {
   ChallengeSettings,
   CheatAdminView,
   CombatSettings,
+  GoogleSignInChange,
+  GoogleSignInView,
   RewardTierEntry,
   TutorialSettings,
 } from '@heist/shared';
@@ -155,5 +157,25 @@ export function useSaveCheatSettings() {
     mutationFn: (changes: CheatChanges) =>
       api<{ cheat: CheatAdminView }>('/config/cheat', { method: 'PUT', body: { cheat: changes } }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['config'] }),
+  });
+}
+
+export function useGoogleSignIn() {
+  return useQuery({
+    queryKey: ['config', 'google-sign-in'],
+    queryFn: async () =>
+      (await api<{ googleSignIn: GoogleSignInView }>('/config/google-sign-in')).googleSignIn,
+  });
+}
+
+export function useSaveGoogleSignIn() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (change: GoogleSignInChange) =>
+      api<{ googleSignIn: GoogleSignInView }>('/config/google-sign-in', {
+        method: 'PUT',
+        body: { googleSignIn: change },
+      }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['config', 'google-sign-in'] }),
   });
 }

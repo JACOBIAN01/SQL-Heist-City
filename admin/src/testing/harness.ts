@@ -19,6 +19,7 @@ export async function startAdmin(
     /** Run on PostgreSQL (a migrated test schema) instead of in-memory SQLite. */
     pg?: PgDatabase;
     playerAuth?: AdminConfig['playerAuth'];
+    google?: AdminConfig['google'];
     /** Request limits; by default high enough that only the limit tests reach them. */
     rateLimits?: AdminConfig['rateLimits'];
     trustProxy?: boolean;
@@ -35,6 +36,7 @@ export async function startAdmin(
       sessionTtlMs: 60 * 60 * 1000,
       ...(options.gameServer ? { gameServer: options.gameServer } : {}),
       ...(options.playerAuth ? { playerAuth: options.playerAuth } : {}),
+      ...(options.google ? { google: options.google } : {}),
       ...(options.trustProxy ? { trustProxy: true } : {}),
       rateLimits: options.rateLimits ?? {
         ...DEFAULT_RATE_LIMITS,

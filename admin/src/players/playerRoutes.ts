@@ -29,15 +29,25 @@ export const PLAYER_COOKIE = 'heist_player';
 const FLOW_COOKIE = 'heist_oidc';
 const FLOW_TTL_MS = 10 * 60 * 1000;
 
+/** The Google client for one sign-in, looked up when it happens (undefined: not set up). */
+export type GoogleClientFor = (req: Request) => Promise<GoogleOidc | undefined>;
+
 export interface PlayerAuthOptions {
-  readonly oidc: GoogleOidc;
+  /** A fixed Google client (tests, older wiring); `googleClient` wins when both are given. */
+  readonly oidc?: GoogleOidc;
+  /** Looks the client up per sign-in, so the admin can switch Google on after the server starts. */
+  readonly googleClient?: GoogleClientFor;
   readonly players: PlayerRepository;
   readonly sessions: PlayerSessions;
   /** Signs the game tickets; the game servers hold the same secret. */
   readonly ticketSecret: string;
   /** Signs the short-lived sign-in cookie. */
   readonly cookieSecret: string;
-  /** Origins of the game page: the only places a sign-in may return to or call from. */
+  /**
+   * Origins of the game page: the only places a sign-in may return to or call from. `self` stands
+   * for the address this service is reached on (a one-container deploy whose host is not known
+   * in advance).
+   */
   readonly gameOrigins: readonly string[];
   /** Email domains allowed to sign in (empty: any verified Google account). */
   readonly allowedDomains: readonly string[];
@@ -92,8 +102,14 @@ export function playerRoutes(options: PlayerAuthOptions): Router {
     secure: options.secureCookies,
     path: '/',
   };
-  const allowedOrigin = (origin: string | undefined): origin is string =>
-    origin !== undefined && options.gameOrigins.includes(origin);
+  const allowedOrigin = (origin: string | undefined, req: Request): origin is string =>
+    origin !== undefined &&
+    (options.gameOrigins.includes(origin) ||
+      (options.gameOrigins.includes('self') && origin === `${req.protocol}://${req.get('host')}`));
+  const googleFor = async (req: Request): Promise<GoogleOidc | undefined> => {
+    if (options.googleClient) return options.googleClient(req);
+    return options.googleEnabled === false ? undefined : options.oidc;
+  };
 
   // CORS for the calls the game page makes with the player's cookie.
   router.use('/auth/player', corsFor(allowedOrigin));
@@ -101,19 +117,20 @@ export function playerRoutes(options: PlayerAuthOptions): Router {
   // Joining a class is called from the game page too (found by the browser tests, Phase 23.2).
   router.use('/auth/class', corsFor(allowedOrigin));
 
-  router.get('/auth/google/login', (req, res) => {
-    if (options.googleEnabled === false) {
+  router.get('/auth/google/login', async (req, res) => {
+    const oidc = await googleFor(req);
+    if (!oidc) {
       res.status(503).json({
         error: { code: 'not_configured', message: 'Google sign-in is not set up on this server' },
       });
       return;
     }
     const target = returnSchema.safeParse(req.query.return);
-    if (!target.success || !options.gameOrigins.includes(new URL(target.data).origin)) {
+    if (!target.success || !allowedOrigin(new URL(target.data).origin, req)) {
       res.status(400).json({ error: { code: 'bad_return', message: 'Unknown return address' } });
       return;
     }
-    const { url, flow } = options.oidc.begin();
+    const { url, flow } = oidc.begin();
     const cookie: FlowCookie = { ...flow, returnTo: target.data, exp: now() + FLOW_TTL_MS };
     res.cookie(FLOW_COOKIE, signValue(options.cookieSecret, cookie), {
       ...baseCookie,
@@ -129,11 +146,7 @@ export function playerRoutes(options: PlayerAuthOptions): Router {
         ...(await options.nameRules()),
         blocked: [],
       });
-      if (
-        !target.success ||
-        !options.gameOrigins.includes(new URL(target.data).origin) ||
-        !name.ok
-      ) {
+      if (!target.success || !allowedOrigin(new URL(target.data).origin, req) || !name.ok) {
         res
           .status(400)
           .json({ error: { code: 'bad_request', message: 'Need ?name= and ?return=' } });
@@ -174,8 +187,10 @@ export function playerRoutes(options: PlayerAuthOptions): Router {
       res.redirect(302, url.toString());
     };
     if (typeof req.query.code !== 'string') return back('cancelled');
+    const oidc = await googleFor(req);
+    if (!oidc) return back('not_configured');
     try {
-      const identity = await options.oidc.complete(req.query.code, flow);
+      const identity = await oidc.complete(req.query.code, flow);
       const domain = identity.email.split('@')[1] ?? '';
       if (options.allowedDomains.length > 0 && !options.allowedDomains.includes(domain))
         return back('domain_not_allowed');
@@ -199,7 +214,7 @@ export function playerRoutes(options: PlayerAuthOptions): Router {
   };
   // Calls with a cookie must come from the game page (CORS preflight enforces it for the custom header).
   const fromGamePage = (req: Request, res: Response): boolean => {
-    if (req.get('x-heist-player') === '1' && allowedOrigin(req.get('origin'))) return true;
+    if (req.get('x-heist-player') === '1' && allowedOrigin(req.get('origin'), req)) return true;
     res.status(403).json({ error: { code: 'csrf', message: 'Not from the game page' } });
     return false;
   };
@@ -441,10 +456,10 @@ export function playerRoutes(options: PlayerAuthOptions): Router {
   return router;
 }
 
-function corsFor(allowed: (origin: string | undefined) => origin is string) {
+function corsFor(allowed: (origin: string | undefined, req: Request) => origin is string) {
   return (req: Request, res: Response, next: () => void) => {
     const origin = req.get('origin');
-    if (allowed(origin)) {
+    if (allowed(origin, req)) {
       res.setHeader('access-control-allow-origin', origin);
       res.setHeader('access-control-allow-credentials', 'true');
       res.setHeader('access-control-allow-headers', 'content-type, x-heist-player');

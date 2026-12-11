@@ -152,7 +152,7 @@ Set in `deploy/k8s/base/config.env` (non-secret) and the `heist-secrets` Secret.
 | `COOKIE_SECRET` | admin | `TICKET_SECRET` | student session cookies |
 | `GAME_SERVER_URL` | admin, seed | `http://localhost:8080` | where to send reloads (`http://heist-game:8080` in the cluster) |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | admin, seed | — | the first admin, on an empty database only |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | admin | off | student sign-in with Google (docs/identity.md); the redirect is `https://<SITE_HOST>/auth/google/callback` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | admin | off | student sign-in with Google (docs/identity.md); the redirect is `https://<SITE_HOST>/auth/google/callback`. Without them an admin can paste the client on Settings → Google sign-in |
 | `ALLOWED_EMAIL_DOMAINS` | admin | any | comma-separated school domains allowed to sign in |
 | `DEV_LOGIN` | admin | off | `1`: sign in by name without Google (never in production) |
 | `MATCH_WORKERS` | game | 0 | N matches, each on its own thread and port, reached through `/at/<port>/` |

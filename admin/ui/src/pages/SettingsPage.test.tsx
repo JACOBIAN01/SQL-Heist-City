@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   DEFAULT_CHALLENGE_SETTINGS,
@@ -89,6 +89,26 @@ function api(user: typeof admin | typeof teacher) {
       body: { cheat: { current: cheatView, defaults: cheatView } },
     }),
     'PUT /config/cheat': (b) => ({ body: b }),
+    'GET /config/google-sign-in': () => ({
+      body: {
+        googleSignIn: {
+          source: 'none',
+          clientId: '',
+          secretSet: false,
+          redirectUri: 'https://heist.test/auth/google/callback',
+        },
+      },
+    }),
+    'PUT /config/google-sign-in': () => ({
+      body: {
+        googleSignIn: {
+          source: 'settings',
+          clientId: 'abc.apps.googleusercontent.com',
+          secretSet: true,
+          redirectUri: 'https://heist.test/auth/google/callback',
+        },
+      },
+    }),
     'PUT /config/vehicles': (b) => ({ body: b }),
     'PUT /config/city': (b) => ({ body: b }),
     'GET /questions': () => ({
@@ -247,6 +267,28 @@ describe('SettingsPage', () => {
     expect(put?.body).toMatchObject({ cheat: { scope: 'dev', newCode: 'my-new-code' } });
     expect(JSON.stringify(put?.body)).not.toContain('codeHash');
     expect(((await screen.findByLabelText('New cheat code')) as HTMLInputElement).value).toBe('');
+  });
+
+  it('admins paste a Google client; the secret is sent once and the field is cleared', async () => {
+    const calls = api(admin);
+    renderWithProviders(<SettingsPage />);
+    const user = userEvent.setup();
+    expect(((await screen.findByLabelText('Redirect URI')) as HTMLInputElement).value).toBe(
+      'https://heist.test/auth/google/callback',
+    );
+    await user.type(screen.getByLabelText('Google client ID'), 'abc.apps.googleusercontent.com');
+    await user.type(screen.getByLabelText('Google client secret'), 'top-secret');
+    await user.click(screen.getByRole('button', { name: 'Save Google sign-in' }));
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.path === '/config/google-sign-in' && c.method === 'PUT'),
+      ).toBeTruthy(),
+    );
+    const put = calls.find((c) => c.path === '/config/google-sign-in' && c.method === 'PUT');
+    expect(put?.body).toEqual({
+      googleSignIn: { clientId: 'abc.apps.googleusercontent.com', clientSecret: 'top-secret' },
+    });
+    expect((screen.getByLabelText('Google client secret') as HTMLInputElement).value).toBe('');
   });
 
   it('teachers do not see the cheat card at all', async () => {
