@@ -65,7 +65,7 @@ export interface WelcomeMessage {
   readonly mapId: string;
 }
 
-/** State flags packed in one byte. */
+/** State flags packed in two bytes. */
 export const Flag = {
   Crouching: 1,
   OnGround: 2,
@@ -74,6 +74,8 @@ export const Flag = {
   Protected: 16,
   /** Carrying cash: others see a bag on the back. */
   Carrying: 32,
+  /** Aiming or just fired: the body faces the crosshair instead of where it runs (40.7). */
+  Aiming: 256,
 } as const;
 
 /** Spare flag bits that carry which gun a player holds (0 = none, 1–5 = WEAPON_IDS order) so others can draw it. */

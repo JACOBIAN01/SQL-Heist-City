@@ -115,7 +115,7 @@ export function stepBody(
   const speed =
     (body.crouching
       ? cfg.crouchSpeed
-      : hasButton(cmd.buttons, Button.Sprint) && my > 0
+      : hasButton(cmd.buttons, Button.Sprint) && !hasButton(cmd.buttons, Button.Aim)
         ? cfg.sprintSpeed
         : cfg.walkSpeed) * speedScale;
   const accel = (body.onGround ? cfg.groundAccel : cfg.airAccel) * dt;

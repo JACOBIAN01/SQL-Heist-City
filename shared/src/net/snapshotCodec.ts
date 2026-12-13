@@ -60,8 +60,8 @@ function toEntity(id: number, q: Quantised): EntityState {
   };
 }
 
-/** Header: tick u32, ackSeq u16, self (f32×3 position, i16×3 velocity in mm/s, flags, hp, weapon, ammo, vehicle u16), counts u8 ×2. */
-const SELF_BYTES = 12 + 6 + 4 + 2;
+/** Header: tick u32, ackSeq u16, self (f32×3 position, i16×3 velocity in mm/s, flags u16, hp, weapon, ammo, vehicle u16), counts u8 ×2. */
+const SELF_BYTES = 12 + 6 + 5 + 2;
 
 /** Car on the wire: id u16, look u8 (kind × 16 + variant), x z i16, yaw u16, steer i8, speed i16, driver u16. */
 const VEHICLE_BYTES = 14;
@@ -209,11 +209,11 @@ export class SnapshotEncoder {
     v.setInt16(o + 12, velocityToWire(s.vx), true);
     v.setInt16(o + 14, velocityToWire(s.vy), true);
     v.setInt16(o + 16, velocityToWire(s.vz), true);
-    v.setUint8(o + 18, s.flags);
-    v.setUint8(o + 19, s.hp);
-    v.setUint8(o + 20, s.weapon);
-    v.setUint8(o + 21, Math.min(255, s.ammo));
-    v.setUint16(o + 22, s.vehicle, true);
+    v.setUint16(o + 18, s.flags, true);
+    v.setUint8(o + 20, s.hp);
+    v.setUint8(o + 21, s.weapon);
+    v.setUint8(o + 22, Math.min(255, s.ammo));
+    v.setUint16(o + 23, s.vehicle, true);
     o += SELF_BYTES;
     const countAt = o;
     o += 2; // entity and removed counts, filled in below
@@ -268,7 +268,10 @@ export class SnapshotEncoder {
       }
       if (mask & Change.Yaw) v.setUint8(o++, qyaw);
       if (mask & Change.Pitch) v.setInt8(o++, qpitch);
-      if (mask & Change.Flags) v.setUint8(o++, e.flags);
+      if (mask & Change.Flags) {
+        v.setUint16(o, e.flags, true);
+        o += 2;
+      }
       if (mask & Change.Hp) v.setUint8(o++, e.hp);
       base.x = qx;
       base.y = qy;
@@ -336,7 +339,7 @@ export class SnapshotDecoder {
       vx: r.i16() * VELOCITY_UNIT,
       vy: r.i16() * VELOCITY_UNIT,
       vz: r.i16() * VELOCITY_UNIT,
-      flags: r.u8(),
+      flags: r.u16(),
       hp: r.u8(),
       weapon: r.u8(),
       ammo: r.u8(),
@@ -375,7 +378,7 @@ export class SnapshotDecoder {
       }
       if (mask & Change.Yaw) q.yaw = r.u8();
       if (mask & Change.Pitch) q.pitch = r.i8();
-      if (mask & Change.Flags) q.flags = r.u8();
+      if (mask & Change.Flags) q.flags = r.u16();
       if (mask & Change.Hp) q.hp = r.u8();
       entities.push(toEntity(id, q));
     }

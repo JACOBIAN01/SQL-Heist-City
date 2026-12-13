@@ -130,6 +130,9 @@ interface HeldSeat {
 }
 
 const MAX_ID = 0xffff;
+/** How long (s) a gun stays up, as others see it, after a shot and after the aim button is let go. */
+const AIM_AFTER_SHOT_SEC = 1;
+const AIM_AFTER_AIM_SEC = 0.2;
 const ALL_BANK_TIERS = [1, 2, 3, 4, 5];
 
 /**
@@ -816,11 +819,20 @@ export class Match implements MatchApi {
       player.pitch = command.pitch;
       player.lastAppliedSeq = command.seq;
       player.cooldown = Math.max(0, player.cooldown - SIM_DT);
+      if (player.weaponWire !== 0) {
+        if (hasButton(command.buttons, Button.Fire)) this.raiseGun(player, AIM_AFTER_SHOT_SEC);
+        else if (hasButton(command.buttons, Button.Aim)) this.raiseGun(player, AIM_AFTER_AIM_SEC);
+      }
       // Tolerance: eight 1/60 s steps must exactly cover a 450 rpm cooldown despite float error.
       if (hasButton(command.buttons, Button.Fire) && player.cooldown <= 1e-9) {
         this.fire(player, command);
       }
     }
+  }
+
+  /** The gun is up for at least this long: everyone sees the player square to their aim. */
+  private raiseGun(player: Player, seconds: number): void {
+    player.aimingUntilTick = Math.max(player.aimingUntilTick, this.tick + this.ticksFor(seconds));
   }
 
   /**
@@ -1082,7 +1094,7 @@ export class Match implements MatchApi {
         slot.z = other.body.z;
         slot.yaw = other.yaw;
         slot.pitch = other.pitch;
-        slot.flags = flagsOf(other, this.isProtected(other));
+        slot.flags = flagsOf(other, this.isProtected(other), this.tick < other.aimingUntilTick);
         slot.hp = other.hp;
       }
       counts.entities = listed;
@@ -1093,7 +1105,7 @@ export class Match implements MatchApi {
       self.vx = b.vx;
       self.vy = b.vy;
       self.vz = b.vz;
-      self.flags = flagsOf(player, this.isProtected(player));
+      self.flags = flagsOf(player, this.isProtected(player), this.tick < player.aimingUntilTick);
       self.hp = player.hp;
       self.weapon = player.weaponWire;
       self.vehicle = player.vehicleId;
@@ -1299,8 +1311,9 @@ export class Match implements MatchApi {
   }
 }
 
-export function flagsOf(player: Player, isProtected = false): number {
+export function flagsOf(player: Player, isProtected = false, aiming = false): number {
   let flags = 0;
+  if (aiming) flags |= Flag.Aiming;
   if (isProtected) flags |= Flag.Protected;
   if (player.body.crouching) flags |= Flag.Crouching;
   if (player.body.onGround) flags |= Flag.OnGround;

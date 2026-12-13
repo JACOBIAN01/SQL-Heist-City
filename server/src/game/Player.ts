@@ -58,6 +58,8 @@ export class Player {
   infiniteAmmo = false;
   /** Seconds until the weapon can fire again; counts down in simulated time, not wall time. */
   cooldown = 0;
+  /** Tick until which the gun counts as up (aim held, or a shot just fired): others see the stance. */
+  aimingUntilTick = 0;
   /** Tick until which the player cannot be hurt. */
   protectedUntilTick = 0;
   /** Tick at which a dead player comes back. */

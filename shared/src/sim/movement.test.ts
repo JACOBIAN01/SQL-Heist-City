@@ -64,6 +64,15 @@ describe('stepBody: walking', () => {
     expect(-crouch.z).toBeLessThan(-walk.z);
   });
 
+  it('sprints in any direction, but not with the gun up', () => {
+    const back = createBody(0, 0, 0);
+    const aimed = createBody(0, 0, 0);
+    run(back, cmd({ moveY: -127, buttons: Button.Sprint }), 90);
+    run(aimed, cmd({ moveY: -127, buttons: Button.Sprint | Button.Aim }), 90);
+    expect(Math.hypot(back.vx, back.vz)).toBeCloseTo(cfg.sprintSpeed, 1);
+    expect(Math.hypot(aimed.vx, aimed.vz)).toBeCloseTo(cfg.walkSpeed, 1);
+  });
+
   it('is deterministic: same inputs give identical state', () => {
     const a = createBody(0, 0, 0);
     const b = createBody(0, 0, 0);

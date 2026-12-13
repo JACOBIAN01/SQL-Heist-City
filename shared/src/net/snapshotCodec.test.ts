@@ -94,6 +94,12 @@ describe('delta snapshots', () => {
     expect(jumped.out.entities[0]?.z).toBeCloseTo(-150, 1);
   });
 
+  it('carries flags beyond the first byte (the aiming stance)', () => {
+    const { send } = link();
+    const flags = Flag.Alive | Flag.Aiming;
+    expect(send(snap(1, [ent(2, { flags })])).out.entities[0]?.flags).toBe(flags);
+  });
+
   it('sends only the fields that changed', () => {
     const { send } = link();
     send(snap(1, [ent(2)]));
