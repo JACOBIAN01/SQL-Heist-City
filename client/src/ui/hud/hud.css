@@ -882,7 +882,7 @@
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: var(--gx-radius);
   background: var(--gx-panel);
-  color: inherit;
+  color: #fff;
   pointer-events: auto;
   opacity: 0.85;
 }

@@ -64,6 +64,16 @@ Hitscan, headshot ×2. Guns are earned **per life**.
 
 **Fists (40.12):** with nothing in hand, Fire punches: 14 damage to the nearest person within 1.8 m in a 90° swing, at most every 0.45 s, through no wall. Thrown at a run it also knocks them down. The server decides every hit (`combat.melee`). The number of the gun in hand puts it away.
 
+**Magazines (42.5):** a gun you earn brings one spare magazine (`spareMagazines`); the starter pistol brings none. R changes it, and so does pulling the trigger on an empty one. It takes `reloadSec` of the gun (1.2 s pistol to 2.8 s sniper), counted by the server; putting the gun away loses a half-done change. Rounds left in the old magazine go back in reserve. `ammo:refill` fills the magazine and the spare.
+
+**Cover (42.2):** Q puts your back to the wall, counter or parked car within reach (1.3 m); Q again, jumping or walking away leaves it. You slide along it (`movement.coverSpeed`) and stop where it ends. Behind something low you crouch, and stand up to aim or fire; behind something high you lean round the end, if you are at one. It is part of the shared movement step (`sim/cover.ts`), so a bullet that misses you on your screen misses you on the server.
+
+**Weapon wheel (42.3):** hold E, point, let go. Guns you have not earned are there too, dimmed. The number keys and the mouse wheel still work.
+
+**Where bullets land (42.1):** dust and a hole in walls and roads, sparks off cars, a puff of cloth off people (no blood), brass on the ground. All of it is made by each client from the shots it already hears about (`Gunfire`).
+
+**Help with aiming (42.4):** on a controller or a touch screen the view turns at half speed over somebody in sight and, with the gun up, drifts toward them slightly while the stick moves. A mouse never gets any. Settings → Controls switches it off.
+
 **Off your feet (40.11):** a car at run-over speed, a running punch or a fall of about 4 m or more throws you down: you slide, cannot move or shoot, and are up again after 1.6 s (`movement.downSeconds`). It is part of the shared movement step, so your own screen and the server agree.
 
 **Vaulting (40.9):** jumping while moving at a ledge up to 1.6 m (`movement.vaultHeight`) carries you just over its top, if there is room to stand.

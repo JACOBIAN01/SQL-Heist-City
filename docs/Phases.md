@@ -737,16 +737,16 @@ Driving is fun with no goal at all.
 | 41.8 | Motorbikes | a fast, fragile two-wheeler | ✅ built in code (the car pack has none); its rider is in plain sight and thrown off in a crash |
 
 ---
-## Phase 42 — Gunfights  🟦
+## Phase 42 — Gunfights  🟨 (done, not yet played by a group)
 Every shot lands with weight.
 
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 42.1 | Impacts: dust, sparks, bullet marks and shell casings | drawn locally, pooled | ⬜ |
-| 42.2 | Cover: snap to walls and cars, lean out to fire | client and server agree | ⬜ |
-| 42.3 | Weapon wheel | one key holds every gun | ⬜ |
-| 42.4 | Aim assist for gamepad and touch | off for mouse | ⬜ |
-| 42.5 | Reloading | a magazine runs out and is changed | ⬜ |
+| 42.1 | Impacts: dust, sparks, bullet marks and shell casings | drawn locally, pooled | ✅ `Gunfire`: holes, dust, sparks and brass from the shots already sent; checked in the game |
+| 42.2 | Cover: snap to walls and cars, lean out to fire | client and server agree | ✅ in the shared movement step (`sim/cover.ts`), carried in two bytes; checked in the game |
+| 42.3 | Weapon wheel | one key holds every gun | ✅ `WeaponWheel` on E (hold), LB on a controller, a tap on touch |
+| 42.4 | Aim assist for gamepad and touch | off for mouse | ✅ `AimAssist`: controller and touch only, can be switched off |
+| 42.5 | Reloading | a magazine runs out and is changed | ✅ R or an empty magazine; the server counts the time; an earned gun brings one spare magazine |
 
 ---
 ## Phase 43 — A living street  ⬜
