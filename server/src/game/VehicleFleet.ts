@@ -66,7 +66,7 @@ export class Vehicle {
   }
 
   get moving(): boolean {
-    return this.state.speed !== 0 || this.state.slide !== 0;
+    return this.state.speed !== 0 || this.state.slide !== 0 || this.state.vy !== 0;
   }
 
   get wrecked(): boolean {
@@ -129,7 +129,9 @@ export class Vehicle {
     out.kind = this.kind;
     out.variant = this.variant;
     out.x = s.x;
+    out.y = s.y;
     out.z = s.z;
+    out.vy = s.vy;
     out.yaw = s.yaw;
     out.steer = s.steer;
     out.speed = s.speed;
@@ -157,6 +159,8 @@ export class Vehicle {
 export class VehicleFleet {
   private readonly cars = new Map<number, Vehicle>();
   private nextId = 1;
+  /** Cars the city drove this tick. */
+  private readonly driven = new Set<Vehicle>();
 
   constructor(
     map: GameMap,
@@ -232,6 +236,13 @@ export class VehicleFleet {
     return Math.max(lost, this.shove(car));
   }
 
+  /** A whole server tick of a car nobody sits in but the city drives; it does not coast as well. */
+  driveTick(car: Vehicle, controls: DriveControls, map: GameMap, tickSeconds: number): void {
+    const steps = Math.max(1, Math.round(tickSeconds / SIM_DT));
+    for (let i = 0; i < steps; i++) this.drive(car, controls, map);
+    this.driven.add(car);
+  }
+
   /**
    * Empty cars that are still rolling (a driver jumped out, or another car hit
    * them) coast for one server tick, in the same fixed steps a driver uses.
@@ -239,12 +250,13 @@ export class VehicleFleet {
   coast(map: GameMap, tickSeconds: number): void {
     const steps = Math.max(1, Math.round(tickSeconds / SIM_DT));
     for (const car of this.cars.values()) {
-      if (car.driver !== 0 || !car.moving) continue;
+      if (car.driver !== 0 || !car.moving || this.driven.has(car)) continue;
       for (let i = 0; i < steps && car.moving; i++) {
         stepVehicle(car.state, STILL, SIM_DT, map, car.handling);
         this.shove(car);
       }
     }
+    this.driven.clear();
   }
 
   /** Snaps every car to wire precision: what clients are told is exactly what is simulated. */

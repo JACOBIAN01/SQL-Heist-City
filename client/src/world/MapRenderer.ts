@@ -35,6 +35,7 @@ const KIND_COLOR: Readonly<Record<MapBoxKind, number>> = {
   shell: 0x5d6571,
   kerb: 0x9a9da3,
   furniture: 0x7a5c3e,
+  ramp: 0xc98a3a,
 };
 
 /** Tiled asphalt-with-grid texture: gives the eye something to judge speed by. */

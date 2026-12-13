@@ -65,13 +65,15 @@ const SELF_BYTES = 12 + 6 + 5 + 2 + 4;
 
 /**
  * Car on the wire: id u16, look u8 (kind × 16 + variant), x z i16, yaw u16, steer i8, speed i16,
- * driver u16, hp u8, flags u8, then only when their flag bit is set: slide i16, passengers u16 × 3.
+ * driver u16, hp u8, flags u8, then only when their flag bit is set: slide i16, passengers u16 × 3,
+ * height i16 and climb i16 (a car that is not on the flat).
  */
 const VEHICLE_BYTES = 16;
 /** Bits of the flags byte the codec uses itself, above the ones in {@link VehicleFlag}. */
+const HAS_HEIGHT = 32;
 const HAS_SLIDE = 64;
 const HAS_PASSENGERS = 128;
-const OWN_BITS = HAS_SLIDE | HAS_PASSENGERS;
+const OWN_BITS = HAS_HEIGHT | HAS_SLIDE | HAS_PASSENGERS;
 const STEER_UNIT = 0.01;
 const SPEED_UNIT = 0.01;
 const MAX_VARIANT = 15;
@@ -79,7 +81,9 @@ const MAX_VARIANT = 15;
 interface QuantisedVehicle {
   look: number;
   x: number;
+  y: number;
   z: number;
+  vy: number;
   yaw: number;
   steer: number;
   speed: number;
@@ -99,7 +103,9 @@ const clampInt = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi
 function quantiseVehicle(v: VehicleWire, out: QuantisedVehicle): QuantisedVehicle {
   out.look = VEHICLE_KINDS.indexOf(v.kind) * 16 + Math.min(MAX_VARIANT, v.variant);
   out.x = qPos(v.x);
+  out.y = qPos(v.y);
   out.z = qPos(v.z);
+  out.vy = clampInt(v.vy / SPEED_UNIT, -32768, 32767);
   out.yaw = qYaw16(v.yaw);
   out.steer = clampInt(v.steer / STEER_UNIT, -127, 127);
   out.speed = clampInt(v.speed / SPEED_UNIT, -32768, 32767);
@@ -111,6 +117,7 @@ function quantiseVehicle(v: VehicleWire, out: QuantisedVehicle): QuantisedVehicl
   out.p3 = v.passengers?.[2] ?? 0;
   out.flags =
     ((v.flags ?? 0) & ~OWN_BITS) |
+    (out.y !== 0 || out.vy !== 0 ? HAS_HEIGHT : 0) |
     (out.slide !== 0 ? HAS_SLIDE : 0) |
     (out.p1 || out.p2 || out.p3 ? HAS_PASSENGERS : 0);
   return out;
@@ -124,7 +131,9 @@ function vehicleOf(id: number, q: QuantisedVehicle): VehicleWire {
     kind,
     variant: q.look & 15,
     x: q.x * POSITION_UNIT,
+    y: q.y * POSITION_UNIT,
     z: q.z * POSITION_UNIT,
+    vy: q.vy * SPEED_UNIT,
     yaw: (q.yaw / 65536) * TAU,
     steer: q.steer * STEER_UNIT,
     speed: q.speed * SPEED_UNIT,
@@ -139,7 +148,9 @@ function vehicleOf(id: number, q: QuantisedVehicle): VehicleWire {
 const sameVehicle = (a: QuantisedVehicle, b: QuantisedVehicle) =>
   a.look === b.look &&
   a.x === b.x &&
+  a.y === b.y &&
   a.z === b.z &&
+  a.vy === b.vy &&
   a.yaw === b.yaw &&
   a.steer === b.steer &&
   a.speed === b.speed &&
@@ -157,14 +168,18 @@ const sameVehicle = (a: QuantisedVehicle, b: QuantisedVehicle) =>
  */
 export function quantiseVehicleState(state: {
   x: number;
+  y: number;
   z: number;
+  vy: number;
   yaw: number;
   steer: number;
   speed: number;
   slide: number;
 }): void {
   state.x = qPos(state.x) * POSITION_UNIT;
+  state.y = qPos(state.y) * POSITION_UNIT;
   state.z = qPos(state.z) * POSITION_UNIT;
+  state.vy = clampInt(state.vy / SPEED_UNIT, -32768, 32767) * SPEED_UNIT;
   state.yaw = (qYaw16(state.yaw) / 65536) * TAU;
   state.steer = clampInt(state.steer / STEER_UNIT, -127, 127) * STEER_UNIT;
   state.speed = clampInt(state.speed / SPEED_UNIT, -32768, 32767) * SPEED_UNIT;
@@ -196,7 +211,9 @@ export class SnapshotEncoder {
   private readonly vehicleScratch: QuantisedVehicle = {
     look: 0,
     x: 0,
+    y: 0,
     z: 0,
+    vy: 0,
     yaw: 0,
     steer: 0,
     speed: 0,
@@ -367,6 +384,11 @@ export class SnapshotEncoder {
         v.setUint16(o + 4, q.p3, true);
         o += 6;
       }
+      if (q.flags & HAS_HEIGHT) {
+        v.setInt16(o, q.y, true);
+        v.setInt16(o + 2, q.vy, true);
+        o += 4;
+      }
       carsWritten++;
     }
     for (let i = 0; i < vehicleRemovedCount; i++) {
@@ -463,6 +485,8 @@ export class SnapshotDecoder {
         driver: r.u16(),
         hp: r.u8(),
         flags: r.u8(),
+        y: 0,
+        vy: 0,
         slide: 0,
         p1: 0,
         p2: 0,
@@ -473,6 +497,10 @@ export class SnapshotDecoder {
         q.p1 = r.u16();
         q.p2 = r.u16();
         q.p3 = r.u16();
+      }
+      if (q.flags & HAS_HEIGHT) {
+        q.y = r.i16();
+        q.vy = r.i16();
       }
       vehicles.push(vehicleOf(id, q));
     }

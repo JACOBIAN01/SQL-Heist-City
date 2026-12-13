@@ -1,5 +1,5 @@
 import type { PerspectiveCamera } from 'three';
-import { raycastMap, type GameMap } from '@heist/shared';
+import { groundAt, raycastMap, type GameMap } from '@heist/shared';
 
 export interface CameraRigOptions {
   /** How far behind the shoulder the camera sits (m). */
@@ -76,7 +76,10 @@ export class CameraRig {
 
     this.camera.position.set(
       px - dx * this.current,
-      Math.max(0.15, py - dy * this.current),
+      Math.max(
+        0.15 + groundAt(this.map, px - dx * this.current, pz - dz * this.current),
+        py - dy * this.current,
+      ),
       pz - dz * this.current,
     );
     this.camera.rotation.set(pitch, yaw, 0, 'YXZ');

@@ -1,5 +1,5 @@
 /** Bumped whenever the client/server wire protocol changes incompatibly. */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 export * from './questions/analytics';
 export * from './questions/coverage';
@@ -22,6 +22,7 @@ export * from './text/inlineMarkdown';
 export * from './net/challengeMessages';
 export * from './net/heistMessages';
 export * from './world/map';
+export * from './world/ground';
 export * from './world/testMap';
 export * from './world/bank/BankLayout';
 export * from './world/bank/compileBank';

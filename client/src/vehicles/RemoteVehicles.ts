@@ -3,13 +3,14 @@ import {
   VehicleFlag,
   distanceToCar,
   type CarFootprint,
+  type GameMap,
   type VehicleKind,
   type VehicleSettings,
   type VehicleState,
   type VehicleWire,
 } from '@heist/shared';
 import type { CarAssets } from './carAssets';
-import { rollOf, type CarModel } from './CarModel';
+import { leanOf, rollOf, type CarModel } from './CarModel';
 
 /** Which model draws each kind; a car's variant picks among them. */
 export const MODELS_FOR: Readonly<Record<VehicleKind, readonly string[]>> = {
@@ -64,6 +65,8 @@ export class RemoteVehicles {
   private readonly cars = new Map<number, Tracked>();
   private readonly solid = new Map<number, CarFootprint>();
   private assets: CarAssets | undefined;
+  /** The ground the cars stand on: they lean with it. */
+  map: GameMap | undefined;
   /** The car the local player drives (drawn by prediction, not here). */
   ownId = 0;
 
@@ -168,7 +171,7 @@ export class RemoteVehicles {
       const seat = (id: number, behind: number) =>
         out.set(id, {
           x: drawn.x + Math.sin(drawn.yaw) * behind,
-          y: SEAT_HEIGHT,
+          y: drawn.y + SEAT_HEIGHT,
           z: drawn.z + Math.cos(drawn.yaw) * behind,
           yaw: drawn.yaw,
           lean,
@@ -233,7 +236,8 @@ export class RemoteVehicles {
         Math.hypot(pose.x - tracked.drawn.x, pose.z - tracked.drawn.z) * Math.sign(pose.speed);
       tracked.drawn = pose;
       const alive = pose.speed !== 0 || pose.slide !== 0 || pose.driver !== 0;
-      model.pose(pose, moved, alive, rollOf(pose, this.settings.kinds[pose.kind]));
+      const spec = this.settings.kinds[pose.kind];
+      model.pose(pose, moved, alive, rollOf(pose, spec), leanOf(pose, spec, this.map));
     }
   }
 
@@ -258,6 +262,8 @@ function sample(samples: readonly Sample[], t: number): VehicleWire | undefined 
     return {
       ...b.car,
       x: a.car.x + (b.car.x - a.car.x) * k,
+      y: a.car.y + (b.car.y - a.car.y) * k,
+      vy: a.car.vy + (b.car.vy - a.car.vy) * k,
       z: a.car.z + (b.car.z - a.car.z) * k,
       yaw: lerpAngle(a.car.yaw, b.car.yaw, k),
       steer: a.car.steer + (b.car.steer - a.car.steer) * k,

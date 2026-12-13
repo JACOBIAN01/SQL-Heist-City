@@ -45,7 +45,7 @@ export class ChaseCamera {
 
   /** `busy` while shooting or aiming from the car: the view stays on the target. */
   update(
-    car: Pick<VehicleState, 'x' | 'z' | 'yaw' | 'speed'>,
+    car: Pick<VehicleState, 'x' | 'y' | 'z' | 'yaw' | 'speed'>,
     spec: VehicleSpec,
     busy: boolean,
     dtSeconds: number,
@@ -70,7 +70,7 @@ export class ChaseCamera {
     this.pitch = look.currentPitch;
     const pace = Math.min(1, Math.abs(car.speed) / spec.maxSpeed);
     this.rig.setDistance(NEAR + FURTHER * pace);
-    this.rig.update(car.x, 0, car.z, this.yaw, this.pitch, dtSeconds);
+    this.rig.update(car.x, car.y, car.z, this.yaw, this.pitch, dtSeconds);
   }
 }
 

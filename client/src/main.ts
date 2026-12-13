@@ -1014,6 +1014,7 @@ cheatChord.attach(window);
 // A vault door opening changes what everyone collides with.
 world.onChange((map, closedDoors) => {
   myCar.setMap(map);
+  vehicles.map = map;
   player.setMap(map);
   rig.setMap(map);
   carRig.setMap(map);

@@ -5,6 +5,7 @@ import {
   createBody,
   distanceToCar,
   exitSpots,
+  groundAt,
   rayCar,
   raycastMap,
   type Aabb,
@@ -168,7 +169,7 @@ export class CarSystem {
     const sin = Math.sin(yaw);
     const cos = Math.cos(yaw);
     this.release(player);
-    this.place(player, this.exitOf(car) ?? { x: car.state.x, z: car.state.z });
+    this.place(player, this.exitOf(car) ?? { x: car.state.x, z: car.state.z }, car.state.y);
     this.host.knock(
       player,
       (-sin * speed + cos * slide) * BAIL_KEEP,
@@ -178,8 +179,10 @@ export class CarSystem {
     if (damage > 0) this.host.damage(player, damage, this.blameFor(car, player));
   }
 
-  private place(player: Player, at: { readonly x: number; readonly z: number }): void {
-    Object.assign(player.body, createBody(at.x, 0, at.z));
+  private place(player: Player, at: { readonly x: number; readonly z: number }, from = 0): void {
+    // From a car in the air you start where it was and fall.
+    const y = Math.max(groundAt(this.host.map, at.x, at.z), from);
+    Object.assign(player.body, createBody(at.x, y, at.z));
     this.host.forgetPast(player);
   }
 
@@ -224,7 +227,7 @@ export class CarSystem {
     const b = player.body;
     b.x = car.state.x;
     b.z = car.state.z;
-    b.y = 0;
+    b.y = car.state.y;
     b.vx = 0;
     b.vy = 0;
     b.vz = 0;
@@ -329,7 +332,7 @@ export class CarSystem {
   private explode(car: Vehicle): void {
     const { host } = this;
     const { damage } = this.settings;
-    const at = { x: car.state.x, y: 0.5, z: car.state.z };
+    const at = { x: car.state.x, y: car.state.y + 0.5, z: car.state.z };
     const inside = [...car.occupants()];
     car.wreck(host.tick + Math.ceil(damage.wreckSeconds * host.tickRate));
     host.tell({ e: 'blast', ...at });

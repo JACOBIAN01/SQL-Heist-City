@@ -149,7 +149,11 @@ export interface VehicleWire {
   /** Which look within the kind (the client maps it to a model). */
   readonly variant: number;
   readonly x: number;
+  /** Height of its wheels, m; 0 on the flat. */
+  readonly y: number;
   readonly z: number;
+  /** Climbing or falling, m/s; 0 on the flat. */
+  readonly vy: number;
   readonly yaw: number;
   /** Front-wheel angle, rad. */
   readonly steer: number;
@@ -167,7 +171,7 @@ export interface VehicleWire {
   readonly passengers?: readonly number[];
 }
 
-/** What else is true of a car. The codec keeps bits 64 and 128 for itself. */
+/** What else is true of a car. The codec keeps bits 32, 64 and 128 for itself. */
 export const VehicleFlag = {
   /** Somebody of the city's own is at the wheel. */
   Traffic: 1,

@@ -1,14 +1,17 @@
 import type { MovementSettings } from '../config/movement';
 import type { VehicleSpec } from '../config/vehicles';
 import { colliderGridFor } from '../world/ColliderGrid';
+import { groundAt } from '../world/ground';
 import { rayAabb } from '../world/rayAabb';
 import type { Aabb, GameMap } from '../world/map';
 import { Button, hasButton, type InputCommand } from './input';
 import { bodyHeight, type BodyState } from './movement';
 
-/** A car on the ground. Plain data, so it can be copied, replayed and sent. */
+/** Where a car is and how it moves. Plain data, so it can be copied, replayed and sent. */
 export interface VehicleState {
   x: number;
+  /** Height of its wheels, m: the ground's, or more while it is in the air (47.3). */
+  y: number;
   z: number;
   /** Radians; 0 faces −z, like a player. */
   yaw: number;
@@ -18,11 +21,20 @@ export interface VehicleState {
   steer: number;
   /** Sideways, m/s; positive slides to the car's right. 0 while the tyres hold. */
   slide: number;
+  /** Going up (or down), m/s: the climb on a slope, the flight off the end of one. 0 on the flat. */
+  vy: number;
 }
 
 export function createVehicle(x: number, z: number, yaw = 0): VehicleState {
-  return { x, z, yaw, speed: 0, steer: 0, slide: 0 };
+  return { x, y: 0, z, yaw, speed: 0, steer: 0, slide: 0, vy: 0 };
 }
+
+/** Higher above the ground than this (m), the wheels touch nothing. */
+const AIRBORNE = 0.05;
+
+/** Whether the car is off the ground. */
+export const inTheAir = (car: VehicleState, map: GameMap): boolean =>
+  car.y > AIRBORNE && car.y - groundAt(map, car.x, car.z) > AIRBORNE;
 
 /** What a driver asks for this step, from the same input a player sends on foot. */
 export interface DriveControls {
@@ -86,6 +98,14 @@ export function stepVehicle(
   map: GameMap,
   spec: VehicleSpec,
 ): number {
+  if (inTheAir(car, map)) {
+    // Nothing to push against: it flies the way it was going, nose and all, until it lands.
+    car.x += (-Math.sin(car.yaw) * car.speed + Math.cos(car.yaw) * car.slide) * dt;
+    car.z += (-Math.cos(car.yaw) * car.speed - Math.sin(car.yaw) * car.slide) * dt;
+    const knock = collide(car, map, spec, dt);
+    rideGround(car, map, dt);
+    return knock;
+  }
   // Steering: wheels turn toward the stick at steerSpeed, with less lock the faster you go.
   const pace = Math.min(1, Math.abs(car.speed) / spec.maxSpeed);
   const lock = spec.maxSteer * (1 - (1 - spec.highSpeedSteer) * pace);
@@ -117,7 +137,34 @@ export function stepVehicle(
   car.x += (-sin * car.speed + cos * car.slide) * dt;
   car.z += (-cos * car.speed - sin * car.slide) * dt;
 
-  return collide(car, map, spec, dt);
+  const lost = collide(car, map, spec, dt);
+  rideGround(car, map, dt);
+  return lost;
+}
+
+/** A little more than life (m/s²): a jump is long enough to enjoy and short enough to steer again. */
+const CAR_GRAVITY = 12;
+/** The steepest a car climbs, as rise over run: what it meets any steeper lifts it no faster. */
+const STEEPEST = 0.5;
+
+/** Puts the car on the ground under it, or lets it fly where the ground falls away faster than it falls. */
+function rideGround(car: VehicleState, map: GameMap, dt: number): void {
+  const ground = groundAt(map, car.x, car.z);
+  if (ground === 0 && car.y === 0) {
+    car.vy = 0;
+    return;
+  }
+  const vy = car.vy - CAR_GRAVITY * dt;
+  const y = car.y + vy * dt;
+  if (y > ground) {
+    car.y = y;
+    car.vy = vy;
+    return;
+  }
+  const pace = Math.abs(car.speed) * STEEPEST;
+  // Landing from a fall: the springs take it. Already on the ground: as fast as the slope goes.
+  car.vy = ground === 0 ? 0 : Math.max(-pace, Math.min(pace, (ground - car.y) / dt));
+  car.y = ground;
 }
 
 /** The handbrake slows less than the brakes (only the back wheels), so a slide carries on. */
@@ -153,6 +200,8 @@ function collide(car: VehicleState, map: GameMap, spec: VehicleSpec, dt: number)
   let lost = 0;
   const hl = spec.length / 2;
   const hw = spec.width / 2;
+  // On a slope the nose is higher than the middle, by this much at the steepest.
+  const under = car.y + VEHICLE_CLEARANCE + (car.y > 0 || car.vy > 0 ? hl * STEEPEST : 0);
   for (let pass = 0; pass < MAX_PUSHES; pass++) {
     const fx = -Math.sin(car.yaw);
     const fz = -Math.cos(car.yaw);
@@ -163,7 +212,7 @@ function collide(car: VehicleState, map: GameMap, spec: VehicleSpec, dt: number)
     let pushed = false;
     for (let i = 0; i < n; i++) {
       const b = near[i] as Aabb;
-      if (b.maxY <= VEHICLE_CLEARANCE || b.minY >= VEHICLE_ROOF) continue;
+      if (b.maxY <= under || b.minY >= car.y + VEHICLE_ROOF) continue;
       const mtv = separate(car.x, car.z, fx, fz, hl, hw, ex, ez, b);
       if (!mtv) continue;
       car.x += mtv.x;
@@ -256,7 +305,7 @@ export interface CarFootprint {
   readonly spec: VehicleSpec;
 }
 
-/** Bodies standing this high or higher (an upper floor) are above every car. */
+/** Bodies standing this much higher than a car's wheels (an upper floor) are above it. */
 export const BODY_ABOVE_CARS = VEHICLE_ROOF;
 const BODY_GAP = 1e-4;
 const bodyNear: Aabb[] = [];
@@ -275,13 +324,13 @@ export function pushBodyOutOfCars(
   cars: Iterable<CarFootprint>,
   map: GameMap,
 ): boolean {
-  if (body.y >= BODY_ABOVE_CARS) return false;
   const radius = cfg.radius;
   const height = bodyHeight(body, cfg);
   let moved = false;
   for (const { state: car, spec } of cars) {
     const reach = (spec.length + spec.width) / 2 + radius;
     if (Math.abs(car.x - body.x) > reach || Math.abs(car.z - body.z) > reach) continue;
+    if (body.y - car.y >= BODY_ABOVE_CARS || car.y - body.y >= height) continue;
     const fx = -Math.sin(car.yaw);
     const fz = -Math.cos(car.yaw);
     const dx = body.x - car.x;
@@ -391,6 +440,7 @@ export function collideCars(
   b: VehicleState,
   specB: VehicleSpec,
 ): boolean {
+  if (Math.abs(a.y - b.y) >= VEHICLE_ROOF) return false; // one flies over the other
   const mtv = separateRects(a, specA, b, specB);
   if (!mtv) return false;
   a.x += mtv.x;
@@ -483,7 +533,7 @@ export function rayCar(
   // Into the car's frame: x along its forward, z along its right (−fz, fx).
   return rayAabb(
     px * fx + pz * fz,
-    oy,
+    oy - state.y,
     px * -fz + pz * fx,
     dx * fx + dz * fz,
     dy,

@@ -5,6 +5,8 @@ import type { StreetEffects } from '../render/StreetEffects';
 const RANGE = 70;
 /** Sliding sideways faster than this (m/s) smokes the tyres. */
 const SMOKES_AT = 2;
+/** Faster than this (m/s) over open ground raises dust. */
+const DUSTS_AT = 6;
 /** A car losing this much speed (m/s) between two frames hit something hard enough to spark. */
 const SPARKS_AT = 4;
 /** Damage smoke starts below this health (%), and turns black below that one. */
@@ -12,7 +14,7 @@ const SMOKING = 45;
 const BLACK = 20;
 
 /** Puffs a second of each kind. */
-const RATE = { tyre: 26, exhaust: 5, engine: 9, fire: 34, wreck: 5 };
+const RATE = { tyre: 26, dust: 12, exhaust: 5, engine: 9, fire: 34, wreck: 5 };
 
 interface Seen {
   speed: number;
@@ -65,9 +67,15 @@ export class CarEffects {
     };
 
     const lost = Math.abs(seen.speed - car.speed);
-    if (lost >= SPARKS_AT) effects.sparks(nose.x, 0.6, nose.z, Math.min(24, Math.ceil(lost * 2)));
+    if (lost >= SPARKS_AT)
+      effects.sparks(nose.x, car.y + 0.6, nose.z, Math.min(24, Math.ceil(lost * 2)));
 
-    const sliding = Math.abs(car.slide) >= SMOKES_AT;
+    // Off the road every wheel throws up dirt; marks and tyre smoke belong to the asphalt.
+    const offRoad = car.y > 0;
+    const sliding = !offRoad && Math.abs(car.slide) >= SMOKES_AT;
+    if (offRoad && Math.abs(car.speed) > DUSTS_AT && car.vy < 3)
+      for (let n = due(RATE.dust); n > 0; n--)
+        effects.tyreSmoke(car.x - fx * half, car.z - fz * half, car.y);
     for (const side of spec.width > 1 ? [-1, 1] : [0]) {
       const x = car.x - fx * spec.wheelBase * 0.5 - fz * side * spec.width * 0.4;
       const z = car.z - fz * spec.wheelBase * 0.5 + fx * side * spec.width * 0.4;
@@ -82,15 +90,16 @@ export class CarEffects {
     if (sliding) return;
 
     if (car.flags & VehicleFlag.Wreck) {
-      for (let n = due(RATE.wreck); n > 0; n--) effects.engineSmoke(car.x, 0.9, car.z, true);
+      for (let n = due(RATE.wreck); n > 0; n--)
+        effects.engineSmoke(car.x, car.y + 0.9, car.z, true);
     } else if (car.flags & VehicleFlag.Burning) {
       for (let n = due(RATE.fire); n > 0; n--) {
-        effects.flame(nose.x, 0.8, nose.z);
-        if (n % 3 === 0) effects.engineSmoke(nose.x, 1.4, nose.z, true);
+        effects.flame(nose.x, car.y + 0.8, nose.z);
+        if (n % 3 === 0) effects.engineSmoke(nose.x, car.y + 1.4, nose.z, true);
       }
     } else if (car.hp < SMOKING) {
       for (let n = due(RATE.engine); n > 0; n--)
-        effects.engineSmoke(nose.x, 0.9, nose.z, car.hp < BLACK);
+        effects.engineSmoke(nose.x, car.y + 0.9, nose.z, car.hp < BLACK);
     } else if ((car.driver || car.flags & VehicleFlag.Traffic) && Math.abs(car.speed) < 6)
       for (let n = due(RATE.exhaust); n > 0; n--)
         effects.exhaust(car.x - fx * half, car.z - fz * half);

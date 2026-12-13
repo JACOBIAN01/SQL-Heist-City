@@ -1,4 +1,5 @@
 import { colliderGridFor } from '../world/ColliderGrid';
+import { groundAt } from '../world/ground';
 import type { Aabb, GameMap } from '../world/map';
 import type { MovementSettings } from '../config/movement';
 import { stepCover } from './cover';
@@ -193,7 +194,7 @@ export function stepBody(
 
   moveHorizontal(body, 'x', body.vx * dt, boxes, r, h, cfg);
   moveHorizontal(body, 'z', body.vz * dt, boxes, r, h, cfg);
-  moveVertical(body, body.vy * dt, boxes, r, h, map.halfSize);
+  moveVertical(body, body.vy * dt, boxes, r, h, map);
   if (body.onGround && falling >= cfg.hardLanding) knockDown(body, body.vx, 0, body.vz, cfg);
 }
 
@@ -216,8 +217,11 @@ function tumble(
   body.vy = Math.max(-cfg.terminalSpeed, body.vy - cfg.gravity * dt);
   moveHorizontal(body, 'x', body.vx * dt, boxes, cfg.radius, h, cfg);
   moveHorizontal(body, 'z', body.vz * dt, boxes, cfg.radius, h, cfg);
-  moveVertical(body, body.vy * dt, boxes, cfg.radius, h, map.halfSize);
+  moveVertical(body, body.vy * dt, boxes, cfg.radius, h, map);
 }
+
+/** A slope falling away by less than this (m) in one step is walked down, not fallen off. */
+const SLOPE_HOLD = 0.12;
 
 /** How far in front of the body (m) a ledge still counts as "run at it and jump". */
 const LEDGE_REACH = 0.9;
@@ -302,8 +306,9 @@ function moveVertical(
   boxes: readonly Aabb[],
   r: number,
   h: number,
-  halfSize: number,
+  map: GameMap,
 ): void {
+  const stood = body.onGround;
   body.onGround = false;
   body.y += delta;
 
@@ -334,14 +339,17 @@ function moveVertical(
     }
     body.vy = 0;
   }
-  if (body.y <= 0) {
-    body.y = 0;
+  const ground = groundAt(map, body.x, body.z);
+  // Walking down a slope keeps the feet on it instead of dropping in small falls.
+  const downhill = stood && ground > 0 && body.vy <= 0 && body.y - ground < SLOPE_HOLD;
+  if (body.y <= ground || downhill) {
+    body.y = ground;
     body.vy = Math.max(0, body.vy);
     body.onGround = true;
   }
 
   // Safety net: the walls keep players in, but never trust a single check.
-  const limit = halfSize - r;
+  const limit = map.halfSize - r;
   body.x = Math.max(-limit, Math.min(limit, body.x));
   body.z = Math.max(-limit, Math.min(limit, body.z));
 }

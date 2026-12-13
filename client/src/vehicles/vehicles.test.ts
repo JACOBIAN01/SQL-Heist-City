@@ -99,7 +99,7 @@ describe('CarModel', () => {
   it('places the car, steers the front wheels and rolls all of them', () => {
     const car = cars.create('NormalCar1');
     expect(car.wheelCount).toBe(3);
-    car.pose({ x: 5, z: -3, yaw: 1, steer: 0.4 }, 0.5);
+    car.pose({ y: 0, x: 5, z: -3, yaw: 1, steer: 0.4 }, 0.5);
     expect(car.isMoving).toBe(true);
     expect(car.object.position.toArray()).toEqual([5, 0, -3]);
     expect(car.object.rotation.y).toBe(1);
@@ -127,7 +127,7 @@ describe('followAngle', () => {
 describe('a parked car', () => {
   it('is one merged mesh, and switches to the jointed car once it moves', () => {
     const car = cars.create('Taxi');
-    car.pose({ x: 0, z: 0, yaw: 0, steer: 0 }, 0, false);
+    car.pose({ y: 0, x: 0, z: 0, yaw: 0, steer: 0 }, 0, false);
     expect(car.isMoving).toBe(false);
     const visibleMeshes: Mesh[] = [];
     car.object.traverseVisible((n) => (n as Mesh).isMesh && visibleMeshes.push(n as Mesh));
@@ -140,7 +140,7 @@ describe('a parked car', () => {
       if ((n as Mesh).isMesh) tris += (g.index?.count ?? 0) / 3;
     });
     expect((visibleMeshes[0]?.geometry.index?.count ?? 0) / 3).toBe(tris);
-    car.pose({ x: 0, z: -1, yaw: 0, steer: 0 }, 1);
+    car.pose({ y: 0, x: 0, z: -1, yaw: 0, steer: 0 }, 1);
     expect(car.isMoving).toBe(true);
   });
 });

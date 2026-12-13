@@ -37,8 +37,8 @@ export class StreetEffects {
   }
 
   /** White smoke off a spinning or sliding tyre. */
-  tyreSmoke(x: number, z: number): void {
-    this.puff(x, 0.2, z, 0xd8d8d8, 0.34, 0.55, 2.6, 0.9, 0.5);
+  tyreSmoke(x: number, z: number, y = 0): void {
+    this.puff(x, y + 0.2, z, 0xd8d8d8, 0.34, 0.55, 2.6, 0.9, 0.5);
   }
 
   exhaust(x: number, z: number): void {

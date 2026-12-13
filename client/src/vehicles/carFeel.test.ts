@@ -25,7 +25,9 @@ const wire = (over: Partial<VehicleWire> = {}): VehicleWire => ({
   kind: 'motorbike',
   variant: 0,
   x: 0,
+  y: 0,
   z: 0,
+  vy: 0,
   yaw: 0,
   steer: 0,
   speed: 0,
@@ -51,7 +53,7 @@ describe('ChaseCamera (41.2)', () => {
     const chase = new ChaseCamera(new CameraRig(camera, open, CHASE_RIG), look);
     const run = (seconds: number, yaw: number, speed = 10, busy = false) => {
       for (let i = 0; i < seconds * 60; i++)
-        chase.update({ x: 0, z: 0, yaw, speed }, kinds.sedan, busy, 1 / 60);
+        chase.update({ x: 0, y: 0, z: 0, yaw, speed }, kinds.sedan, busy, 1 / 60);
     };
     return { look, camera, chase, run };
   };

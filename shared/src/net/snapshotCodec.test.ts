@@ -194,7 +194,9 @@ describe('vehicles in snapshots', () => {
     kind: 'sports',
     variant: 3,
     x: 12.34,
+    y: 0,
     z: -56.78,
+    vy: 0,
     yaw: 1.2345,
     steer: -0.31,
     speed: 17.25,
@@ -253,7 +255,9 @@ describe('vehicles in snapshots', () => {
   it('quantises a car state to exactly what the wire carries (so prediction replays match)', () => {
     const state = {
       x: 12.3456,
+      y: 3.217,
       z: -7.891,
+      vy: -4.321,
       yaw: 2.3456,
       steer: 0.123,
       speed: 9.8765,
@@ -266,6 +270,8 @@ describe('vehicles in snapshots', () => {
       snap(1, [], [], [car(state)]),
     ).vehicles[0];
     expect(sent?.x).toBe(state.x);
+    expect(sent?.y).toBe(state.y);
+    expect(sent?.vy).toBe(state.vy);
     expect(sent?.z).toBe(state.z);
     expect(sent?.yaw).toBe(state.yaw);
     expect(sent?.steer).toBe(state.steer);
