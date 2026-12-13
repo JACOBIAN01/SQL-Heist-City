@@ -10,13 +10,24 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AtmosphereSettings } from '@heist/shared';
-import type { CrowdModel } from './CrowdModel';
+import type { BakedPedestrian } from './bakePedestrian';
+import type { CrowdModel, PedPose } from './CrowdModel';
+import { PedestrianMesh, type Figure } from './PedestrianMesh';
 
 /** Kerb height: people walk on the sidewalk, 0.15 m above the asphalt. */
 const KERB = 0.15;
+/** Going down is quicker than the clip (which was made for something slower); getting up is it backwards. */
+const FALL_RATE = 2.2;
+const RISE_SECONDS = 0.9;
+const RISE_RATE = 2.4 / RISE_SECONDS;
+/** A walker's clip covers this much ground a second (m/s) at its own speed. */
+const WALK_RATE = 1.05;
+/** Further than this (m) nobody can see into a car. */
+const DRIVER_SEEN = 45;
+const DRIVER_SHIRTS = [0x34495e, 0x7f8c8d, 0xc0392b, 0x2980b9, 0xecf0f1, 0x27ae60];
 
-/** A person as three boxes (legs, torso, head), about 1.7 m tall. One geometry for the whole crowd. */
-function personGeometry(): BufferGeometry {
+/** A person as three boxes (legs, torso, head), about 1.7 m tall: far away, or before the bodies have loaded. */
+function boxPerson(): BufferGeometry {
   const part = (w: number, h: number, d: number, y: number) =>
     new BoxGeometry(w, h, d).translate(0, y, 0);
   return mergeGeometries(
@@ -25,17 +36,22 @@ function personGeometry(): BufferGeometry {
   ) as BufferGeometry;
 }
 
-/** The same person as one plain box, for those too far away to show any detail. */
-const farGeometry = (): BufferGeometry => new BoxGeometry(0.46, 1.7, 0.26).translate(0, 0.85, 0);
+/** Somebody at the wheel of a car that goes by. */
+export interface SeatedDriver {
+  readonly id: number;
+  readonly x: number;
+  readonly z: number;
+  /** The car's yaw: 0 faces −z. */
+  readonly yaw: number;
+}
 
 /**
- * Draws the crowd with two instanced meshes: people with a body shape near the viewer, a plain
- * box beyond (Phase 29.1). Two draw calls however many people there are; only those within the
- * draw radius are placed each frame.
+ * Draws the crowd (Phases 29.1 and 43.1): animated people near the viewer, one draw call per kind
+ * of body; box figures beyond, one more. Only those within the draw radius are placed each frame.
  */
 export class CrowdRenderer {
-  private readonly near: InstancedMesh;
-  private readonly far: InstancedMesh;
+  private readonly boxes: InstancedMesh;
+  private bodies: readonly PedestrianMesh[] = [];
   private readonly dummy = new Object3D();
   private readonly colour = new Color();
   private time = 0;
@@ -43,64 +59,90 @@ export class CrowdRenderer {
   drawn = { near: 0, far: 0 };
 
   constructor(
-    scene: Scene,
+    private readonly scene: Scene,
     private readonly model: CrowdModel,
     private readonly settings: () => AtmosphereSettings['crowd'],
-    capacity = 500,
+    private readonly capacity = 500,
   ) {
-    const make = (geometry: BufferGeometry) => {
-      const mesh = new InstancedMesh(geometry, new MeshLambertMaterial(), capacity);
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-      mesh.frustumCulled = false; // instances move all over the city
-      mesh.count = 0;
-      scene.add(mesh);
-      return mesh;
-    };
-    this.near = make(personGeometry());
-    this.far = make(farGeometry());
+    this.boxes = new InstancedMesh(boxPerson(), new MeshLambertMaterial(), capacity);
+    this.boxes.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.boxes.frustumCulled = false; // instances move all over the city
+    this.boxes.count = 0;
+    scene.add(this.boxes);
   }
 
-  /** Moves the crowd on and places everyone in range. Call once a frame. */
-  update(viewer: { x: number; z: number }, dtSeconds: number): void {
+  /** The bodies arrived: people near you are people from now on. */
+  setBodies(baked: readonly BakedPedestrian[]): void {
+    for (const b of this.bodies) b.dispose();
+    this.bodies = baked.map((b) => new PedestrianMesh(this.scene, b, this.capacity));
+  }
+
+  /** Places everyone in range. Call once a frame, after the model moved on. */
+  update(
+    viewer: { x: number; z: number },
+    dtSeconds: number,
+    drivers: Iterable<SeatedDriver> = [],
+  ): void {
     const { drawRadius, detailRadius } = this.settings();
-    this.model.update(dtSeconds);
     this.time += dtSeconds;
     let near = 0;
     let far = 0;
+    for (const b of this.bodies) b.begin();
     for (const p of this.model.near(viewer, drawRadius)) {
-      const close = Math.hypot(p.x - viewer.x, p.z - viewer.z) <= detailRadius;
-      const mesh = close ? this.near : this.far;
-      const slot = close ? near : far;
-      if (slot >= mesh.instanceMatrix.count) continue;
-      // Steps bounce a little; running people bounce faster and lean into it.
-      const bob =
-        close && p.moving
-          ? Math.abs(Math.sin(this.time * (p.fleeing ? 11 : 6) + p.phase)) * 0.05
-          : 0;
-      this.dummy.position.set(p.x, KERB + bob, p.z);
-      this.dummy.rotation.set(p.fleeing ? 0.18 : 0, p.heading, 0);
-      this.dummy.updateMatrix();
-      mesh.setMatrixAt(slot, this.dummy.matrix);
-      mesh.setColorAt(slot, this.colour.setHex(p.tint));
-      if (close) near++;
-      else far++;
+      const body = this.bodies[p.id % Math.max(1, this.bodies.length)];
+      if (body && Math.hypot(p.x - viewer.x, p.z - viewer.z) <= detailRadius) {
+        body.add(this.figure(p));
+        near++;
+      } else if (far < this.boxes.instanceMatrix.count) this.placeBox(far++, p);
     }
-    for (const [mesh, n] of [
-      [this.near, near],
-      [this.far, far],
-    ] as const) {
-      mesh.count = n;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    for (const d of drivers) {
+      if (Math.hypot(d.x - viewer.x, d.z - viewer.z) > DRIVER_SEEN) continue;
+      this.bodies[d.id % Math.max(1, this.bodies.length)]?.add({
+        x: d.x,
+        y: 0.05,
+        z: d.z,
+        heading: d.yaw + Math.PI,
+        move: 'sit',
+        time: 0,
+        shirt: DRIVER_SHIRTS[d.id % DRIVER_SHIRTS.length] as number,
+        seed: d.id,
+      });
     }
+    for (const b of this.bodies) b.end();
+    this.boxes.count = far;
+    this.boxes.instanceMatrix.needsUpdate = true;
+    if (this.boxes.instanceColor) this.boxes.instanceColor.needsUpdate = true;
     this.drawn = { near, far };
   }
 
-  dispose(): void {
-    for (const mesh of [this.near, this.far]) {
-      mesh.removeFromParent();
-      mesh.geometry.dispose();
-      (mesh.material as MeshLambertMaterial).dispose();
+  private figure(p: PedPose): Figure {
+    const own = { x: p.x, y: KERB, z: p.z, heading: p.heading, shirt: p.tint, seed: p.id };
+    if (p.act === 'down') {
+      const rising = p.downLeft < RISE_SECONDS;
+      const time = rising ? p.downLeft * RISE_RATE : p.downSince * FALL_RATE;
+      return { ...own, move: 'down', time };
     }
+    const rate = p.act === 'walk' ? WALK_RATE : 1;
+    return { ...own, move: p.act, time: this.time * rate + p.phase };
+  }
+
+  private placeBox(slot: number, p: PedPose): void {
+    // Steps bounce a little; running people bounce faster and lean into it.
+    const bob = p.moving
+      ? Math.abs(Math.sin(this.time * (p.fleeing ? 11 : 6) + p.phase)) * 0.05
+      : 0;
+    const down = p.act === 'down';
+    this.dummy.position.set(p.x, KERB + bob, p.z);
+    this.dummy.rotation.set(down ? -1.4 : p.fleeing ? 0.18 : 0, p.heading, 0, 'YXZ');
+    this.dummy.updateMatrix();
+    this.boxes.setMatrixAt(slot, this.dummy.matrix);
+    this.boxes.setColorAt(slot, this.colour.setHex(p.tint));
+  }
+
+  dispose(): void {
+    for (const b of this.bodies) b.dispose();
+    this.boxes.removeFromParent();
+    this.boxes.geometry.dispose();
+    (this.boxes.material as MeshLambertMaterial).dispose();
   }
 }

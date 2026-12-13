@@ -26,6 +26,7 @@ export const SOUND_NAMES = [
   'crash',
   'explosion',
   'skid',
+  'shout',
   'cash',
   'bank',
   'engine',
@@ -587,6 +588,23 @@ function skid(rng: Rng): Float32Array {
   return normalise(out, 0.4);
 }
 
+/** Somebody startled, a quarter of a second: a voice that jumps up and falls, through an open mouth. */
+function shout(rng: Rng): Float32Array {
+  const out = samples(0.22);
+  let turn = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / out.length;
+    turn += ((230 + 130 * Math.sin(Math.PI * Math.min(1, t * 1.3))) * TAU) / SYNTH_RATE;
+    // A buzz of harmonics, as vocal cords make.
+    out[i] = Math.sin(turn) + 0.6 * Math.sin(2 * turn) + 0.45 * Math.sin(3 * turn);
+  }
+  mixInto(out, noise(out.length, rng), 0.12);
+  const voice = new Float32Array(out.length);
+  mixInto(voice, bandpass(out.slice(), 850, 4), 1);
+  mixInto(voice, bandpass(out.slice(), 1250, 6), 0.8);
+  return normalise(envelope(saturate(voice, 1.4), 0.02, 0.12), 0.6);
+}
+
 /** How many variations of each sound: repeated sounds (steps, shots) vary so they never sound canned. */
 export const VARIANTS: Readonly<Record<SoundName, number>> = {
   'step-concrete': 4,
@@ -603,6 +621,7 @@ export const VARIANTS: Readonly<Record<SoundName, number>> = {
   crash: 2,
   explosion: 1,
   skid: 1,
+  shout: 1,
   cash: 1,
   bank: 1,
   engine: 1,
@@ -634,6 +653,7 @@ const RECIPES: Readonly<Record<SoundName, (rng: Rng) => Float32Array>> = {
   crash,
   explosion,
   skid,
+  shout,
   cash: () => chime([1318.5, 1760], 0.07, 0.12, 0.4),
   bank: () => chime([1046.5, 1318.5, 1568, 2093], 0.075, 0.18, 0.8),
   engine,

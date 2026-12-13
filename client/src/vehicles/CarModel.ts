@@ -8,9 +8,18 @@ import { createBakedColourMaterial } from '../render/bakedColourMaterial';
 const FRONT = ['wheel_fl', 'wheel_fr'] as const;
 const WHEELS = [...FRONT, 'wheels_back'] as const;
 
+/** The windows' colour in the car file. */
+const GLASS = 0.028;
+
 /** One material for every car (see createBakedColourMaterial). */
 export function createCarMaterial(nightGlow: { value: number }): MeshStandardMaterial {
-  return createBakedColourMaterial({ name: 'car', nightGlow, roughness: 0.55, metalness: 0.1 });
+  return createBakedColourMaterial({
+    name: 'car',
+    nightGlow,
+    roughness: 0.55,
+    metalness: 0.1,
+    glass: GLASS,
+  });
 }
 
 /**

@@ -81,6 +81,9 @@ const SKID_FROM = 2.5;
 const CRASH_FULL = 12;
 /** The empty-gun click repeats no faster than this (s) while the trigger is held. */
 const DRY_FIRE_GAP = 0.3;
+/** Passers-by cry out at most this often (s), heard this far (m). */
+const SHOUT_GAP = 0.5;
+const SHOUT_RANGE = 45;
 /** Far-off sirens: how far away (m), how loud and how long (s). */
 const SIREN_DISTANCE = 140;
 const SIREN_REACH = 60;
@@ -125,6 +128,7 @@ export class GameAudio {
   private siren: { loop: LoopHandle | undefined; ends: number } | undefined;
   private nextSiren: number;
   private lastDryFire = -Infinity;
+  private lastShout = -Infinity;
   private hp: number | undefined;
   private purse: { carried: number; banked: number } | undefined;
   private listenerAt: Point = { x: 0, y: 0, z: 0 };
@@ -151,6 +155,17 @@ export class GameAudio {
   /** Your magazine comes out (true) or the new one clicks in. */
   reload(changing: boolean): void {
     this.deps.out.play('dry-fire', { rate: changing ? 0.75 : 1.15 });
+  }
+
+  /** A passer-by cries out; every voice is the same one, higher or lower. */
+  shout(x: number, z: number): void {
+    if (this.time - this.lastShout < SHOUT_GAP) return;
+    this.lastShout = this.time;
+    this.deps.out.play('shout', {
+      rate: 0.8 + this.random() * 0.6,
+      at: { x, y: GUN_HEIGHT, z },
+      range: SHOUT_RANGE,
+    });
   }
 
   /** A fist landed: a dull thud where it happened (a miss makes no sound worth hearing). */

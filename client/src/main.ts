@@ -50,8 +50,8 @@ import { ApproachBadge } from './ui/hud/ApproachBadge';
 import { JobView } from './ui/hud/JobView';
 import { ShopView } from './ui/hud/ShopView';
 import { DuelView } from './ui/hud/DuelView';
-import { CrowdModel } from './world/crowd/CrowdModel';
-import { CrowdRenderer } from './world/crowd/CrowdRenderer';
+import { StreetLife } from './world/crowd/StreetLife';
+import { bakePedestrian } from './world/crowd/bakePedestrian';
 import { foeMarkers, mateMarkers } from './ui/minimap/minimapModel';
 import type { ProgressMessage, ReviewMessage, RoundMessage } from '@heist/shared';
 import type { LookView } from '@heist/shared';
@@ -480,13 +480,29 @@ const duelView = new DuelView(i18n, {
   },
 });
 document.body.appendChild(duelView.root);
-// The street crowd (Phase 29.1): scenery on the sidewalks, who run from gunfire. Not part of the game.
+// The street crowd (Phases 29.1 and 43): scenery that runs, dives and gets knocked over. Not part of the game.
 const crowdSettings = () => liveWorld.atmosphere.crowd;
-const crowd =
+const streetLife =
   MAP.city && crowdSettings().count > 0
-    ? new CrowdModel(MAP.city, crowdSettings, String(MAP.id ?? 'city'))
+    ? new StreetLife(
+        scene,
+        MAP.city,
+        {
+          settings: crowdSettings,
+          vehicles: liveWorld.vehicles,
+          cars: () => vehicles.drawn(),
+          playerAt: (id) => {
+            if (id === client.playerId) return { at: drawPos, yaw: input.currentYaw };
+            const at = remotes.positionOf(id);
+            return at && { at, yaw: remotes.facingOf(id) };
+          },
+          onShout: (x, z) => audio.shout(x, z),
+        },
+        String(MAP.id ?? 'city'),
+      )
     : undefined;
-const crowdArt = crowd ? new CrowdRenderer(scene, crowd, crowdSettings) : undefined;
+if (streetLife && assets)
+  streetLife.setBodies(assets.bodies.map((body) => bakePedestrian(body, assets.clips)));
 const leagueView = new LeagueView(i18n);
 document.body.appendChild(leagueView.root);
 /** How everyone looks, as the server last said (cosmetics). */
@@ -689,19 +705,16 @@ client.subscribe({
     remotes.onEvent(event);
     feedback.onEvent(event);
     audio.onEvent(event);
+    streetLife?.onEvent(event);
     if (event.e === 'kill') layDown(event.victim);
     if (event.e === 'blast') {
       street.explosion(event.x, event.y, event.z);
       const away = Math.hypot(event.x - drawPos.x, event.z - drawPos.z);
       cameraFeel.jolt(1 - away / BLAST_FELT);
-      crowd?.alarm(event.x, event.z);
     }
     if (event.e === 'punch' && event.target === client.playerId) me.hit();
     if (event.e === 'shot') {
       if (event.hit !== 'miss' && event.target === client.playerId) me.hit();
-      // Gunfire sends the crowd running: from the shooter, or from where you stand when it is you.
-      const from = event.shooter === client.playerId ? drawPos : remotes.positionOf(event.shooter);
-      if (from) crowd?.alarm(from.x, from.z);
     }
   },
   closed: (reason) => {
@@ -1202,7 +1215,7 @@ if (params.has('perf'))
   Object.assign(window, {
     __budget: () => sceneBudget(scene, camera),
     __renderer: renderer,
-    __game: { player, input, vehicles, myCar, street, client },
+    __game: { player, input, vehicles, myCar, street, client, streetLife },
   });
 
 const stats = new FrameStats();
@@ -1432,7 +1445,7 @@ renderer.setAnimationLoop((now) => {
     minimap.draw(here, markers, now / 1000);
     if (fullMap.isOpen) fullMap.draw(here, hospital ? [...markers, hospital] : markers, now / 1000);
   }
-  crowdArt?.update(drawPos, frameMs / 1000);
+  streetLife?.update(drawPos, frameMs / 1000);
   lighting.frame(camera);
   weatherFx.frame(frameMs / 1000, camera);
   carEffects.update(vehicles.drawn(), camera.position, frameMs / 1000);

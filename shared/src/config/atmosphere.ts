@@ -11,7 +11,7 @@ export const atmosphereSettingsSchema = z.object({
   startHour: z.number().min(0).max(24).default(9),
   /**
    * The street crowd (Phase 29.1): people on the sidewalks. They are scenery: drawn by each
-   * client, never part of the game state, and nothing can hurt or hit them.
+   * client, never part of the game state. They run, dive and get knocked over; they never die (43.2).
    */
   crowd: z
     .object({
@@ -24,8 +24,8 @@ export const atmosphereSettingsSchema = z.object({
       fleeSeconds: z.number().positive().max(60).default(8),
       /** Only people within this many metres of you are simulated and drawn. */
       drawRadius: z.number().positive().max(400).default(110),
-      /** Beyond this they are drawn as one plain shape instead of a person. */
-      detailRadius: z.number().positive().max(200).default(45),
+      /** Beyond this they are drawn as a plain figure instead of an animated person. */
+      detailRadius: z.number().positive().max(200).default(60),
     })
     .default({
       count: 300,
@@ -34,7 +34,7 @@ export const atmosphereSettingsSchema = z.object({
       hearRadius: 45,
       fleeSeconds: 8,
       drawRadius: 110,
-      detailRadius: 45,
+      detailRadius: 60,
     }),
   /**
    * Weather (Phase 29.5): the match clock is cut into spells, each clear, foggy, rainy or stormy,
