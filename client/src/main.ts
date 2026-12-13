@@ -173,6 +173,7 @@ import { loadInteriorKit, type InteriorKit } from './world/bank/InteriorKit';
 import { loadCityKit, type CityKit } from './world/city/CityKit';
 import { setNightGlow } from './world/city/kitMaterials';
 import { skyAt } from './render/dayNight';
+import { Outskirts } from './world/outskirts/Outskirts';
 import { createCityArt, type CityStreamer } from './world/city/CityRenderer';
 import { HackScene } from './hacks/HackScene';
 import { ViewAside } from './render/ViewAside';
@@ -304,6 +305,12 @@ const player = new LocalPlayer(MAP, DEFAULT_MOVEMENT_SETTINGS, spawn);
 let cityArt: CityStreamer | undefined;
 let cityKit: CityKit | undefined;
 const city = MAP.city;
+/** The country round the city: hills, the highway, the sea (Phase 47). */
+const outskirts = city?.outskirts && new Outskirts(city, city.outskirts);
+if (outskirts) {
+  outskirts.setNight(lighting.state.night);
+  scene.add(outskirts.root);
+}
 if (city)
   loadCityKit()
     .then((kit) => {
@@ -1444,6 +1451,7 @@ renderer.setAnimationLoop((now) => {
     if (cityKit) setNightGlow(cityKit.materials, lighting.state.night);
     if (carAssets) carAssets.nightGlow.value = lighting.state.night;
     streetLife?.props.setNight(lighting.state.night);
+    outskirts?.setNight(lighting.state.night);
     if (interiorKit) interiorKit.nightGlow.value = lighting.state.night;
     facades?.setNight(lighting.state.night);
     decor?.setNight(lighting.state.night);
@@ -1532,6 +1540,7 @@ renderer.setAnimationLoop((now) => {
     if (fullMap.isOpen) fullMap.draw(here, hospital ? [...markers, hospital] : markers, now / 1000);
   }
   streetLife?.update(drawPos, frameMs / 1000);
+  outskirts?.update(frameMs / 1000);
   lighting.frame(camera);
   weatherFx.frame(frameMs / 1000, camera);
   police.update(vehicles.drawn(), camera.position, frameMs / 1000);

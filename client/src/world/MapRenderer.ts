@@ -66,7 +66,8 @@ function groundTexture(tiles: number): CanvasTexture {
 /** `skip`: boxes something else draws (dressed banks); they still collide, they are just not boxes on screen. */
 export function buildMapObject(map: GameMap, skip: (b: MapBox) => boolean = () => false): Object3D {
   const root = new Mesh();
-  const side = map.halfSize * 2;
+  // Beyond the city's streets the land is drawn by itself (see Outskirts).
+  const side = (map.city && map.ground ? map.city.halfSize : map.halfSize) * 2;
 
   const ground = new Mesh(
     new PlaneGeometry(side, side),
@@ -78,7 +79,11 @@ export function buildMapObject(map: GameMap, skip: (b: MapBox) => boolean = () =
   root.add(ground);
 
   const byKind = new Map<MapBoxKind, GameMap['boxes'][number][]>();
-  for (const b of map.boxes) if (!skip(b)) byKind.set(b.kind, [...(byKind.get(b.kind) ?? []), b]);
+  // The edge of the world is a fence and a shore, not a wall; a ramp is drawn as its surface.
+  const unseen = (b: MapBox) =>
+    map.ground !== undefined && (b.kind === 'wall' || b.kind === 'ramp');
+  for (const b of map.boxes)
+    if (!skip(b) && !unseen(b)) byKind.set(b.kind, [...(byKind.get(b.kind) ?? []), b]);
 
   const unit = new BoxGeometry(1, 1, 1);
   const matrix = new Matrix4();

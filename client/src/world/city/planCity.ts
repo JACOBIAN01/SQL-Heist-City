@@ -190,18 +190,19 @@ export function planChunk(
 }
 
 /** How deep the ring of buildings outside the city wall is, m. */
-export const OUTSKIRTS_DEPTH = 20;
+export const EDGE_DEPTH = 20;
 
 /**
- * A ring of buildings just outside the city wall, facing in, so the edge of
+ * For a city without country round it: a ring of buildings just outside its wall, facing in, so the edge of
  * the map looks like more city instead of a bare wall. Art only: the wall
  * collider stays where it is. One chunk per 64 m stretch of each side.
  */
-export function planOutskirts(city: CityLayout): ChunkPlan[] {
+export function planCityEdge(city: CityLayout): ChunkPlan[] {
+  if (city.outskirts) return []; // open country there
   const rng = new SeededRng(`city-outskirts:${city.settings.seed}`);
   const s = city.settings;
   const h = city.halfSize;
-  const d = OUTSKIRTS_DEPTH;
+  const d = EDGE_DEPTH;
   const plans: ChunkPlan[] = [];
   // Each side: the turn its buildings face, and how to map (along, depth) to a footprint.
   const sides: { name: string; turn: Turn; rect: (a: number, b: number, depth: number) => Rect }[] =

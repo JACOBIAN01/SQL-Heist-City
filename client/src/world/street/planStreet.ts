@@ -20,6 +20,8 @@ export interface StreetProp {
   readonly z: number;
   /** Radians; 0 faces +z (toward the street it stands at). */
   readonly turn: number;
+  /** Where the ground is (m), when not on a sidewalk. */
+  readonly y?: number;
 }
 
 /** An awning and the sign over it, flat against a house front. */

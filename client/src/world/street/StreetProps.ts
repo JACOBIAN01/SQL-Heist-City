@@ -21,6 +21,7 @@ import {
   type StreetProp,
 } from './planStreet';
 import { awningGeometry, LAMP, propGeometry } from './propShapes';
+import { planCountry } from '../outskirts/planCountry';
 import { obeyBlackout } from '../../render/blackout';
 import { ShopSigns } from './ShopSigns';
 
@@ -69,7 +70,7 @@ export class StreetProps {
 
   constructor(scene: Scene, city: CityLayout) {
     const plan = planStreet(city);
-    this.props = plan.props;
+    this.props = [...plan.props, ...planCountry(city)];
     this.shops = plan.shops;
     const material: MeshStandardMaterial = createBakedColourMaterial({
       name: 'street',
@@ -160,7 +161,7 @@ export class StreetProps {
     for (const p of this.near) {
       if (p.kind !== kind) continue;
       const f = this.fallen.get(p);
-      this.dummy.position.set(p.x, KERB - 0.02, p.z);
+      this.dummy.position.set(p.x, p.y ?? KERB - 0.02, p.z);
       this.dummy.rotation.set(0, p.turn, 0);
       if (f) {
         // Tipped about the kerb, the way it was pushed: turn to face that way, tip, turn back.
