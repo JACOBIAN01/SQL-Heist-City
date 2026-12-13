@@ -26,6 +26,12 @@ export interface CharacterRig {
   setFar(far: boolean): void;
   /** Wears an earned cosmetic look (shirt colour, mask); an empty look takes everything off (Phase 26.3). */
   setLook?(look: LookView): void;
+  /** Took a hit: the upper body flinches (rigs without the animation ignore it). */
+  flinch?(): void;
+  /** Falls and stays down until `stand`. */
+  collapse?(): void;
+  /** Back on their feet at once (a respawn). */
+  stand?(): void;
   update(motion: MotionState, dtSeconds: number): void;
 }
 

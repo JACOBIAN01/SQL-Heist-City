@@ -1,6 +1,7 @@
 import type { AnimationAction } from 'three';
 import {
   AnimationMixer,
+  LoopOnce,
   Vector3,
   Quaternion,
   Color,
@@ -15,6 +16,7 @@ import {
 } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
+  legsFor,
   selectAnimation,
   type AnimationName,
   type AnimationThresholds,
@@ -63,6 +65,13 @@ const NOMINAL_SPEED: Partial<Record<AnimationName, number>> = {
 const MIN_SCALE = 0.6;
 const MAX_SCALE = 1.6;
 const CROSSFADE_SECONDS = 0.15;
+/** How fast the legs swing round to a new direction (1/s). */
+const LEG_TURN_RATE = 12;
+/** One-off moves laid over the running ones: how fast they blend in and out (s). */
+const OVERLAY_FADE_SECONDS = 0.08;
+/** Falls at least this long (s) end in a visible landing; a step off a kerb does not. */
+const LANDING_AFTER_SECONDS = 0.35;
+const UP = new Vector3(0, 1, 0);
 
 /** How long a soldier stays at the ready after the last shot before lowering the gun. */
 const AIM_HOLD_SECONDS = 2;
@@ -100,6 +109,17 @@ export class GltfCharacter implements CharacterRig {
   private readonly mixer: AnimationMixer;
   private current: AnimationAction | undefined;
   private started = false;
+  private readonly model: Object3D;
+  private legTurn = 0;
+  private airTime = 0;
+  private down: AnimationAction | undefined;
+  private readonly overlays = new Map<string, AnimationAction>();
+  /** The spine as the animation left it. The mixer skips bones whose value did not change, so the twist must be undone by hand. */
+  private readonly spineRest = new Quaternion();
+  private twisted = false;
+  private readonly twist = new Quaternion();
+  private readonly parentTurn = new Quaternion();
+  private readonly rootTurn = new Quaternion();
   private readonly actions = new Map<string, AnimationAction>();
   private readonly splits = new Map<string, ReturnType<typeof splitClip>>();
 
@@ -111,6 +131,7 @@ export class GltfCharacter implements CharacterRig {
   ) {
     // The model faces +z; the game's "forward" at yaw 0 is −z.
     const model = clone(template);
+    this.model = model;
     model.rotation.y = Math.PI;
     this.object.add(model);
     this.object.add(this.bag.object);
@@ -267,14 +288,94 @@ export class GltfCharacter implements CharacterRig {
     return pair;
   }
 
+  flinch(): void {
+    if (!this.down) this.overlay('Hit_Chest', 'upper');
+  }
+
+  collapse(): void {
+    const clip = this.clips.get('Death01');
+    if (this.down || !clip) return;
+    if (this.aiming) this.setAiming(false);
+    this.down = this.mixer.clipAction(clip);
+    this.down.setLoop(LoopOnce, 1);
+    this.down.clampWhenFinished = true;
+    this.down.reset().fadeIn(OVERLAY_FADE_SECONDS).play();
+    this.current?.fadeOut(OVERLAY_FADE_SECONDS);
+    for (const action of this.overlays.values()) action.stop();
+  }
+
+  stand(): void {
+    if (!this.down) return;
+    this.down.stop();
+    this.down = undefined;
+    this.started = false;
+  }
+
+  /** True while the body lies on the ground (for tests and debugging). */
+  get isDown(): boolean {
+    return this.down !== undefined;
+  }
+
+  /** Plays one part of a clip once on top of whatever the body is doing. */
+  private overlay(clipName: string, part: 'upper' | 'lower'): void {
+    const clip = this.clips.get(clipName);
+    if (!clip) return;
+    const key = `${clipName}:${part}`;
+    let action = this.overlays.get(key);
+    if (!action) {
+      action = this.mixer.clipAction(this.splitOf(clip)[part]);
+      action.setLoop(LoopOnce, 1);
+      this.overlays.set(key, action);
+    }
+    action.reset().fadeIn(OVERLAY_FADE_SECONDS).play();
+  }
+
+  /** Advances the animation from an untwisted spine. */
+  private animate(dtSeconds: number): void {
+    if (this.twisted) this.bones.get('spine_01')?.quaternion.copy(this.spineRest);
+    this.twisted = false;
+    this.mixer.update(dtSeconds);
+  }
+
+  /** Legs toward the way the body travels, chest and arms still where it faces. */
+  private turnLegs(target: number, lean: number, dtSeconds: number): void {
+    this.legTurn += (target - this.legTurn) * (1 - Math.exp(-LEG_TURN_RATE * dtSeconds));
+    if (Math.abs(this.legTurn) < 1e-4) this.legTurn = 0;
+    this.model.rotation.y = Math.PI + this.legTurn;
+    // Positive leans left (toward −x), the inside of a left turn.
+    this.object.rotation.z = lean;
+    const spine = this.bones.get('spine_01');
+    if (this.legTurn === 0 || !spine?.parent) return;
+    this.spineRest.copy(spine.quaternion);
+    this.twisted = true;
+    // Turn the spine back about the body's upright axis, whatever way the rig's own axes point.
+    this.object.updateWorldMatrix(true, true);
+    this.object.getWorldQuaternion(this.rootTurn).invert();
+    spine.parent.getWorldQuaternion(this.parentTurn).premultiply(this.rootTurn);
+    this.twist.setFromAxisAngle(UP, -this.legTurn).multiply(this.parentTurn);
+    spine.quaternion.premultiply(this.twist.premultiply(this.parentTurn.invert()));
+  }
+
   update(motion: MotionState, dtSeconds: number): void {
+    if (this.down) {
+      this.animate(dtSeconds);
+      this.turnLegs(0, 0, dtSeconds);
+      this.poseGun();
+      return;
+    }
+    if (motion.onGround) {
+      if (this.airTime >= LANDING_AFTER_SECONDS) this.overlay('Jump_Land', 'lower');
+      this.airTime = 0;
+    } else this.airTime += dtSeconds;
+    const legs = legsFor(motion.heading ?? 0);
     const next = selectAnimation(motion, this.thresholds);
     if (next !== this.animation || !this.started) this.play(next);
     this.animation = next;
     const nominal = NOMINAL_SPEED[next];
     if (this.current && nominal) {
       this.current.setEffectiveTimeScale(
-        Math.min(MAX_SCALE, Math.max(MIN_SCALE, motion.speed / nominal)),
+        Math.min(MAX_SCALE, Math.max(MIN_SCALE, motion.speed / nominal)) *
+          (legs.backwards ? -1 : 1),
       );
     }
     if (this.aiming) {
@@ -286,7 +387,8 @@ export class GltfCharacter implements CharacterRig {
     const flash = this.held?.getObjectByName('muzzle-flash');
     // Only once the gun is up: a flash from the sling would be wrong.
     if (flash) flash.visible = this.flashLeft > 0 && this.gun.drawn;
-    this.mixer.update(dtSeconds);
+    this.animate(dtSeconds);
+    this.turnLegs(legs.turn, motion.lean ?? 0, dtSeconds);
     this.poseGun();
   }
 

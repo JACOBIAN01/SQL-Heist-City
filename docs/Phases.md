@@ -709,12 +709,12 @@ Walking, running, fighting and falling feel physical before anything is built on
 | 40.2 | Background loading: the game starts on the first 8 MB, the rest streams | play starts before the extra assets arrive | ⬜ |
 | 40.3 | Computer check before joining | a weak computer or software rendering is warned about, never blocked | ⬜ |
 | 40.4 | Camera and body presentation out of `main.ts` | same behaviour, own classes with tests | ⬜ |
-| 40.5 | Free camera | the mouse circles the character without turning it | ⬜ |
-| 40.6 | Natural running: the body turns to where it runs; sprint in any direction | S runs toward the camera | ⬜ |
-| 40.7 | Aiming stance: the body faces the crosshair | others see the same stance | ⬜ |
-| 40.8 | Weight: turning, leaning, jump start and landing | starts, stops and landings read as physical | ⬜ |
+| 40.5 | Free camera | the mouse circles the character without turning it | ✅ the mouse circles a standing player (`BodyFacing`) |
+| 40.6 | Natural running: the body turns to where it runs; sprint in any direction | S runs toward the camera | ✅ the body turns and leans to where it runs, for you and everyone else; sprint works in every direction |
+| 40.7 | Aiming stance: the body faces the crosshair | others see the same stance | ✅ `Flag.Aiming` (protocol 6) shows others the stance; the chest stays on the crosshair while the legs step sideways or back (`legsFor`) |
+| 40.8 | Weight: turning, leaning, jump start and landing | starts, stops and landings read as physical | ✅ turning weight, lean and a landing animation; no separate jump start |
 | 40.9 | Vaulting low walls and ledges | client and server agree under simulated lag | ⬜ |
-| 40.10 | Hit reactions and deaths; bodies stay for a while | nobody vanishes when killed | ⬜ |
+| 40.10 | Hit reactions and deaths; bodies stay for a while | nobody vanishes when killed | ✅ a flinch on every hit; `FallenBodies` keeps up to eight bodies for 20 s |
 | 40.11 | Knockdowns from cars, explosions and long falls | you tumble, then get up | ⬜ |
 | 40.12 | Punching, free of SQL | the server decides every hit | ⬜ |
 | 40.13 | Starter pistol with one magazine | everyone spawns able to defend themselves | ⬜ |

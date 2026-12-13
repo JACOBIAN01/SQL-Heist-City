@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { selectAnimation, thresholdsFor } from './animation';
+import { legsFor, selectAnimation, thresholdsFor } from './animation';
 
 const t = thresholdsFor(4, 7);
 
@@ -14,5 +14,18 @@ describe('selectAnimation', () => {
     [{ speed: 6, crouching: false, onGround: false }, 'air'],
   ] as const)('%j → %s', (motion, expected) => {
     expect(selectAnimation(motion, t)).toBe(expected);
+  });
+});
+
+describe('legsFor', () => {
+  it('turns the legs toward sideways travel', () => {
+    expect(legsFor(Math.PI / 2)).toEqual({ turn: Math.PI / 2, backwards: false });
+  });
+
+  it('walks in reverse rather than twisting the waist past a right angle', () => {
+    const back = legsFor(Math.PI);
+    expect(back.backwards).toBe(true);
+    expect(back.turn).toBeCloseTo(0);
+    expect(legsFor(-2.5).turn).toBeCloseTo(Math.PI - 2.5);
   });
 });

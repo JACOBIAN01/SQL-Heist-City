@@ -61,12 +61,14 @@ import { GamepadAdapter } from './input/GamepadAdapter';
 import { TouchControls } from './ui/touch/TouchControls';
 import { prepareSounds } from './audio/synth';
 import { CharacterModel, PALETTES } from './entities/CharacterModel';
+import { FallenBodies } from './entities/FallenBodies';
 import { RemotePlayers } from './entities/RemotePlayers';
 import { loadCharacterAssets, gltfCharacterFactory } from './entities/characterAssets';
 import type { CharacterFactory } from './entities/CharacterRig';
 import { SnapshotClock } from './net/SnapshotClock';
 import { thresholdsFor } from './entities/animation';
 import { FixedStepLoop } from './game/FixedStepLoop';
+import { BodyFacing } from './game/BodyFacing';
 import { LocalPlayer } from './game/LocalPlayer';
 import { PredictedPlayer } from './game/PredictedPlayer';
 import { GameClient } from './net/GameClient';
@@ -527,6 +529,22 @@ let wanted: readonly WantedView[] = [];
 const scoreboard = new ScoreboardView(document.body, () => client.playerId);
 const roundUi = new RoundUi(scoreboard);
 const tracers = new Tracers(scene);
+const drawPos = { x: 0, y: 0, z: 0 };
+/** Which way your own body is drawn: where it runs, or at the crosshair with the gun up. */
+const myFacing = new BodyFacing(spawn.yaw);
+/** After a shot from the hip the body stays square to the crosshair this long. */
+const GUN_UP_MS = 1000;
+let gunUpUntil = 0;
+const fallen = new FallenBodies(scene, createRig);
+/** Somebody was put down: they fall where they stood. Drivers are inside a car, so nothing falls. */
+function layDown(id: number): void {
+  if (id === client.playerId) {
+    if (!myCar) fallen.add(0, drawPos, myFacing.yaw, looksTable[String(id)]);
+    return;
+  }
+  const at = remotes.positionOf(id);
+  if (at && !driverIds.has(id)) fallen.add(id, at, remotes.facingOf(id), remotes.lookOf(id));
+}
 // The tutorial's card and its "go here" beacon; the server says which step the player is on.
 const guide = tutorial
   ? new TutorialGuide(document.body, {
@@ -577,6 +595,7 @@ const feedback = new CombatFeedback({
   weapons: weaponTable,
   onLocalShot: (weapon) => {
     model.fired();
+    gunUpUntil = performance.now() + GUN_UP_MS;
     audio.localShot(weapon);
     // Recoil: the view jumps; pulling it back down is the player's job.
     input.kick(weaponTable.get(weapon)?.recoil ?? 0);
@@ -633,7 +652,9 @@ client.subscribe({
     remotes.onEvent(event);
     feedback.onEvent(event);
     audio.onEvent(event);
+    if (event.e === 'kill') layDown(event.victim);
     if (event.e === 'shot') {
+      if (event.hit !== 'miss' && event.target === client.playerId) model.flinch?.();
       // Gunfire sends the crowd running: from the shooter, or from where you stand when it is you.
       const from = event.shooter === client.playerId ? drawPos : remotes.positionOf(event.shooter);
       if (from) crowd?.alarm(from.x, from.z);
@@ -1124,7 +1145,6 @@ overlay.style.cssText =
   'position:fixed;left:8px;top:8px;font:12px ui-monospace,monospace;color:#fff;background:#0008;padding:4px 8px;border-radius:4px;pointer-events:none';
 document.body.appendChild(overlay);
 
-const drawPos = { x: 0, y: 0, z: 0 };
 const earForward = new Vector3();
 const earUp = new Vector3();
 /** Cars as audio hears them: the one you drive where your prediction has it, the rest as last sent. */
@@ -1208,16 +1228,24 @@ renderer.setAnimationLoop((now) => {
   model.object.visible = feedback.isAlive && !myCar && !aimView.scoped;
   const driven = myCar?.draw(loop.alpha, frameMs / 1000);
   model.object.position.set(drawPos.x, drawPos.y, drawPos.z);
-  model.object.rotation.y = input.currentYaw + debugTurn;
+  const gunUp = aiming || now < gunUpUntil;
+  myFacing.update(
+    { vx: player.body.vx, vz: player.body.vz, aimYaw: input.currentYaw, aiming: gunUp },
+    frameMs / 1000,
+  );
+  model.object.rotation.y = myFacing.yaw + debugTurn;
   model.setAimPitch(input.currentPitch);
   model.update(
     {
       speed: Math.hypot(player.body.vx, player.body.vz),
       crouching: player.body.crouching,
       onGround: player.body.onGround,
+      heading: myFacing.heading,
+      lean: myFacing.lean,
     },
     frameMs / 1000,
   );
+  fallen.update(frameMs / 1000);
 
   // Driving: a chase camera behind the car, swinging round after it as it turns.
   if (driven) {

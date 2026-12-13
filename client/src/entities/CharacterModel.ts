@@ -157,6 +157,16 @@ export class CharacterModel implements CharacterRig {
     this.root.add(item);
   }
 
+  /** The boxes simply lie down: no fall to animate. */
+  collapse(): void {
+    this.root.rotation.order = 'YXZ'; // tip over the way the body faces
+    this.root.rotation.x = -Math.PI / 2;
+  }
+
+  stand(): void {
+    this.root.rotation.x = 0;
+  }
+
   update(motion: MotionState, dtSeconds: number): void {
     this.animation = selectAnimation(motion, this.thresholds);
     this.phase = (this.phase + (motion.speed * dtSeconds * TAU) / STRIDE_METRES) % TAU;

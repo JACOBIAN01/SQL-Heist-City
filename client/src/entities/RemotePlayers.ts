@@ -2,6 +2,7 @@ import type { Scene } from 'three';
 import type { EntityState, GameEvent, LookView } from '@heist/shared';
 import { Flag, WEAPON_IDS, weaponOfFlags } from '@heist/shared';
 import { SnapshotInterpolator } from '../net/SnapshotInterpolator';
+import { BodyFacing } from '../game/BodyFacing';
 import { createGun } from './GunModel';
 import type { CharacterFactory, CharacterRig } from './CharacterRig';
 
@@ -16,6 +17,8 @@ interface Remote {
   flags: number;
   hp: number;
   far: boolean;
+  readonly facing: BodyFacing;
+  alive: boolean;
 }
 
 /** Beyond this distance (m) from the camera a player is drawn with the light body… */
@@ -83,6 +86,11 @@ export class RemotePlayers {
     return this.looks.get(id);
   }
 
+  /** Which way a player's body faces as last drawn (rad). */
+  facingOf(id: number): number {
+    return this.remotes.get(id)?.facing.yaw ?? 0;
+  }
+
   nameOf(id: number): string {
     return this.remotes.get(id)?.name ?? this.names.get(id) ?? `Player ${id}`;
   }
@@ -121,6 +129,7 @@ export class RemotePlayers {
       this.remove(event.id);
     } else if (event.e === 'shot') {
       this.remotes.get(event.shooter)?.model.fired();
+      if (event.hit !== 'miss') this.remotes.get(event.target)?.model.flinch?.();
     }
   }
 
@@ -148,7 +157,13 @@ export class RemotePlayers {
       remote.position = { x: pose.x, y: pose.y, z: pose.z };
       remote.flags = pose.flags;
       remote.hp = pose.hp;
-      remote.model.object.rotation.y = pose.yaw;
+      const aiming = (pose.flags & Flag.Aiming) !== 0;
+      // Back from the dead somewhere else: face the new way at once instead of spinning round.
+      if (alive && !remote.alive) remote.facing.reset(pose.yaw);
+      remote.alive = alive;
+      remote.facing.update({ vx: pose.vx, vz: pose.vz, aimYaw: pose.yaw, aiming }, dtSeconds);
+      remote.model.object.rotation.y = remote.facing.yaw;
+      if (aiming) remote.model.raise();
       remote.model.setAimPitch(pose.pitch);
       if (viewer) {
         const d = Math.hypot(pose.x - viewer.x, pose.z - viewer.z);
@@ -167,6 +182,8 @@ export class RemotePlayers {
           speed: pose.speed,
           crouching: (pose.flags & Flag.Crouching) !== 0,
           onGround: (pose.flags & Flag.OnGround) !== 0,
+          heading: remote.facing.heading,
+          lean: remote.facing.lean,
         },
         dtSeconds,
       );
@@ -184,6 +201,8 @@ export class RemotePlayers {
       flags: 0,
       hp: 0,
       far: false,
+      facing: new BodyFacing(),
+      alive: true,
     };
     const look = this.looks.get(id);
     if (look) model.setLook?.(look);
