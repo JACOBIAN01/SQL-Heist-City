@@ -1,4 +1,5 @@
 import { MeshStandardMaterial, type WebGLProgramParametersWithUniforms } from 'three';
+import { obeyBlackout } from './blackout';
 
 export interface BakedColourOptions {
   readonly name: string;
@@ -58,5 +59,5 @@ export function createBakedColourMaterial(o: BakedColourOptions): MeshStandardMa
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * (vGlow * (0.2 + 2.5 * uNightGlow) + uSelfLight);',
       );
   };
-  return material;
+  return obeyBlackout(material);
 }

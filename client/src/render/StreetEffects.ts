@@ -113,6 +113,27 @@ export class StreetEffects {
       });
   }
 
+  /** Somebody patched themselves up: green light rising round them. */
+  heal(x: number, y: number, z: number): void {
+    for (let i = 0; i < 26; i++) {
+      const a = this.rng() * Math.PI * 2;
+      this.glow.add({
+        x: x + Math.cos(a) * 0.5,
+        y: y + this.rng() * 1.1,
+        z: z + Math.sin(a) * 0.5,
+        vx: 0,
+        vy: 0.8 + this.rng() * 1.1,
+        vz: 0,
+        life: 0.6 + this.rng() * 0.6,
+        size: 0.1,
+        grow: -0.5,
+        color: 0x63f08a,
+        alpha: 0.9,
+        gravity: 0,
+      });
+    }
+  }
+
   /** Dust knocked off a wall or the road. */
   dust(x: number, y: number, z: number, color = 0xa89f92): void {
     for (let i = 0; i < 3; i++) this.puff(x, y, z, color, 0.4, 0.14, 3, 0.45, 0.5);

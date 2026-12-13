@@ -9,6 +9,7 @@ import {
   SRGBColorSpace,
   type Scene,
 } from 'three';
+import { obeyBlackout } from '../../render/blackout';
 import { SHOP_NAMES, type Shopfront } from './planStreet';
 
 const COLUMNS = 4;
@@ -65,6 +66,7 @@ export class ShopSigns {
         .replace('#include <common>', '#include <common>\nattribute vec2 aCell;')
         .replace('#include <uv_vertex>', `#include <uv_vertex>\n${shift}`);
     };
+    obeyBlackout(this.material);
     const geometry = new PlaneGeometry(SIGN.width, SIGN.height);
     this.cell = new InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
     geometry.setAttribute('aCell', this.cell);

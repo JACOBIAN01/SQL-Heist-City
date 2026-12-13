@@ -21,6 +21,7 @@ import {
   type StreetProp,
 } from './planStreet';
 import { awningGeometry, LAMP, propGeometry } from './propShapes';
+import { obeyBlackout } from '../../render/blackout';
 import { ShopSigns } from './ShopSigns';
 
 /** Top of the sidewalk (m). */
@@ -240,5 +241,5 @@ function lightPool(): MeshBasicMaterial {
         '#include <color_fragment>\ndiffuseColor.a *= pow(1.0 - min(1.0, vOut), 1.6);',
       );
   };
-  return m;
+  return obeyBlackout(m);
 }
