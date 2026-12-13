@@ -12,9 +12,12 @@ import {
 } from './playerSettings';
 
 describe('player settings (22.1)', () => {
-  it('has a default for everything, and every action has default keys that do not clash', () => {
+  it('has a default for everything, and default keys that do not clash', () => {
     expect(playerSettingsSchema.parse({})).toEqual(DEFAULT_PLAYER_SETTINGS);
-    for (const a of ACTIONS) expect(DEFAULT_KEYS[a].length, a).toBeGreaterThan(0);
+    // What a hand needs in the street has a key; the screens are on the phone (45.1).
+    for (const a of ACTIONS) expect(Array.isArray(DEFAULT_KEYS[a]), a).toBe(true);
+    for (const a of ['forward', 'fire', 'use', 'phone', 'tasks', 'map'] as const)
+      expect(DEFAULT_KEYS[a].length, a).toBeGreaterThan(0);
     expect(keyConflicts(DEFAULT_PLAYER_SETTINGS)).toEqual([]);
     for (const keys of Object.values(DEFAULT_KEYS))
       for (const k of keys) expect(RESERVED_KEYS.has(k)).toBe(false);

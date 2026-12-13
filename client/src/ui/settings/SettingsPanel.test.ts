@@ -40,7 +40,7 @@ describe('SettingsPanel', () => {
     expect(store.current.keys.map).toBeUndefined();
     expect(p.root.textContent).toContain('kept by the game');
     first().click();
-    press(p.root, DEFAULT_KEYS.profile[0] as string);
+    press(p.root, DEFAULT_KEYS.phone[0] as string);
     expect(p.root.querySelectorAll('.settings-clash').length).toBe(2);
     expect(p.root.textContent).toContain('do two things');
   });

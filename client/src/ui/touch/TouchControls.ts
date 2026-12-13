@@ -26,6 +26,7 @@ const BUTTONS: readonly ButtonSpec[] = [
   { action: 'cover', glyph: '▙', mode: 'tap' },
   { action: 'wheel', glyph: '⊛', mode: 'tap' },
   { action: 'tasks', glyph: '☰', mode: 'tap' },
+  { action: 'phone', glyph: '▯', mode: 'tap' },
   { action: 'settings', glyph: '⚙', mode: 'tap' },
 ];
 

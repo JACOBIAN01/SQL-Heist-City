@@ -1,0 +1,87 @@
+/* The phone, bottom right, over the gun: small enough to keep the street in view. */
+.phone {
+  position: fixed;
+  right: 18px;
+  bottom: 14px;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(232px, 60vw);
+  max-height: calc(100vh - 28px);
+  padding: 0.7rem 0.75rem 0.8rem;
+  border: 5px solid #0b0c0f;
+  border-radius: 26px;
+  background: linear-gradient(170deg, #1d2533, #10141c 60%, #1b1420);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-family: var(--gx-body);
+  animation: phone-up 0.18s ease-out both;
+}
+.phone[hidden] {
+  display: none;
+}
+@keyframes phone-up {
+  from {
+    transform: translateY(60%);
+    opacity: 0;
+  }
+}
+.phone-top {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.phone-apps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem 0.35rem;
+  overflow-y: auto;
+}
+.phone-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.2rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.66rem;
+  cursor: pointer;
+}
+.phone-app i {
+  display: grid;
+  place-items: center;
+  width: 2.7rem;
+  height: 2.7rem;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--tint);
+  font: 700 1.15rem/1 var(--gx-body);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.phone-at i,
+.phone-app:focus-visible i {
+  border-color: #fff;
+  transform: scale(1.08);
+}
+.phone-name {
+  text-align: center;
+  font-family: var(--gx-display);
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+/* The gun and its ammo are where the phone is. */
+.phone-out .hud-weapons {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .phone {
+    animation: none;
+  }
+}

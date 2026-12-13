@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import {
+  keyLabel,
   DEFAULT_AUDIO_SETTINGS,
   DEFAULT_COMBAT_SETTINGS,
   DEFAULT_MOVEMENT_SETTINGS,
@@ -57,7 +58,9 @@ import type { ProgressMessage, ReviewMessage, RoundMessage } from '@heist/shared
 import type { LookView } from '@heist/shared';
 import { SettingsPanel } from './ui/settings/SettingsPanel';
 import { startSettings } from './settings/bootstrap';
-import { controlsHint } from './settings/controlsHint';
+import { Coach } from './ui/hud/Coach';
+import { PhoneView } from './ui/phone/PhoneView';
+import { Screens } from './ui/screens';
 import { bindingsFrom } from './input/Bindings';
 import { GamepadAdapter } from './input/GamepadAdapter';
 import { AimAssist, type AimTarget } from './input/AimAssist';
@@ -91,7 +94,7 @@ import { LiveWorld } from './net/liveWorld';
 import { setRewardIcons } from './ui/icons/icons';
 import { chooseGameUrl, tutorialUrl } from './net/lobby';
 import { buildTaskOptions } from './heist/taskOptions';
-import { Hotkeys } from './input/Hotkeys';
+import { Hotkeys, isTyping } from './input/Hotkeys';
 import { InputSampler } from './input/InputSampler';
 import { PointerLock } from './input/PointerLock';
 import { CombatFeedback } from './game/CombatFeedback';
@@ -167,6 +170,8 @@ import { loadCityKit, type CityKit } from './world/city/CityKit';
 import { setNightGlow } from './world/city/kitMaterials';
 import { skyAt } from './render/dayNight';
 import { createCityArt, type CityStreamer } from './world/city/CityRenderer';
+import { HackScene } from './hacks/HackScene';
+import { ViewAside } from './render/ViewAside';
 import { followServerMap } from './world/followServerMap';
 
 // Composition root for the client.
@@ -256,6 +261,8 @@ const chipBeacons = new CacheBeacons(scene, 'chip');
 /** Field of view (deg) when not aiming; aiming narrows it by the gun's zoom. */
 const BASE_FOV = settings.current.look.fov;
 const camera = new PerspectiveCamera(BASE_FOV, 1, 0.1, 220);
+// With a question open the street is centred in what is left of the window (45.2).
+const viewAside = new ViewAside(camera, document.documentElement);
 const aimView = new AimView(BASE_FOV);
 // Bloom + FXAA. ?fx=high|fxaa|off pins a level; otherwise it starts high and, while frames stay
 // over budget, steps down the quality ladder (effects first, then resolution), so slow laptops
@@ -329,9 +336,8 @@ if (atParam && atParam.length >= 2 && atParam.every(Number.isFinite)) {
   if (yaw !== undefined) input.setLook(yaw);
 }
 const hint = document.createElement('div');
-hint.textContent = controlsHint(settings.current, i18n.t);
-hint.style.cssText =
-  'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);font:14px system-ui;color:#fff;background:#000a;padding:8px 14px;border-radius:6px;pointer-events:none';
+hint.className = 'click-to-play';
+hint.textContent = i18n.t('game.hint');
 document.body.appendChild(hint);
 /** Browser storage, when the browser allows it (private windows may not). */
 const storage = (() => {
@@ -411,7 +417,10 @@ if (MAP.parkedCars?.length)
     })
     .catch((error: unknown) => console.warn('car models unavailable', error));
 const serverClock = new SnapshotClock();
-const hud = new Hud(document.body);
+const hud = new Hud(document.body, () => {
+  const key = bindings.keys('use')[0];
+  return key ? keyLabel(key) : '–';
+});
 const rankView = new RankView(document.body);
 const skillTree = new SkillTreeView(i18n);
 document.body.appendChild(skillTree.root);
@@ -628,6 +637,16 @@ const audio = new GameAudio({
 });
 // The guns' numbers: the server sends its own on join (an admin may have retuned them).
 const weaponTable = new WeaponTable();
+/** What right answers do to the street (45.3). */
+const hacks = new HackScene({
+  scene,
+  map: MAP,
+  effects: street,
+  feel: cameraFeel,
+  placeOf: (id) => (id === client.playerId ? player.body : remotes.positionOf(id)),
+  me: () => player.body,
+  calm: () => reducedMotion(settings.current),
+});
 const gunfire = new Gunfire(
   scene,
   street,
@@ -740,7 +759,9 @@ client.subscribe({
       audio.onVaults(message.vaults);
       vaultAlerts.observe(message.vaults, performance.now() / 1000);
       vaultArt?.onVaults(message.vaults, performance.now() / 1000);
-    } else if (message.t === 'round') {
+      hacks.onVaults(message.vaults);
+    } else if (message.t === 'solved') hacks.onSolved(message);
+    else if (message.t === 'round') {
       if (message.phase === 'playing') {
         roundsSeen++;
         lastReview = undefined;
@@ -893,6 +914,7 @@ client.subscribe({
     else if (message.t === 'loot') loot.apply(message.add, message.remove);
     else if (message.t === 'purse') {
       hud.setPurse(message.carried, message.banked);
+      carriedCash = message.carried;
       audio.onPurse(message.carried, message.banked);
       player.speedScale = message.speed;
       me.setCarrying(message.carried > 0 || params.has('bag'));
@@ -918,6 +940,7 @@ const weaponHand = new WeaponHand({
 });
 // What the player can ask for depends on their situation; this is rebuilt each time the menu opens.
 let latestSelf: SelfState | undefined;
+let carriedCash = 0;
 const taskContext = () => {
   const self = latestSelf;
   const weapon = self ? weaponFromWire(self.weapon) : undefined;
@@ -991,6 +1014,45 @@ const interactions = new Interactions({
 });
 // F uses what is in reach; the number keys hold a gun you own (the server confirms in the next snapshot).
 const settingsPanel = new SettingsPanel(settings, i18n);
+const screens = new Screens(() => pointer.release())
+  .add('review', reviewPanel, { mouse: false })
+  .add('profile', profilePanel, {
+    mouse: false,
+    shown: () => latestProfile && profileAll.update(latestProfile),
+  })
+  .add('skills', skillTree)
+  .add('squad', squadView)
+  .add('leaderboard', leaderboardView)
+  .add('citydb', cityDbView)
+  .add('story', storyView)
+  .add('collection', collectionView)
+  .add('league', leagueView)
+  .add('contracts', contractsView)
+  .add('wardrobe', wardrobeView)
+  .add('shop', shopView)
+  .also(boardView, payoutView);
+// Every screen behind one key (45.1). It is worked with the arrows, so you can walk and look meanwhile.
+const phone = new PhoneView(
+  i18n,
+  (action) => hotkeys.trigger(action),
+  (open) => {
+    document.body.classList.toggle('phone-out', open);
+    showPhoneInHand();
+  },
+);
+document.body.append(phone.root);
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.repeat || isTyping(e.target) || !phone.key(e.code)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  },
+  true,
+);
+/** You hold the phone while you browse it or work on a question, and everybody can see you do. */
+const showPhoneInHand = (): void => me.setPhone(phone.isOpen || sqlPanel.state === 'open');
+sqlPanel.onStateChange(showPhoneInHand);
 const hotkeys = new Hotkeys(window, bindings)
   .onAction('tasks', () => {
     pointer.release();
@@ -998,73 +1060,19 @@ const hotkeys = new Hotkeys(window, bindings)
   })
   .holdAction('scoreboard', (down) => scoreboard.setBoardVisible(down))
   .onAction('map', () => fullMap.toggle())
-  .onAction('review', () => {
-    reviewPanel.hidden = !reviewPanel.hidden;
-  })
-  .onAction('profile', () => {
-    profilePanel.hidden = !profilePanel.hidden;
-    if (latestProfile) profileAll.update(latestProfile);
-  })
-  .onAction('skills', () => {
-    pointer.release();
-    skillTree.hidden = !skillTree.hidden;
-  })
-  .onAction('squad', () => {
-    pointer.release();
-    squadView.hidden = !squadView.hidden;
-  })
   .onAction('approach', () =>
     client.sendJson({ t: 'approach', mode: stealthOn ? 'loud' : 'stealth' }),
   )
-  .onAction('leaderboard', () => {
-    pointer.release();
-    leaderboardView.hidden = !leaderboardView.hidden;
-  })
-  .onAction('citydb', () => {
-    pointer.release();
-    cityDbView.hidden = !cityDbView.hidden;
-  })
-  .onAction('story', () => {
-    pointer.release();
-    storyView.hidden = !storyView.hidden;
-  })
-  .onAction('collection', () => {
-    pointer.release();
-    collectionView.hidden = !collectionView.hidden;
-  })
-  .onAction('league', () => {
-    pointer.release();
-    leagueView.hidden = !leagueView.hidden;
-  })
-  .onAction('contracts', () => {
-    pointer.release();
-    contractsView.hidden = !contractsView.hidden;
-  })
-  .onAction('wardrobe', () => {
-    pointer.release();
-    wardrobeView.hidden = !wardrobeView.hidden;
-  })
   .onAction('settings', () => {
     pointer.release();
     settingsPanel.toggle();
   })
+  .onAction('phone', () => phone.toggle())
   .bind(['Escape'], () => {
     fullMap.setOpen(false);
-    profilePanel.hidden = true;
-    reviewPanel.hidden = true;
-    skillTree.hidden = true;
-    wardrobeView.hidden = true;
-    contractsView.hidden = true;
-    leagueView.hidden = true;
-    squadView.hidden = true;
-    shopView.hidden = true;
-    boardView.hidden = true;
-    payoutView.hidden = true;
-    storyView.hidden = true;
-    cityDbView.hidden = true;
-    leaderboardView.hidden = true;
+    phone.setOpen(false);
+    screens.closeAll();
     sceneView.skip();
-    collectionView.hidden = true;
   })
   .onAction('radio', () => {
     if (!myCar.aboard) return;
@@ -1080,6 +1088,13 @@ const hotkeys = new Hotkeys(window, bindings)
     if (vehicleControls.available && !interactions.hasTarget) void vehicleControls.use();
     else void interactions.use();
   });
+// One short tip when it helps, instead of a wall of keys (45.4).
+const coach = new Coach(i18n, (action) => bindings.keys(action), storage);
+document.body.append(coach.root);
+hotkeys.watch((action) => coach.did(action));
+let walked = false;
+let playedFor = 0;
+for (const action of screens.actions) hotkeys.onAction(action, () => screens.toggle(action));
 // The number keys hold a gun you own (the server confirms in the next snapshot).
 WEAPON_IDS.forEach((weapon, i) =>
   hotkeys.onAction(`weapon${i + 1}` as 'weapon1', () => {
@@ -1157,7 +1172,7 @@ const applySettings = (): void => {
   sound.setChannelVolume('master', s.audio.master);
   sound.setChannelVolume('effects', s.audio.effects);
   sound.setChannelVolume('ambience', s.audio.ambience);
-  hint.textContent = controlsHint(s, i18n.t);
+  hint.textContent = i18n.t('game.hint');
   touch.refresh();
   if (!fxParam) {
     pinnedQuality = s.graphics.quality === 'auto' ? undefined : QUALITY_PRESETS[s.graphics.quality];
@@ -1265,6 +1280,7 @@ renderer.setAnimationLoop((now) => {
   batcher.flush(now);
   predicted.smooth(frameMs / 1000);
   tracers.update(frameMs / 1000);
+  hacks.update(frameMs / 1000);
   loot.update(now / 1000);
   cacheBeacons.update(now / 1000);
   chipBeacons.update(now / 1000);
@@ -1298,6 +1314,23 @@ renderer.setAnimationLoop((now) => {
     player.body.z,
     feedback.isAlive && !myCar.aboard,
   );
+  if (pointer.locked) playedFor += frameMs / 1000;
+  walked ||= Math.hypot(player.body.vx, player.body.vz) > 3;
+  // The tutorial has its own card for all of this.
+  if (pointer.locked && !tutorial)
+    coach.update(
+      {
+        alive: feedback.isAlive,
+        moved: walked,
+        driving: myCar.aboard,
+        armed: me.held > 0,
+        hurt: (latestSelf?.hp ?? 100) < 50,
+        wanted: police.wanted,
+        carrying: carriedCash > 0,
+        played: playedFor,
+      },
+      frameMs / 1000,
+    );
   vehicleControls.update(
     player.body.x,
     player.body.z,
@@ -1309,7 +1342,8 @@ renderer.setAnimationLoop((now) => {
   const held = weaponTable.get(WEAPON_IDS[me.held - 1]);
   const aiming = input.aiming && feedback.isAlive && !myCar.aboard && held !== undefined;
   const fov = aimView.update(aiming ? held.aimZoom : 1, frameMs / 1000) * cameraFeel.fovScale;
-  if (Math.abs(camera.fov - fov) > 1e-3) {
+  const aside = viewAside.update(sqlPanel.state === 'open' ? sqlPanel.width : 0, frameMs / 1000);
+  if (aside || Math.abs(camera.fov - fov) > 1e-3) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
   }
