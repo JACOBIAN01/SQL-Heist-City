@@ -58,15 +58,27 @@ const shared: NodeJS.ProcessEnv = {
   MATCH_WORKERS: process.env.MATCH_WORKERS ?? '0',
   ...secrets(),
 };
+shared.ADMIN_EMAIL ??= 'admin@heist.local';
 delete shared.DATABASE_URL; // one container keeps everything in its SQLite file
 
-// The first admin: ADMIN_EMAIL/ADMIN_PASSWORD when given, else made up and shown once below.
-const firstAdmin = noAccountsYet()
-  ? {
-      email: process.env.ADMIN_EMAIL ?? 'admin@heist.local',
-      password: process.env.ADMIN_PASSWORD ?? randomBytes(18).toString('base64url'),
-    }
-  : undefined;
+/** The admin whose password hash is built into the image (`npm run admin:password`), if any. */
+function ownerInImage(): NodeJS.ProcessEnv | undefined {
+  const file = fileURLToPath(new URL('./first-admin.json', import.meta.url));
+  if (process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD_HASH || !existsSync(file))
+    return undefined;
+  const owner = JSON.parse(readFileSync(file, 'utf8')) as { email: string; passwordHash: string };
+  return { ADMIN_EMAIL: owner.email, ADMIN_PASSWORD_HASH: owner.passwordHash };
+}
+const owner = ownerInImage();
+
+// The first admin: the environment's or the image's, else made up and shown once below.
+const firstAdmin =
+  !owner && !process.env.ADMIN_PASSWORD_HASH && noAccountsYet()
+    ? {
+        email: process.env.ADMIN_EMAIL ?? 'admin@heist.local',
+        password: process.env.ADMIN_PASSWORD ?? randomBytes(18).toString('base64url'),
+      }
+    : undefined;
 
 const children: ChildProcess[] = [];
 let stopping = false;
@@ -85,7 +97,7 @@ function run(name: string, script: string, env: NodeJS.ProcessEnv): ChildProcess
 // The seed records an admin as the importer, so on a first start it creates that account.
 const adminEnv = firstAdmin
   ? { ADMIN_EMAIL: firstAdmin.email, ADMIN_PASSWORD: firstAdmin.password }
-  : {};
+  : (owner ?? {});
 const seeded = await new Promise<number>((resolve) =>
   run('seed', 'admin/src/cli/seed.ts', { ...shared, ...adminEnv }).on('exit', (code) =>
     resolve(code ?? 1),
@@ -129,6 +141,7 @@ const server = createOneAddressProxy({
 });
 server.listen(port, () => {
   log.info('all-in-one listening', { port, dataDir });
+  if (owner) log.info('admin account comes from the image', { email: owner.ADMIN_EMAIL });
   if (firstAdmin && !process.env.ADMIN_PASSWORD) {
     // Shown once, on the start that creates the account; it is not stored anywhere.
     console.log(

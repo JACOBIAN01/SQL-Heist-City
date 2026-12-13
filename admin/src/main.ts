@@ -3,6 +3,7 @@ import { assertSecrets } from '@heist/server/config/secrets';
 import { installGracefulShutdown } from '@heist/server/lifecycle/GracefulShutdown';
 import { rateLimitsFrom } from '@heist/shared';
 import { fileURLToPath } from 'node:url';
+import { applyOwnerAccount } from './auth/OwnerAccount';
 import { openStores } from './openStores';
 import { createRemoteJWKSet } from 'jose';
 import { buildAdmin } from './composition';
@@ -78,6 +79,8 @@ const admin = buildAdmin(
   logger,
 );
 
+if (await applyOwnerAccount(admin.auth, opened.stores.settings, process.env))
+  log.info('admin account set from ADMIN_PASSWORD_HASH');
 const created = await admin.auth.ensureInitialAdmin(
   process.env.ADMIN_EMAIL,
   process.env.ADMIN_PASSWORD,

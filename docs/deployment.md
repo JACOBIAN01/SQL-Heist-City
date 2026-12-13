@@ -64,6 +64,13 @@ argument (`server/src/allInOne/main.ts`) the image:
   Users, and paste the Google OAuth client on **Settings → Google sign-in for students**, which shows
   the redirect URI to register in Google (`https://<address>/auth/google/callback`). Until then
   students cannot sign in;
+- **without a log to read** (or settings to give), carries the admin's password hash in the image
+  instead: run `npm run admin:password` (optionally `-- <email>`), which asks for a password on your
+  computer and writes only the email and a scrypt hash to `server/src/allInOne/first-admin.json`;
+  commit it and deploy the new image. The repository and image are public, so the password must be
+  long (16 characters at least, enforced) and used nowhere else. Each new hash is applied once, also
+  to an existing account, so running the command again resets a lost password, and a password changed
+  on Users survives restarts. `ADMIN_PASSWORD` in the environment wins over the file;
 - accepts its own address as the game page (`GAME_ORIGINS=self`), so it needs no host name.
 
 One container is one game server and SQLite: fine for a school's classes (docs Sizing), not for
@@ -179,6 +186,7 @@ Set in `deploy/k8s/base/config.env` (non-secret) and the `heist-secrets` Secret.
 | `COOKIE_SECRET` | admin | `TICKET_SECRET` | student session cookies |
 | `GAME_SERVER_URL` | admin, seed | `http://localhost:8080` | where to send reloads (`http://heist-game:8080` in the cluster) |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | admin, seed | — | the first admin, on an empty database only |
+| `ADMIN_PASSWORD_HASH` | admin, seed | — | instead of `ADMIN_PASSWORD`: a hash for `ADMIN_EMAIL`, applied once per new value, also to an existing account |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | admin | off | student sign-in with Google (docs/identity.md); the redirect is `https://<SITE_HOST>/auth/google/callback`. Without them an admin can paste the client on Settings → Google sign-in |
 | `ALLOWED_EMAIL_DOMAINS` | admin | any | comma-separated school domains allowed to sign in |
 | `DEV_LOGIN` | admin | off | `1`: sign in by name without Google (never in production) |

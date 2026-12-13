@@ -37,7 +37,7 @@ if [ "$role" = all ]; then
   grep -q '/admin/assets/' <<<"$admin" || { echo "all: no admin UI at /admin" >&2; exit 1; }
   curl -sf "$url/lobby" >/dev/null || { echo "all: the game server does not answer /lobby" >&2; exit 1; }
   grep -q '"error"' <<<"$me" || { echo "all: the admin API does not answer" >&2; exit 1; }
-  grep -q 'First admin account' <<<"$logs" || { echo "all: no first admin in the log" >&2; exit 1; }
+  grep -qE 'First admin account|admin account comes from the image' <<<"$logs" || { echo "all: no first admin in the log" >&2; exit 1; }
 fi
 if [ "$role" = web ]; then
   # The game page, and its main script in the compressed copy the build made.

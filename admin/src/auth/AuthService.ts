@@ -65,6 +65,17 @@ export class AuthService {
     return updated;
   }
 
+  /** Makes `email` an enabled admin with this password hash, creating it if needed. */
+  async setAdminHash(email: string, passwordHash: string): Promise<void> {
+    const existing = await this.users.findByEmail(email);
+    if (!existing) {
+      await this.users.create({ email, passwordHash, role: 'admin' });
+      return;
+    }
+    await this.users.update(existing.id, { passwordHash, role: 'admin', disabled: false });
+    await this.sessions.revokeAllFor(existing.id);
+  }
+
   /** First run: create an admin from env if there are no users yet. */
   async ensureInitialAdmin(
     email: string | undefined,

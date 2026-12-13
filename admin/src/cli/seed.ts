@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyOwnerAccount } from '../auth/OwnerAccount';
 import { openStores } from '../openStores';
 import { buildAdmin } from '../composition';
 import { conceptFileSchema } from '@heist/shared';
@@ -31,6 +32,7 @@ const admin = buildAdmin(
   { error: (m, meta) => console.error(m, meta ?? '') },
 );
 
+await applyOwnerAccount(admin.auth, opened.stores.settings, process.env);
 await admin.auth.ensureInitialAdmin(process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD);
 const actor = (await admin.auth.listUsers()).find((u) => u.role === 'admin' && !u.disabled);
 if (!actor) {
