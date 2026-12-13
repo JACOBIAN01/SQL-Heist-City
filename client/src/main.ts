@@ -69,6 +69,7 @@ import { bindingsFrom } from './input/Bindings';
 import { GamepadAdapter } from './input/GamepadAdapter';
 import { AimAssist, type AimTarget } from './input/AimAssist';
 import { Gunfire } from './render/Gunfire';
+import { JoinPause } from './render/JoinPause';
 import { WeaponHand } from './game/WeaponHand';
 import { WeaponWheel } from './ui/hud/WeaponWheel';
 import { TouchControls } from './ui/touch/TouchControls';
@@ -1086,6 +1087,8 @@ const phone = new PhoneView(
   (action) => hotkeys.trigger(action),
   (open) => {
     document.body.classList.toggle('phone-out', open);
+    // One thing in your hands at a time: the question waits in its bar, its clock running.
+    if (open) sqlPanel.minimise();
     showPhoneInHand();
   },
 );
@@ -1101,7 +1104,10 @@ window.addEventListener(
 );
 /** You hold the phone while you browse it or work on a question, and everybody can see you do. */
 const showPhoneInHand = (): void => me.setPhone(phone.isOpen || sqlPanel.state === 'open');
-sqlPanel.onStateChange(showPhoneInHand);
+sqlPanel.onStateChange(() => {
+  if (sqlPanel.state === 'open') phone.setOpen(false);
+  showPhoneInHand();
+});
 const hotkeys = new Hotkeys(window, bindings)
   .onAction('tasks', () => {
     pointer.release();
@@ -1120,6 +1126,8 @@ const hotkeys = new Hotkeys(window, bindings)
   .bind(['Escape'], () => {
     fullMap.setOpen(false);
     phone.setOpen(false);
+    // Esc left the editor, or the panel never had the keyboard: the next one puts it away.
+    sqlPanel.minimise();
     screens.closeAll();
     sceneView.skip();
   })
@@ -1310,6 +1318,7 @@ let lastOverlay = 0;
 /** Resolves once the first frame is drawn (its shaders compiled): the moment to connect. */
 let frameDrawn: () => void = () => {};
 const firstFrame = new Promise<void>((resolve) => (frameDrawn = resolve));
+const joinPause = new JoinPause();
 renderer.setAnimationLoop((now) => {
   const frameMs = now - last;
   last = now;
@@ -1555,8 +1564,11 @@ renderer.setAnimationLoop((now) => {
   gunfire.update(frameMs / 1000);
   street.update(frameMs / 1000, lighting.state.night, renderer.domElement.height);
   lighting.follow((driven && vehicles.modelOf(myCar.carId)?.object) ?? me.rig.object);
-  postFx.render(scene, camera);
-  frameDrawn();
+  const joining = client.status === 'connecting' || client.status === 'joining';
+  if (joinPause.draws(joining, now, frameMs)) {
+    postFx.render(scene, camera);
+    frameDrawn();
+  }
 
   if (now - lastOverlay > 500) {
     lastOverlay = now;
