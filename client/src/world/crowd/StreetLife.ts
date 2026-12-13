@@ -10,6 +10,7 @@ import {
 } from '@heist/shared';
 import type { BakedPedestrian } from './bakePedestrian';
 import { CrowdModel, type CrowdCar } from './CrowdModel';
+import { StreetProps } from '../street/StreetProps';
 import { CrowdRenderer, type SeatedDriver } from './CrowdRenderer';
 
 /** Seat of the driver, from the middle of the car: to the left and toward the front (m). */
@@ -26,17 +27,21 @@ export interface StreetLifeDeps {
   /** Where a player stands and looks, as drawn; undefined when out of sight. */
   readonly playerAt: (id: number) => { at: Vec3; yaw: number } | undefined;
   readonly onShout: (x: number, z: number) => void;
+  /** A car sent a lamp, a bench or a stall flying. */
+  readonly onKnock: (x: number, z: number) => void;
 }
 
 /**
- * The people of the street: on the sidewalks, at the wheel of passing cars, and on the road when
+ * The street itself and its people: on the sidewalks, at the wheel of passing cars, and on the road when
  * somebody takes that car from them. Each client makes its own from what it sees happen.
- * Pattern: Facade — Why: the game loop passes on events and a viewer; that a crowd, its drawing
- * and the traffic's drivers are three things is settled in here.
+ * Pattern: Facade — Why: the game loop passes on events and a viewer; that a crowd, its drawing,
+ * the traffic's drivers and the street furniture are separate things is settled in here.
  */
 export class StreetLife {
   readonly crowd: CrowdModel;
   readonly art: CrowdRenderer;
+  /** Lamps, trees, benches, stalls and shopfronts. */
+  readonly props: StreetProps;
   /** Cars the city was driving when last seen. */
   private readonly driven = new Set<number>();
 
@@ -49,6 +54,8 @@ export class StreetLife {
     this.crowd = new CrowdModel(city, deps.settings, seed);
     this.crowd.onShout = deps.onShout;
     this.art = new CrowdRenderer(scene, this.crowd, deps.settings);
+    this.props = new StreetProps(scene, city);
+    this.props.onKnock = deps.onKnock;
   }
 
   setBodies(baked: readonly BakedPedestrian[]): void {
@@ -71,7 +78,9 @@ export class StreetLife {
 
   update(viewer: { x: number; z: number }, dtSeconds: number): void {
     this.thrownOut();
-    this.crowd.update(dtSeconds, this.moving());
+    const cars = [...this.moving()];
+    this.crowd.update(dtSeconds, cars);
+    this.props.update(viewer, dtSeconds, cars);
     this.art.update(viewer, dtSeconds, this.drivers());
   }
 

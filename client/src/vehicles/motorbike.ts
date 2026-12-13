@@ -1,15 +1,13 @@
 import {
   BoxGeometry,
-  BufferAttribute,
-  Color,
   CylinderGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
   TorusGeometry,
-  type BufferGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { part } from '../render/bakedPart';
 
 export const MOTORBIKE = 'Motorbike';
 const WHEEL_RADIUS = 0.31;
@@ -19,28 +17,6 @@ const BACK_AXLE = 0.72;
 const PAINT = 0xb3261e;
 const DARK = 0x17181b;
 const METAL = 0x8d9299;
-
-/** A shape in one colour with the same attributes as the car file (baked colours, lamp flag, no normals). */
-function part(
-  geometry: BufferGeometry,
-  color: number,
-  at: readonly [number, number, number],
-  tilt = 0,
-  glow = 0,
-): BufferGeometry {
-  const g = geometry.index ? geometry.toNonIndexed() : geometry;
-  g.deleteAttribute('uv');
-  g.deleteAttribute('normal');
-  if (tilt) g.rotateX(tilt);
-  g.translate(...at);
-  const n = g.getAttribute('position').count;
-  const c = new Color(color);
-  const colors = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
-  g.setAttribute('color', new BufferAttribute(colors, 3));
-  g.setAttribute('_glow', new BufferAttribute(new Float32Array(n).fill(glow), 1));
-  return g;
-}
 
 function wheel(name: string, z: number): Mesh {
   const tyre = new TorusGeometry(WHEEL_RADIUS - 0.07, 0.07, 6, 16).rotateY(Math.PI / 2);

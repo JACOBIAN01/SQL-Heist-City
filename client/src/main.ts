@@ -482,25 +482,28 @@ const duelView = new DuelView(i18n, {
 document.body.appendChild(duelView.root);
 // The street crowd (Phases 29.1 and 43): scenery that runs, dives and gets knocked over. Not part of the game.
 const crowdSettings = () => liveWorld.atmosphere.crowd;
-const streetLife =
-  MAP.city && crowdSettings().count > 0
-    ? new StreetLife(
-        scene,
-        MAP.city,
-        {
-          settings: crowdSettings,
-          vehicles: liveWorld.vehicles,
-          cars: () => vehicles.drawn(),
-          playerAt: (id) => {
-            if (id === client.playerId) return { at: drawPos, yaw: input.currentYaw };
-            const at = remotes.positionOf(id);
-            return at && { at, yaw: remotes.facingOf(id) };
-          },
-          onShout: (x, z) => audio.shout(x, z),
+const streetLife = MAP.city
+  ? new StreetLife(
+      scene,
+      MAP.city,
+      {
+        settings: crowdSettings,
+        vehicles: liveWorld.vehicles,
+        cars: () => vehicles.drawn(),
+        playerAt: (id) => {
+          if (id === client.playerId) return { at: drawPos, yaw: input.currentYaw };
+          const at = remotes.positionOf(id);
+          return at && { at, yaw: remotes.facingOf(id) };
         },
-        String(MAP.id ?? 'city'),
-      )
-    : undefined;
+        onShout: (x, z) => audio.shout(x, z),
+        onKnock: (x, z) => {
+          street.sparks(x, 0.6, z, 14, 5);
+          street.dust(x, 0.4, z);
+        },
+      },
+      String(MAP.id ?? 'city'),
+    )
+  : undefined;
 if (streetLife && assets)
   streetLife.setBodies(assets.bodies.map((body) => bakePedestrian(body, assets.clips)));
 const leagueView = new LeagueView(i18n);
@@ -1360,6 +1363,7 @@ renderer.setAnimationLoop((now) => {
     postFx.setNight(lighting.state.night);
     if (cityKit) setNightGlow(cityKit.materials, lighting.state.night);
     if (carAssets) carAssets.nightGlow.value = lighting.state.night;
+    streetLife?.props.setNight(lighting.state.night);
     if (interiorKit) interiorKit.nightGlow.value = lighting.state.night;
     facades?.setNight(lighting.state.night);
     decor?.setNight(lighting.state.night);
