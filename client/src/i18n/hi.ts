@@ -15,6 +15,12 @@ export const hi: Partial<Record<MessageKey, string>> = {
   'menu.saved': 'सहेजा गया',
   'menu.classCode': 'क्लास कोड',
   'menu.joinClass': 'क्लास में जुड़ें',
+  'menu.computerSlow':
+    'इस कंप्यूटर पर 3D मैच धीमा चल सकता है। दूसरे प्रोग्राम बंद करने से मदद मिलेगी; अभ्यास हर कंप्यूटर पर चलता है।',
+  'menu.computerNoGraphics':
+    'यह ब्राउज़र ग्राफ़िक्स चिप के बिना चित्र बना रहा है, इसलिए 3D मैच धीमा होगा। ब्राउज़र सेटिंग में “hardware acceleration” चालू करें, या अभ्यास चुनें।',
+  'menu.computerCannot':
+    'यह ब्राउज़र 3D मैच नहीं दिखा सकता (WebGL 2 नहीं है)। नया Chrome, Edge या Firefox आज़माएँ, या अभ्यास चुनें।',
   'menu.practice': 'SQL अभ्यास (अकेले)',
   'menu.settings': 'सेटिंग्स',
   'menu.downloadData': 'मेरा डेटा डाउनलोड करें',

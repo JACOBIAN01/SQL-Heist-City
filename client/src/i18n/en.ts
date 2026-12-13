@@ -28,6 +28,12 @@ export const en = {
   'menu.classCode': 'Class code',
   'menu.joinClass': 'Join class',
   'menu.playOpen': 'Play (open match)',
+  'menu.computerSlow':
+    'This computer may run the 3D match slowly. Closing other programs helps; Practice works on any computer.',
+  'menu.computerNoGraphics':
+    'This browser is drawing without the graphics chip, so the 3D match will be slow. Turn on “hardware acceleration” in the browser settings, or use Practice.',
+  'menu.computerCannot':
+    'This browser cannot draw the 3D match (it has no WebGL 2). Try an up-to-date Chrome, Edge or Firefox, or use Practice.',
   'menu.practice': 'Practice SQL (solo)',
   'menu.practiceHint': 'Drill a topic on your own: no match, no combat',
   'menu.settings': 'Settings',

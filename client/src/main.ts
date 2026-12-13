@@ -6,7 +6,6 @@ import {
   hourAt,
   weatherAt,
   DEFAULT_ATMOSPHERE_SETTINGS,
-  RISE_STEPS,
   SIM_DT,
   TEST_MAP,
   BANK_LAYOUTS,
@@ -66,10 +65,11 @@ import { FallenBodies } from './entities/FallenBodies';
 import { RemotePlayers } from './entities/RemotePlayers';
 import { loadCharacterAssets, gltfCharacterFactory } from './entities/characterAssets';
 import type { CharacterFactory } from './entities/CharacterRig';
+import { BackgroundLoads } from './net/BackgroundLoads';
 import { SnapshotClock } from './net/SnapshotClock';
 import { thresholdsFor } from './entities/animation';
 import { FixedStepLoop } from './game/FixedStepLoop';
-import { BodyFacing } from './game/BodyFacing';
+import { OwnBody } from './game/OwnBody';
 import { LocalPlayer } from './game/LocalPlayer';
 import { PredictedPlayer } from './game/PredictedPlayer';
 import { GameClient } from './net/GameClient';
@@ -295,17 +295,18 @@ if (city)
 // Bank furniture, drawn with the interior kit once it arrives (solid pieces collide either way;
 // until then they show as plain boxes).
 let interiorKit: InteriorKit | undefined;
+/** Everything the game can start without; downloads begin once you are in the match. */
+const later = new BackgroundLoads();
 if (MAP.banks?.length)
-  loadInteriorKit()
-    .then((kit) => {
-      interiorKit = kit;
-      kit.nightGlow.value = lighting.state.night;
-      const furniture = buildBankFurniture(kit, MAP);
-      scene.add(furniture);
-      bankLod.add(furniture);
-      hideFurnitureBoxes(mapObject);
-    })
-    .catch((error: unknown) => console.warn('bank furniture unavailable', error));
+  later.add('bank furniture', async () => {
+    const kit = await loadInteriorKit();
+    interiorKit = kit;
+    kit.nightGlow.value = lighting.state.night;
+    const furniture = buildBankFurniture(kit, MAP);
+    scene.add(furniture);
+    bankLod.add(furniture);
+    hideFurnitureBoxes(mapObject);
+  });
 const predicted = new PredictedPlayer(player);
 const input = new InputSampler(window, undefined, bindings);
 input.setLook(spawn.yaw);
@@ -533,24 +534,14 @@ const scoreboard = new ScoreboardView(document.body, () => client.playerId);
 const roundUi = new RoundUi(scoreboard);
 const tracers = new Tracers(scene);
 const drawPos = { x: 0, y: 0, z: 0 };
-/** Which way your own body is drawn: where it runs, or at the crosshair with the gun up. */
-const myFacing = new BodyFacing(spawn.yaw);
-/** After a shot from the hip the body stays square to the crosshair this long. */
-const GUN_UP_MS = 1000;
-let gunUpUntil = 0;
-/** A punch also squares you up, but only for the swing. */
-const PUNCH_FACE_MS = 450;
-/** Knocked off your feet, as last drawn. */
-let amDown = false;
 const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
-/** How hard a hit shakes the view per hit point lost; a knockdown always shakes it this much. */
-const JOLT_PER_HP = 0.02;
-const KNOCKDOWN_JOLT = 0.8;
+/** ?turn=<radians> turns your body away from the camera, to inspect poses from the side or front. */
+const me = new OwnBody(scene, createRig(0), cameraFeel, spawn.yaw, Number(params.get('turn') ?? 0));
 const fallen = new FallenBodies(scene, createRig);
 /** Somebody was put down: they fall where they stood. Drivers are inside a car, so nothing falls. */
 function layDown(id: number): void {
   if (id === client.playerId) {
-    if (!myCar) fallen.add(0, drawPos, myFacing.yaw, looksTable[String(id)]);
+    if (!myCar) fallen.add(0, drawPos, me.yaw, looksTable[String(id)]);
     return;
   }
   const at = remotes.positionOf(id);
@@ -605,18 +596,13 @@ const feedback = new CombatFeedback({
   combat: DEFAULT_COMBAT_SETTINGS,
   weapons: weaponTable,
   onLocalShot: (weapon) => {
-    model.fired();
-    gunUpUntil = performance.now() + GUN_UP_MS;
     audio.localShot(weapon);
     // Recoil: the view jumps; pulling it back down is the player's job.
     const kick = weaponTable.get(weapon)?.recoil ?? 0;
     input.kick(kick);
-    cameraFeel.recoil(kick);
+    me.fired(kick);
   },
-  onLocalPunch: () => {
-    gunUpUntil = performance.now() + PUNCH_FACE_MS;
-    model.punch?.();
-  },
+  onLocalPunch: () => me.punched(),
   onDryFire: () => audio.dryFire(),
   myId: () => client.playerId,
   myName: () => playerName,
@@ -648,14 +634,9 @@ client.subscribe({
     if (next) location.search = next;
   },
   snapshot: (snapshot) => {
-    const lost = (latestSelf?.hp ?? 0) - snapshot.self.hp;
-    if (lost > 0) cameraFeel.jolt(lost * JOLT_PER_HP);
+    me.health(snapshot.self.hp);
     latestSelf = snapshot.self;
-    if (snapshot.self.weapon !== heldWeapon) {
-      heldWeapon = snapshot.self.weapon;
-      const id = WEAPON_IDS[heldWeapon - 1];
-      model.holdItem(id ? createGun(id) : undefined);
-    }
+    me.hold(snapshot.self.weapon);
     const serverMs = (snapshot.tick * 1000) / client.tickRate;
     vehicles.onSnapshot(serverMs, snapshot.vehicles, snapshot.vehiclesRemoved);
     syncOwnCar(snapshot.self.vehicle, snapshot.ackSeq);
@@ -672,9 +653,9 @@ client.subscribe({
     feedback.onEvent(event);
     audio.onEvent(event);
     if (event.e === 'kill') layDown(event.victim);
-    if (event.e === 'punch' && event.target === client.playerId) model.flinch?.();
+    if (event.e === 'punch' && event.target === client.playerId) me.hit();
     if (event.e === 'shot') {
-      if (event.hit !== 'miss' && event.target === client.playerId) model.flinch?.();
+      if (event.hit !== 'miss' && event.target === client.playerId) me.hit();
       // Gunfire sends the crowd running: from the shooter, or from where you stand when it is you.
       const from = event.shooter === client.playerId ? drawPos : remotes.positionOf(event.shooter);
       if (from) crowd?.alarm(from.x, from.z);
@@ -829,7 +810,7 @@ client.subscribe({
     } else if (message.t === 'looks') {
       looksTable = message.looks;
       remotes.setLooks(message.looks);
-      model.setLook?.(looksTable[String(client.playerId)] ?? {});
+      me.setLook(looksTable[String(client.playerId)] ?? {});
     } else if (message.t === 'skills') {
       skillTree.update(message.skills);
     } else if (message.t === 'progress') {
@@ -852,7 +833,7 @@ client.subscribe({
       hud.setPurse(message.carried, message.banked);
       audio.onPurse(message.carried, message.banked);
       player.speedScale = message.speed;
-      model.setCarrying(message.carried > 0 || params.has('bag'));
+      me.setCarrying(message.carried > 0 || params.has('bag'));
     } else if (message.t === 'notice') hud.toast(message.text);
     else if (message.t === 'tutorial') {
       if (message.step > tutorialStep)
@@ -870,7 +851,6 @@ client.subscribe({
 const challengeApi = new ChannelChallengeApi({ send: (message) => client.sendJson(message) });
 const sqlPanel = new SqlPanel(document.body);
 let ownedWeapons: readonly string[] = [];
-let heldWeapon = 0;
 // What the player can ask for depends on their situation; this is rebuilt each time the menu opens.
 let latestSelf: SelfState | undefined;
 const taskContext = () => {
@@ -1039,7 +1019,7 @@ WEAPON_IDS.forEach((weapon, i) =>
   hotkeys.onAction(`weapon${i + 1}` as 'weapon1', () => {
     if (!ownedWeapons.includes(weapon)) return;
     // The gun already in hand: put it away and use your fists.
-    const inHand = WEAPON_IDS[heldWeapon - 1] === weapon;
+    const inHand = WEAPON_IDS[me.held - 1] === weapon;
     client.sendJson({ t: 'equip', weapon: inHand ? '' : weapon });
   }),
 );
@@ -1053,7 +1033,7 @@ const gamepad = new GamepadAdapter(
     // The next gun you own, wrapping round.
     for (let i = 1; i <= WEAPON_IDS.length; i++) {
       const slot =
-        (((heldWeapon - 1 + step * i) % WEAPON_IDS.length) + WEAPON_IDS.length) % WEAPON_IDS.length;
+        (((me.held - 1 + step * i) % WEAPON_IDS.length) + WEAPON_IDS.length) % WEAPON_IDS.length;
       const weapon = WEAPON_IDS[slot];
       if (weapon && ownedWeapons.includes(weapon)) {
         client.sendJson({ t: 'equip', weapon });
@@ -1138,25 +1118,20 @@ const loop = new FixedStepLoop(SIM_DT, () => {
   batcher.push(command);
 });
 
-const model = createRig(0);
-scene.add(model.object);
 // ?bag previews the carried bag without carrying cash.
-if (params.has('bag')) model.setCarrying(true);
+if (params.has('bag')) me.setCarrying(true);
 // ?lowpoly: show your own player with the light body others see beyond 25 m, to judge the LOD.
-if (params.has('lowpoly')) model.setFar(true);
+if (params.has('lowpoly')) me.rig.setFar(true);
 
 // ?pose=back|aim previews the slung or drawn gun without a server (for checking how they look).
 const previewPose = params.get('pose');
 if (previewPose === 'back' || previewPose === 'aim')
-  model.holdItem(createGun(params.get('gun') ?? 'rifle'));
+  me.rig.holdItem(createGun(params.get('gun') ?? 'rifle'));
 if (previewPose === 'aim') {
-  model.fired();
-  for (let i = 0; i < 40; i++) model.update({ speed: 0, crouching: false, onGround: true }, 0.03);
-  setInterval(() => model.fired(), 400);
+  me.rig.fired();
+  for (let i = 0; i < 40; i++) me.rig.update({ speed: 0, crouching: false, onGround: true }, 0.03);
+  setInterval(() => me.rig.fired(), 400);
 }
-
-/** ?turn=<radians> turns the model away from the camera, to inspect poses from the side or front. */
-const debugTurn = Number(params.get('turn') ?? 0);
 
 // ?perf: `__budget()` in the console lists the triangles in view per part of the scene.
 if (params.has('perf'))
@@ -1237,15 +1212,8 @@ renderer.setAnimationLoop((now) => {
     interactions.hasTarget,
   );
   // Aiming: the view zooms to the held gun's zoom (a scope at 3× and more), and look slows with it.
-  const held = weaponTable.get(WEAPON_IDS[heldWeapon - 1]);
+  const held = weaponTable.get(WEAPON_IDS[me.held - 1]);
   const aiming = input.aiming && feedback.isAlive && !myCar && held !== undefined;
-  if (aiming) model.raise();
-  const pace = Math.hypot(player.body.vx, player.body.vz);
-  const { walkSpeed, sprintSpeed } = DEFAULT_MOVEMENT_SETTINGS;
-  cameraFeel.update(
-    myCar || aiming ? 0 : (pace - walkSpeed) / (sprintSpeed - walkSpeed),
-    frameMs / 1000,
-  );
   const fov = aimView.update(aiming ? held.aimZoom : 1, frameMs / 1000) * cameraFeel.fovScale;
   if (Math.abs(camera.fov - fov) > 1e-3) {
     camera.fov = fov;
@@ -1253,35 +1221,17 @@ renderer.setAnimationLoop((now) => {
   }
   input.setLookScale(aimView.lookScale);
   hud.setScoped(aimView.scoped);
-  // Through a scope your own body would fill the view.
-  model.object.visible = feedback.isAlive && !myCar && !aimView.scoped;
   const driven = myCar?.draw(loop.alpha, frameMs / 1000);
-  model.object.position.set(drawPos.x, drawPos.y, drawPos.z);
-  const gunUp = aiming || now < gunUpUntil;
-  const down = feedback.isAlive && player.body.down > RISE_STEPS;
-  if (down !== amDown) {
-    amDown = down;
-    if (!down) model.rise?.(RISE_STEPS * SIM_DT);
-    else {
-      model.collapse?.(true);
-      cameraFeel.jolt(KNOCKDOWN_JOLT);
-    }
-  }
-  if (!feedback.isAlive) model.stand?.();
-  if (!down)
-    myFacing.update(
-      { vx: player.body.vx, vz: player.body.vz, aimYaw: input.currentYaw, aiming: gunUp },
-      frameMs / 1000,
-    );
-  model.object.rotation.y = myFacing.yaw + debugTurn;
-  model.setAimPitch(input.currentPitch);
-  model.update(
+  me.update(
     {
-      speed: Math.hypot(player.body.vx, player.body.vz),
-      crouching: player.body.crouching,
-      onGround: player.body.onGround,
-      heading: myFacing.heading,
-      lean: myFacing.lean,
+      body: player.body,
+      at: drawPos,
+      alive: feedback.isAlive,
+      // Through a scope your own body would fill the view.
+      hidden: !!myCar || aimView.scoped,
+      aiming,
+      yaw: input.currentYaw,
+      pitch: input.currentPitch,
     },
     frameMs / 1000,
   );
@@ -1357,7 +1307,7 @@ renderer.setAnimationLoop((now) => {
   if (now - lastMinimap >= MINIMAP_EVERY_MS) {
     lastMinimap = now;
     // Turned the way the camera looks (behind the car when driving).
-    const me = { x: drawPos.x, z: drawPos.z, yaw: Math.atan2(-earForward.x, -earForward.z) };
+    const here = { x: drawPos.x, z: drawPos.z, yaw: Math.atan2(-earForward.x, -earForward.z) };
     const markers = [
       ...markersFor(
         MAP,
@@ -1406,13 +1356,13 @@ renderer.setAnimationLoop((now) => {
       })),
       ...(objective ? [objectiveMarker(objective)] : []),
     ];
-    minimap.draw(me, markers, now / 1000);
-    if (fullMap.isOpen) fullMap.draw(me, hospital ? [...markers, hospital] : markers, now / 1000);
+    minimap.draw(here, markers, now / 1000);
+    if (fullMap.isOpen) fullMap.draw(here, hospital ? [...markers, hospital] : markers, now / 1000);
   }
   crowdArt?.update(drawPos, frameMs / 1000);
   lighting.frame(camera);
   weatherFx.frame(frameMs / 1000, camera);
-  lighting.follow(myCar ? myCar.model.object : model.object);
+  lighting.follow(myCar ? myCar.model.object : me.rig.object);
   postFx.render(scene, camera);
   frameDrawn();
 
@@ -1428,3 +1378,4 @@ renderer.setAnimationLoop((now) => {
 // A hidden tab draws no frames, so it connects after a few seconds anyway.
 await Promise.race([firstFrame, new Promise((resolve) => setTimeout(resolve, 5000))]);
 void client.connect();
+later.start();

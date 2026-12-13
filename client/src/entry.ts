@@ -6,6 +6,7 @@ import { MainMenu } from './ui/menu/MainMenu';
 import { SettingsPanel } from './ui/settings/SettingsPanel';
 import { ProfilePage } from './ui/menu/ProfilePage';
 import { startSettings } from './settings/bootstrap';
+import { judgeComputer, readComputer } from './render/computerCheck';
 import './ui/style/look.css';
 
 /**
@@ -61,6 +62,7 @@ if (wantsAssessment) {
       URL.revokeObjectURL(link.href);
     },
     returnTo: `${location.origin}${location.pathname}`,
+    computer: judgeComputer(readComputer()),
     allowUnsigned: import.meta.env.DEV,
     ...(import.meta.env.DEV
       ? { devSignInUrl: (n: string, to: string) => account.devSignInUrl(n, to) }

@@ -706,9 +706,9 @@ Walking, running, fighting and falling feel physical before anything is built on
 | # | Subphase | Done when | Status |
 |---|---|---|---|
 | 40.1 | Performance test on a typical student laptop (2020+, 8 GB) | frame rates recorded for a street, a bank and a firefight | ⛔ needs a typical student laptop from the owner |
-| 40.2 | Background loading: the game starts on the first 8 MB, the rest streams | play starts before the extra assets arrive | ⬜ |
-| 40.3 | Computer check before joining | a weak computer or software rendering is warned about, never blocked | ⬜ |
-| 40.4 | Camera and body presentation out of `main.ts` | same behaviour, own classes with tests | ⬜ |
+| 40.2 | Background loading: the game starts on the first 8 MB, the rest streams | play starts before the extra assets arrive | ✅ `BackgroundLoads`: one at a time once you are in the match, retried; bank furniture today, the new art of phases 41–47 as it lands |
+| 40.3 | Computer check before joining | a weak computer or software rendering is warned about, never blocked | ✅ `judgeComputer`: a note in the menu beside Practice; nobody is kept out |
+| 40.4 | Camera and body presentation out of `main.ts` | same behaviour, own classes with tests | 🟨 your own body is `OwnBody`, the camera's reactions `CameraFeel`; the car camera moves with 41.2 |
 | 40.5 | Free camera | the mouse circles the character without turning it | ✅ the mouse circles a standing player (`BodyFacing`) |
 | 40.6 | Natural running: the body turns to where it runs; sprint in any direction | S runs toward the camera | ✅ the body turns and leans to where it runs, for you and everyone else; sprint works in every direction |
 | 40.7 | Aiming stance: the body faces the crosshair | others see the same stance | ✅ `Flag.Aiming` (protocol 6) shows others the stance; the chest stays on the crosshair while the legs step sideways or back (`legsFor`) |

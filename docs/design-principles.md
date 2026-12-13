@@ -53,7 +53,9 @@ Plain functions: binary codec, RNG helpers, result comparator, math.
 | **Command (Phase 5)** | `InputCommand` in `shared/src/sim/input.ts` | One value type is sequenced, validated, queued, rate-limited and replayed for prediction | New button bit |
 | **Command list (Phase 38)** | `ShutdownStep[]` in `server/src/lifecycle/GracefulShutdown.ts`, handed over by the game server and the admin | The stop order, the timeout and the "keep going after a failed step" rule live in one tested place instead of two entry points | New `{ name, run }` step in a service's list |
 | **Adapter / Decorator (Phase 5)** | `GameTransport` (+ `WebSocketGameTransport`, `DelayedTransport`), `PlayerConnection` over `ws`, `InputSampler` over DOM events | Game code sees bytes and commands, not sockets or DOM; latency can be simulated by wrapping | Wrap another transport |
-| **Object Pool (Phase 5)** | `Tracers` | Fixed set of line objects reused for bullet trails; no allocation mid-fight | — |
+| **Object Pool (Phase 5)** | `Tracers`, `FallenBodies` (40.10) | Fixed set of objects reused for bullet trails and for people who were put down; no allocation mid-fight | — |
+| **Facade (Phase 40)** | `OwnBody` | The game loop says what happened to you; the rig, facing and camera that show it stay behind one class | — |
+| **Command queue (Phase 40)** | `BackgroundLoads` | Assets the game can start without load one at a time after joining, and are retried | `later.add(name, load)` |
 | **Singleton (avoided)** | — | Use DI + composition root instead; singletons hide dependencies and break tests | n/a |
 
 ## 5. Anti-patterns to avoid

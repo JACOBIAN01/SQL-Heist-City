@@ -289,3 +289,23 @@ describe('joining a class from the menu', () => {
     expect(buttons(without.m)).not.toContain('My profile');
   });
 });
+
+describe('MainMenu: a weak computer', () => {
+  const note = (m: MainMenu) => m.root.querySelector('[data-role="computer-note"]')?.textContent;
+
+  it('is warned about beside Practice, and can still play', async () => {
+    const { m, go } = menu({ state: 'signed_in', player: ana } as WhoAmI, {
+      computer: 'no-graphics',
+    });
+    await m.show();
+    expect(note(m)).toMatch(/graphics chip/);
+    press(m, 'Play (open match)');
+    expect(go).toHaveBeenCalled();
+  });
+
+  it('is not mentioned when the computer is fine', async () => {
+    const { m } = menu({ state: 'signed_in', player: ana } as WhoAmI, { computer: 'ok' });
+    await m.show();
+    expect(note(m)).toBeUndefined();
+  });
+});
