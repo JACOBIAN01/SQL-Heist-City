@@ -81,6 +81,8 @@ const SIREN_VOLUME = 0.6;
 const SIREN_SECONDS = 9;
 /** A gun is fired from about chest height. */
 const GUN_HEIGHT = 1.4;
+/** A punch carries about as far as a loud footstep (m). */
+const PUNCH_RANGE = 25;
 
 interface Alarm {
   readonly loop: LoopHandle | undefined;
@@ -138,7 +140,21 @@ export class GameAudio {
     this.deps.out.play('dry-fire');
   }
 
+  /** A fist landed: a dull thud where it happened (a miss makes no sound worth hearing). */
+  private punched(event: Extract<GameEvent, { e: 'punch' }>): void {
+    if (event.target === 0) return;
+    const me = this.deps.myId();
+    const near = event.by === me || event.target === me;
+    const at = near ? undefined : this.deps.positionOf(event.target);
+    if (!near && !at) return;
+    this.deps.out.play('hit', {
+      rate: 0.55 * this.jitter(0.08),
+      ...(at ? { at: { x: at.x, y: at.y + GUN_HEIGHT, z: at.z }, range: PUNCH_RANGE } : {}),
+    });
+  }
+
   onEvent(event: GameEvent): void {
+    if (event.e === 'punch') this.punched(event);
     if (event.e !== 'shot') return;
     if (event.shooter === this.deps.myId()) {
       if (event.hit !== 'miss') this.deps.out.play('hit', { rate: event.hit === 'head' ? 1.3 : 1 });

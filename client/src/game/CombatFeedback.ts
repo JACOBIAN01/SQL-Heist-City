@@ -33,6 +33,8 @@ export interface CombatFeedbackDeps {
   readonly weapons?: { get(id: string | undefined): WeaponSpec | undefined };
   /** The local player fired a shot (to play the aim and recoil animation, and the bang). */
   readonly onLocalShot?: (weapon: string) => void;
+  /** The local player swung a fist (nothing in hand). */
+  readonly onLocalPunch?: () => void;
   /** The local player pulled the trigger on an empty gun. */
   readonly onDryFire?: () => void;
   readonly myId: () => number;
@@ -91,7 +93,7 @@ export class CombatFeedback {
   /** Called for each command the player simulates: draws the player's own trail immediately. */
   onLocalCommand(
     command: InputCommand,
-    body: { x: number; y: number; z: number; crouching: boolean },
+    body: { x: number; y: number; z: number; crouching: boolean; down?: number },
   ): void {
     const id = this.weaponId;
     const weapon = this.deps.weapons
@@ -100,8 +102,14 @@ export class CombatFeedback {
         ? this.deps.combat.weapons[id]
         : undefined;
     this.cooldown = Math.max(0, this.cooldown - SIM_DT);
-    if (!weapon || !this.alive) return;
+    if (!this.alive || body.down) return;
     if (!hasButton(command.buttons, Button.Fire) || this.cooldown > 1e-9) return;
+    if (!id) {
+      this.cooldown += this.deps.combat.melee.cooldownSec;
+      this.deps.onLocalPunch?.();
+      return;
+    }
+    if (!weapon) return;
     // Rounds the server will have left once the shots still on their way arrive: none, no trail.
     if (this.ammo - this.inFlight.length <= 0) {
       this.deps.onDryFire?.();
@@ -146,6 +154,8 @@ export class CombatFeedback {
           { x: event.endX, y: event.endY, z: event.endZ },
         );
       }
+    } else if (event.e === 'punch') {
+      if (event.by === me && event.target !== 0) hud.showHitMarker(false);
     } else if (event.e === 'kill') {
       hud.addKill(
         this.name(event.killer),

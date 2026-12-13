@@ -400,4 +400,17 @@ describe('GltfCharacter: body language', () => {
     expect(c.isDown).toBe(false);
     expect(c.animation).toBe('sprint');
   });
+
+  it('gets up after a knockdown, in the time given', () => {
+    const c = skeleton();
+    c.update(still, 1 / 60);
+    c.collapse(true);
+    for (let i = 0; i < 60; i++) c.update(still, 1 / 60);
+    expect(c.isDown).toBe(true);
+    c.rise(0.5);
+    for (let i = 0; i < 20; i++) c.update(still, 1 / 60);
+    expect(c.isDown).toBe(true);
+    for (let i = 0; i < 12; i++) c.update(still, 1 / 60);
+    expect(c.isDown).toBe(false);
+  });
 });

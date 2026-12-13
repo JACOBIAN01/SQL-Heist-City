@@ -57,6 +57,7 @@ export class PredictedPlayer {
       vz: server.vz,
       onGround: (server.flags & Flag.OnGround) !== 0,
       crouching: (server.flags & Flag.Crouching) !== 0,
+      down: server.down ?? 0,
     });
   }
 
@@ -75,6 +76,7 @@ export class PredictedPlayer {
       vz: server.vz,
       onGround: (server.flags & Flag.OnGround) !== 0,
       crouching: (server.flags & Flag.Crouching) !== 0,
+      down: server.down ?? 0,
     });
     for (const command of this.pending) this.player.apply(command);
 

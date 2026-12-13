@@ -22,7 +22,7 @@ import {
   type AnimationThresholds,
   type MotionState,
 } from './animation';
-import { splitClip } from './aimLayers';
+import { armClip, splitClip } from './aimLayers';
 import { CarriedBag } from './CarriedBag';
 import { GunHandling } from './GunHandling';
 import type { LookView } from '@heist/shared';
@@ -72,6 +72,11 @@ const OVERLAY_FADE_SECONDS = 0.08;
 /** Falls at least this long (s) end in a visible landing; a step off a kerb does not. */
 const LANDING_AFTER_SECONDS = 0.35;
 const UP = new Vector3(0, 1, 0);
+/** A knockdown falls faster than a death (the clip was made for the latter). */
+const KNOCKDOWN_RATE = 2.4;
+/** A punch: how long the arm is out (s), in and back included. */
+const PUNCH_SECONDS = 0.26;
+const PUNCH_WEIGHT = 8;
 
 /** How long a soldier stays at the ready after the last shot before lowering the gun. */
 const AIM_HOLD_SECONDS = 2;
@@ -113,6 +118,10 @@ export class GltfCharacter implements CharacterRig {
   private legTurn = 0;
   private airTime = 0;
   private down: AnimationAction | undefined;
+  private rising = false;
+  private riseLeft = 0;
+  private punchSide: 'l' | 'r' = 'l';
+  private punching: { readonly action: AnimationAction; left: number } | undefined;
   private readonly overlays = new Map<string, AnimationAction>();
   /** The spine as the animation left it. The mixer skips bones whose value did not change, so the twist must be undone by hand. */
   private readonly spineRest = new Quaternion();
@@ -292,14 +301,50 @@ export class GltfCharacter implements CharacterRig {
     if (!this.down) this.overlay('Hit_Chest', 'upper');
   }
 
-  collapse(): void {
+  punch(): void {
+    if (this.down || this.aiming) return;
+    const clip = this.clips.get('Pistol_Idle_Loop');
+    if (!clip) return;
+    // Left, right, left…
+    this.punchSide = this.punchSide === 'r' ? 'l' : 'r';
+    const key = `punch:${this.punchSide}`;
+    let action = this.overlays.get(key);
+    if (!action) {
+      action = this.mixer.clipAction(armClip(clip, this.punchSide));
+      this.overlays.set(key, action);
+    }
+    // Weighs far more than the running arm it is laid over, so the fist really goes out.
+    action.reset().setEffectiveWeight(PUNCH_WEIGHT).fadeIn(OVERLAY_FADE_SECONDS).play();
+    this.punching = { action, left: PUNCH_SECONDS };
+  }
+
+  private endPunch(dtSeconds: number): void {
+    if (!this.punching) return;
+    this.punching.left -= dtSeconds;
+    if (this.punching.left > 0) return;
+    this.punching.action.fadeOut(PUNCH_SECONDS / 2);
+    this.punching = undefined;
+  }
+
+  rise(seconds: number): void {
+    if (!this.down || this.rising) return;
+    // The fall, played backwards.
+    this.rising = true;
+    this.down.paused = false;
+    this.down.setEffectiveTimeScale(-Math.max(0.1, this.down.time) / Math.max(0.1, seconds));
+    this.riseLeft = seconds;
+  }
+
+  collapse(quick = false): void {
     const clip = this.clips.get('Death01');
+    if (this.rising) this.stand();
     if (this.down || !clip) return;
     if (this.aiming) this.setAiming(false);
     this.down = this.mixer.clipAction(clip);
     this.down.setLoop(LoopOnce, 1);
     this.down.clampWhenFinished = true;
-    this.down.reset().fadeIn(OVERLAY_FADE_SECONDS).play();
+    this.down.reset().setEffectiveTimeScale(quick ? KNOCKDOWN_RATE : 1);
+    this.down.fadeIn(OVERLAY_FADE_SECONDS).play();
     this.current?.fadeOut(OVERLAY_FADE_SECONDS);
     for (const action of this.overlays.values()) action.stop();
   }
@@ -308,6 +353,7 @@ export class GltfCharacter implements CharacterRig {
     if (!this.down) return;
     this.down.stop();
     this.down = undefined;
+    this.rising = false;
     this.started = false;
   }
 
@@ -357,12 +403,17 @@ export class GltfCharacter implements CharacterRig {
   }
 
   update(motion: MotionState, dtSeconds: number): void {
+    if (this.rising) {
+      this.riseLeft -= dtSeconds;
+      if (this.riseLeft <= 0) this.stand();
+    }
     if (this.down) {
       this.animate(dtSeconds);
       this.turnLegs(0, 0, dtSeconds);
       this.poseGun();
       return;
     }
+    this.endPunch(dtSeconds);
     if (motion.onGround) {
       if (this.airTime >= LANDING_AFTER_SECONDS) this.overlay('Jump_Land', 'lower');
       this.airTime = 0;

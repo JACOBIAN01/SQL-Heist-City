@@ -1,6 +1,6 @@
 import type { Scene } from 'three';
 import type { EntityState, GameEvent, LookView } from '@heist/shared';
-import { Flag, WEAPON_IDS, weaponOfFlags } from '@heist/shared';
+import { Flag, RISE_STEPS, SIM_DT, WEAPON_IDS, weaponOfFlags } from '@heist/shared';
 import { SnapshotInterpolator } from '../net/SnapshotInterpolator';
 import { BodyFacing } from '../game/BodyFacing';
 import { createGun } from './GunModel';
@@ -19,6 +19,8 @@ interface Remote {
   far: boolean;
   readonly facing: BodyFacing;
   alive: boolean;
+  /** Knocked off their feet, as last drawn. */
+  down: boolean;
 }
 
 /** Beyond this distance (m) from the camera a player is drawn with the light body… */
@@ -130,6 +132,9 @@ export class RemotePlayers {
     } else if (event.e === 'shot') {
       this.remotes.get(event.shooter)?.model.fired();
       if (event.hit !== 'miss') this.remotes.get(event.target)?.model.flinch?.();
+    } else if (event.e === 'punch') {
+      this.remotes.get(event.by)?.model.punch?.();
+      this.remotes.get(event.target)?.model.flinch?.();
     }
   }
 
@@ -160,8 +165,17 @@ export class RemotePlayers {
       const aiming = (pose.flags & Flag.Aiming) !== 0;
       // Back from the dead somewhere else: face the new way at once instead of spinning round.
       if (alive && !remote.alive) remote.facing.reset(pose.yaw);
+      if (alive && !remote.alive) remote.model.stand?.();
       remote.alive = alive;
-      remote.facing.update({ vx: pose.vx, vz: pose.vz, aimYaw: pose.yaw, aiming }, dtSeconds);
+      const down = alive && (pose.flags & Flag.Down) !== 0;
+      if (down !== remote.down) {
+        remote.down = down;
+        if (down) remote.model.collapse?.(true);
+        else remote.model.rise?.(RISE_STEPS * SIM_DT);
+      }
+      // On the ground they lie the way they fell.
+      if (!down)
+        remote.facing.update({ vx: pose.vx, vz: pose.vz, aimYaw: pose.yaw, aiming }, dtSeconds);
       remote.model.object.rotation.y = remote.facing.yaw;
       if (aiming) remote.model.raise();
       remote.model.setAimPitch(pose.pitch);
@@ -203,6 +217,7 @@ export class RemotePlayers {
       far: false,
       facing: new BodyFacing(),
       alive: true,
+      down: false,
     };
     const look = this.looks.get(id);
     if (look) model.setLook?.(look);

@@ -28,8 +28,12 @@ export interface CharacterRig {
   setLook?(look: LookView): void;
   /** Took a hit: the upper body flinches (rigs without the animation ignore it). */
   flinch?(): void;
-  /** Falls and stays down until `stand`. */
-  collapse?(): void;
+  /** Throws a punch (rigs without the animation ignore it). */
+  punch?(): void;
+  /** Falls and stays down until `stand` or `rise`; `quick` is a knockdown rather than a death. */
+  collapse?(quick?: boolean): void;
+  /** Gets up from the ground over this many seconds. */
+  rise?(seconds: number): void;
   /** Back on their feet at once (a respawn). */
   stand?(): void;
   update(motion: MotionState, dtSeconds: number): void;

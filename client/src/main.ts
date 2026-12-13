@@ -6,6 +6,7 @@ import {
   hourAt,
   weatherAt,
   DEFAULT_ATMOSPHERE_SETTINGS,
+  RISE_STEPS,
   SIM_DT,
   TEST_MAP,
   BANK_LAYOUTS,
@@ -100,6 +101,8 @@ import { HitboxDebug } from './entities/HitboxDebug';
 import { Tracers } from './render/Tracers';
 import { Hud } from './ui/hud/Hud';
 import { CameraRig } from './render/CameraRig';
+import { CameraFeel } from './render/CameraFeel';
+import { reducedMotion } from './settings/accessibility';
 import { FrameStats } from './render/FrameStats';
 import { AimView } from './render/AimView';
 import { WeaponTable } from './game/WeaponTable';
@@ -535,6 +538,14 @@ const myFacing = new BodyFacing(spawn.yaw);
 /** After a shot from the hip the body stays square to the crosshair this long. */
 const GUN_UP_MS = 1000;
 let gunUpUntil = 0;
+/** A punch also squares you up, but only for the swing. */
+const PUNCH_FACE_MS = 450;
+/** Knocked off your feet, as last drawn. */
+let amDown = false;
+const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
+/** How hard a hit shakes the view per hit point lost; a knockdown always shakes it this much. */
+const JOLT_PER_HP = 0.02;
+const KNOCKDOWN_JOLT = 0.8;
 const fallen = new FallenBodies(scene, createRig);
 /** Somebody was put down: they fall where they stood. Drivers are inside a car, so nothing falls. */
 function layDown(id: number): void {
@@ -598,7 +609,13 @@ const feedback = new CombatFeedback({
     gunUpUntil = performance.now() + GUN_UP_MS;
     audio.localShot(weapon);
     // Recoil: the view jumps; pulling it back down is the player's job.
-    input.kick(weaponTable.get(weapon)?.recoil ?? 0);
+    const kick = weaponTable.get(weapon)?.recoil ?? 0;
+    input.kick(kick);
+    cameraFeel.recoil(kick);
+  },
+  onLocalPunch: () => {
+    gunUpUntil = performance.now() + PUNCH_FACE_MS;
+    model.punch?.();
   },
   onDryFire: () => audio.dryFire(),
   myId: () => client.playerId,
@@ -631,6 +648,8 @@ client.subscribe({
     if (next) location.search = next;
   },
   snapshot: (snapshot) => {
+    const lost = (latestSelf?.hp ?? 0) - snapshot.self.hp;
+    if (lost > 0) cameraFeel.jolt(lost * JOLT_PER_HP);
     latestSelf = snapshot.self;
     if (snapshot.self.weapon !== heldWeapon) {
       heldWeapon = snapshot.self.weapon;
@@ -653,6 +672,7 @@ client.subscribe({
     feedback.onEvent(event);
     audio.onEvent(event);
     if (event.e === 'kill') layDown(event.victim);
+    if (event.e === 'punch' && event.target === client.playerId) model.flinch?.();
     if (event.e === 'shot') {
       if (event.hit !== 'miss' && event.target === client.playerId) model.flinch?.();
       // Gunfire sends the crowd running: from the shooter, or from where you stand when it is you.
@@ -1017,7 +1037,10 @@ const hotkeys = new Hotkeys(window, bindings)
 // The number keys hold a gun you own (the server confirms in the next snapshot).
 WEAPON_IDS.forEach((weapon, i) =>
   hotkeys.onAction(`weapon${i + 1}` as 'weapon1', () => {
-    if (ownedWeapons.includes(weapon)) client.sendJson({ t: 'equip', weapon });
+    if (!ownedWeapons.includes(weapon)) return;
+    // The gun already in hand: put it away and use your fists.
+    const inHand = WEAPON_IDS[heldWeapon - 1] === weapon;
+    client.sendJson({ t: 'equip', weapon: inHand ? '' : weapon });
   }),
 );
 // A connected controller plays through the same actions (Phase 22.4).
@@ -1217,7 +1240,13 @@ renderer.setAnimationLoop((now) => {
   const held = weaponTable.get(WEAPON_IDS[heldWeapon - 1]);
   const aiming = input.aiming && feedback.isAlive && !myCar && held !== undefined;
   if (aiming) model.raise();
-  const fov = aimView.update(aiming ? held.aimZoom : 1, frameMs / 1000);
+  const pace = Math.hypot(player.body.vx, player.body.vz);
+  const { walkSpeed, sprintSpeed } = DEFAULT_MOVEMENT_SETTINGS;
+  cameraFeel.update(
+    myCar || aiming ? 0 : (pace - walkSpeed) / (sprintSpeed - walkSpeed),
+    frameMs / 1000,
+  );
+  const fov = aimView.update(aiming ? held.aimZoom : 1, frameMs / 1000) * cameraFeel.fovScale;
   if (Math.abs(camera.fov - fov) > 1e-3) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
@@ -1229,10 +1258,21 @@ renderer.setAnimationLoop((now) => {
   const driven = myCar?.draw(loop.alpha, frameMs / 1000);
   model.object.position.set(drawPos.x, drawPos.y, drawPos.z);
   const gunUp = aiming || now < gunUpUntil;
-  myFacing.update(
-    { vx: player.body.vx, vz: player.body.vz, aimYaw: input.currentYaw, aiming: gunUp },
-    frameMs / 1000,
-  );
+  const down = feedback.isAlive && player.body.down > RISE_STEPS;
+  if (down !== amDown) {
+    amDown = down;
+    if (!down) model.rise?.(RISE_STEPS * SIM_DT);
+    else {
+      model.collapse?.(true);
+      cameraFeel.jolt(KNOCKDOWN_JOLT);
+    }
+  }
+  if (!feedback.isAlive) model.stand?.();
+  if (!down)
+    myFacing.update(
+      { vx: player.body.vx, vz: player.body.vz, aimYaw: input.currentYaw, aiming: gunUp },
+      frameMs / 1000,
+    );
   model.object.rotation.y = myFacing.yaw + debugTurn;
   model.setAimPitch(input.currentPitch);
   model.update(
@@ -1268,6 +1308,7 @@ renderer.setAnimationLoop((now) => {
       frameMs / 1000,
       player.body.crouching,
     );
+  cameraFeel.apply(camera, camera.rotation.y, camera.rotation.x);
   // The kill-cam: a few seconds from where the player who put you down stood.
   killCam.frame(now, feedback.isAlive);
   if (!feedback.isAlive && killCam.active(now)) {

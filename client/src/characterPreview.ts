@@ -17,7 +17,7 @@ import { thresholdsFor, type MotionState } from './entities/animation';
 import { createGun } from './entities/GunModel';
 
 // Development page: both kinds of body, seen from the front, wearing the look in the address.
-// ?pose=strafe|back|run|lean|dead shows how they move; &gun puts a rifle up.
+// ?pose=strafe|back|run|lean|dead|punch|down shows how they move; &gun puts a rifle up.
 const params = new URLSearchParams(location.search);
 const shape = params.get('mask') as MaskShape | null;
 const look = {
@@ -89,9 +89,20 @@ const still: MotionState = POSES[pose] ?? { ...ground, speed: 0 };
 const gunUp = params.has('gun');
 if (gunUp) for (const rig of rigs) rig.holdItem(createGun('rifle'));
 if (pose === 'dead') for (const rig of rigs) rig.collapse?.();
+if (pose === 'punch' && !params.has('at'))
+  setInterval(() => rigs.forEach((rig) => rig.punch?.()), 600);
+// &at=<seconds> freezes that long after the move began, to inspect one moment of it.
+const frozen = params.has('at') ? Number(params.get('at')) : undefined;
+if (frozen !== undefined)
+  for (const rig of rigs) {
+    for (let i = 0; i < 30; i++) rig.update(still, 1 / 60);
+    if (pose === 'punch') rig.punch?.();
+    if (pose === 'down') rig.collapse?.(true);
+    for (let i = 0; i < frozen * 60; i++) rig.update(still, 1 / 60);
+  }
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
-  const dt = Math.min(0.05, (now - last) / 1000); // a background tab draws rarely
+  const dt = frozen !== undefined ? 0 : Math.min(0.05, (now - last) / 1000); // a background tab draws rarely
   last = now;
   for (const rig of rigs) {
     if (gunUp) rig.raise();

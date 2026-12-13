@@ -24,3 +24,10 @@ export function splitClip(clip: AnimationClip): { upper: AnimationClip; lower: A
     lower: new AnimationClip(`${clip.name}:lower`, clip.duration, lower),
   };
 }
+
+/** Just one arm of a clip, shoulder to hand: a straight punch is the aiming pose's arm on its own. */
+export function armClip(clip: AnimationClip, side: 'l' | 'r'): AnimationClip {
+  const arm = new RegExp(`^(clavicle|upperarm|lowerarm|hand)_${side}$`);
+  const tracks = clip.tracks.filter((t) => arm.test(boneOf(t)));
+  return new AnimationClip(`${clip.name}:arm-${side}`, clip.duration, tracks);
+}
