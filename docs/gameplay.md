@@ -324,6 +324,26 @@ Once you carry the vault's cash, the police guess you will run for the nearest s
 
 When you bank a vault's cash, a payout screen shows what it was made of (vault cash, ghost and intel bonuses, loud-lock bonuses), what you banked, and the mastery XP you earned (more for a higher bank and for a ghost job). If you die on the getaway, it shows the take you lost.
 
+## The opening (Phase 46.1)
+
+Somebody new does not start at a spawn point but in the middle of a getaway: at the wheel of a sports car already doing 12 m/s, with $1,500, one star and the nearest safehouse marked. The client asks for it once, at the first click or key; the server grants it when the player has nothing yet, the street ahead is clear and fewer than five others are doing the same (`heist.opening`). Story scenes wait until it is over.
+
+## A heist as a crew (Phase 46.3)
+
+From the first lock on, each member of a squad is told their part in one line, by role: the hacker opens, the enforcer holds the room, the lookout watches the street, the driver waits at the marked door. It is advice: anybody may do anything. If a squad-mate drives whoever carries the take, and it is banked within 90 s of the ride, the driver gets 15 % of it on top (`heist.crew`).
+
+## Big moments (Phase 46.2)
+
+A wide card, one at a time, for the few things worth it: the getaway, the cash coming out of the vault, the score banked, the police lost from two stars or more, an arrest, a driver's cut, a landed jump. While you are down the street goes grey.
+
+## Round the city (Phase 47)
+
+Every street runs on past the last block to a four-lane highway ring. South of it lie a promenade, a beach with a pier, and the sea; on the other sides hills rise to about 14 m, with a fence at the edge of the world. Cars and people climb them; a car that leaves the ground flies, and leans as it lands. `city.outskirts` sets how far the world goes on (134 m by default; 0 gives the old walled city, and a map can ask for it as `city~outskirts=0`).
+
+Traffic drives the highway at 15 m/s without stopping; whoever comes from a street waits for a gap. Cars that nobody is near join the road again in the haze where players are, so a few dozen keep every street busy. Police cars come from the highway too.
+
+**Jumps (47.3):** eight wooden ramps stand about, marked on both maps. Landing one at the wheel, straight and in one piece, at least 8 m on, pays $400 once a round per ramp, and $2,500 more for the last of the eight (`heist.stunts`). At full speed a sedan flies about 35 m.
+
 ## The story (Phase 32.2)
 
 Each bank has a fixer and a chain of three steps: gather intel on the bank, finish the kind of contract the fixer asks for, then crack the vault and bank the take. Finishing a chain pays cash and XP and gives a page of evidence, and opens the next bank's chain. Press I for the journal. You can do a chain alone; squad-mates close by when you finish a heist share its credit.

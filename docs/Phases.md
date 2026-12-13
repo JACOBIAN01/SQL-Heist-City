@@ -62,8 +62,8 @@
 | 43 | GTA feel: A living street | 🟨 |
 | 44 | GTA feel: Wanted level | 🟨 |
 | 45 | GTA feel: SQL as your phone | 🟨 |
-| 46 | GTA feel: Heists and opening | 🟦 |
-| 47 | GTA feel: Bigger world | ⬜ |
+| 46 | GTA feel: Heists and opening | 🟨 |
+| 47 | GTA feel: Bigger world | 🟦 |
 
 ---
 ## Phase 0 — Docs & scaffold  ✅
@@ -783,22 +783,22 @@ A query feels like a hack, not a form.
 | 45.4 | Key hints shown only when useful | no wall of text at the start | ✅ the wall of keys is gone: one short tip at a time when it applies, twice at most, never after you did it. What F does is a small key cap at the lower edge |
 
 ---
-## Phase 46 — Heists and opening  🟦
+## Phase 46 — Heists and opening  🟨 (done, not yet played by a group)
 The first minute and the last feel like a film.
 
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 46.1 | Opening: a getaway already under way | a new player acts within ten seconds | ⬜ |
-| 46.2 | Big moment cards in our own words and art | heist done, downed, caught | ⬜ |
-| 46.3 | Crew roles in a heist, with a getaway driver | a squad splits the job | ⬜ |
+| 46.1 | Opening: a getaway already under way | a new player acts within ten seconds | ✅ a new player starts at the wheel of a moving car with $1,500, one star and a safehouse to reach (once per player, five at a time); anybody in the middle of something, or who comes back, does not |
+| 46.2 | Big moment cards in our own words and art | heist done, downed, caught | ✅ cards in our own words and drawings for the getaway, the cash out of the vault, the score banked, the police lost, an arrest, a driver's cut and a landed jump; the street goes grey while you are down |
+| 46.3 | Crew roles in a heist, with a getaway driver | a squad splits the job | ✅ every member of a squad is told their part from the first lock on; a mate who drives the crew home is paid 15 % of the take on top |
 
 ---
-## Phase 47 — Bigger world  ⬜
+## Phase 47 — Bigger world  🟦
 Room to drive, once driving is fun.
 
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 47.1 | Larger map with a highway | server tick and network budgets hold | ⬜ |
-| 47.2 | Waterfront and hills | the edge of the city is a place | ⬜ |
-| 47.3 | Stunt ramps and jumps | landing one is rewarded | ⬜ |
+| 47.1 | Larger map with a highway | server tick and network budgets hold | ✅ every street runs out to a four-lane highway ring with its own traffic and police; the world is 600 m across. Server tick 0.65 ms mean at 100 players (budget 15), 2.4 KB/s per client (budget 4) |
+| 47.2 | Waterfront and hills | the edge of the city is a place | ✅ a beach, a pier and the sea to the south, hills to climb on the other three sides, trees, lamps and benches; on both maps |
+| 47.3 | Stunt ramps and jumps | landing one is rewarded | ✅ eight ramps; each pays once a round for a clean landing, all eight pay extra |
 | 47.4 | Final pass: full checks, performance, docs | CI green; budgets recorded | ⬜ |

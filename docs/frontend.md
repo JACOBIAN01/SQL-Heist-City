@@ -124,7 +124,9 @@ Default city: 25 chunks, about 0.9M triangles if every chunk were drawn in detai
 - **Draw range:** past 230 m nothing is drawn, because the fog has already hidden it.
 - **Building detail:** a chunk's detail is built on demand, at most one per frame, and kept afterwards. `prime()` builds everything around the spawn before the first frame.
 
-Measured on the default city from the centre: 9 detailed and 40 impostor chunks, 58 draw calls for the whole city. That count includes the **outskirts**, a ring of facade buildings 20 m deep just outside the city wall, facing in (`planOutskirts`). With them in place, the wall boxes are hidden (`hideKitCovered` hides `map-wall` too); the wall collider is still there.
+Measured on the default city from the centre: 9 detailed and 40 impostor chunks, 58 draw calls for the whole city. A city without country round it (`outskirts: 0`) gets a ring of facade buildings 20 m deep just outside its wall, facing in (`planCityEdge`), and the wall boxes are hidden.
+
+**Round the city (Phase 47, `world/outskirts/`):** `terrain.ts` makes the land as four meshes with vertex colours, its heights from the same `hillAt` the ground is driven on and its grid lined up with the road edges, so roads are part of it and nothing overlaps. `sea.ts` is one plane whose shine moves. `shapes.ts` has the pier, ramps, lane lines, fence and parasols; `planCountry.ts` places trees, lamps and benches, which are street props like those in the city. About a dozen draw calls and under 80,000 triangles in all. Measured live at 60 fps (a 2020+ Mac): 80–180 draw calls, 100,000–280,000 triangles.
 
 **Character LOD:** each character file carries a light `*_LOD` copy of body and hair on the same skeleton (`tools/characters/build-lod.mjs`): 1.5k/1.9k triangles instead of 4.9k/5.7k, with no eyes. `RemotePlayers` switches a player to it beyond 26 m from the camera, and back inside 24 m. `?lowpoly` shows your own player with it.
 
