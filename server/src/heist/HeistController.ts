@@ -46,6 +46,7 @@ import { CopsRobbers } from './CopsRobbers';
 import { GhostSystem } from './GhostSystem';
 import { CrewHeist } from './CrewHeist';
 import { Opening } from './Opening';
+import { StuntSystem } from './StuntSystem';
 import { CheatLedger } from './CheatLedger';
 import { RoundRecorder } from './RoundRecorder';
 import { KillCam } from './KillCam';
@@ -250,6 +251,12 @@ export class HeistController implements ArmsControl {
     // The round, recorded for the teacher to replay.
     this.recorder = new RoundRecorder(match, this.events);
     // The first minute of somebody new, and a squad's heist as one job with parts.
+    this.stunts = new StuntSystem(
+      match,
+      () => this.settings.stunts,
+      (player, cash) => this.setCash(player, player.cash + cash),
+      () => !this.tutorial && !this.duels.enabled && !this.roundOver,
+    );
     this.opening = new Opening(
       match,
       () => this.settings.opening,
@@ -481,6 +488,7 @@ export class HeistController implements ArmsControl {
   private resetWorld(): void {
     this.squads.reset();
     this.crew.reset();
+    this.stunts.reset();
     this.duels.reset();
     this.guards.reset();
     this.police.reset();
@@ -560,6 +568,7 @@ export class HeistController implements ArmsControl {
     this.round?.onTick();
     this.squads.onTick();
     this.crew.onTick();
+    this.stunts.onTick();
     this.duels.onTick();
     this.guards.onTick();
     this.police.onTick();
@@ -950,6 +959,7 @@ export class HeistController implements ArmsControl {
     this.ghosts.drop(player);
     this.killcam.forget(player);
     this.crew.forget(player);
+    this.stunts.forget(player);
     this.inside.forget(player);
     this.splits.forget(player);
     this.voice.forget(player);
@@ -1146,6 +1156,8 @@ export class HeistController implements ArmsControl {
   readonly squads: Squads;
   /** A new player's first minute, and a squad's heist (Phase 46). */
   readonly opening: Opening;
+  /** Jumps off the ramps (Phase 47.3). */
+  readonly stunts: StuntSystem;
   readonly crew: CrewHeist;
   /** Bank guards (Phase 29.3). */
   readonly guards: GuardSystem;

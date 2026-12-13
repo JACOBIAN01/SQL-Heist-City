@@ -400,6 +400,16 @@ export const heistSettingsSchema = z.object({
       seconds: z.number().positive().max(300).default(45),
     })
     .default({ enabled: true, cash: 1_500, speed: 12, slots: 5, seconds: 45 }),
+  /** Ramps round the city (Phase 47.3): landing each one pays once a round, all of them more. */
+  stunts: z
+    .object({
+      enabled: z.boolean().default(true),
+      /** A shorter jump (m) is a bump. */
+      minMetres: z.number().min(1).max(100).default(8),
+      cash: z.number().int().min(0).default(400),
+      allBonus: z.number().int().min(0).default(2_500),
+    })
+    .default({ enabled: true, minMetres: 8, cash: 400, allBonus: 2_500 }),
   /** Squad names (Phase 27), by squad number: the first for squad 1, and so on. */
   squadNames: z
     .array(z.string().min(1).max(20))

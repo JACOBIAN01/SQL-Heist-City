@@ -234,6 +234,16 @@ export interface OpeningMessage {
   readonly to?: { readonly x: number; readonly z: number };
 }
 
+/** You landed a jump (Phase 47.3): how far, what it paid, and how many of the ramps you have now. */
+export interface StuntMessage {
+  readonly t: 'stunt';
+  readonly metres: number;
+  /** 0 for a ramp that has paid this round. */
+  readonly cash: number;
+  readonly done: number;
+  readonly of: number;
+}
+
 /** How far your squad's heist is (Phase 46.3), sent when it changes. */
 export interface CrewMessage {
   readonly t: 'crew';
@@ -1011,6 +1021,7 @@ export type HeistServerMessage =
   | ArrestMessage
   | SolvedMessage
   | OpeningMessage
+  | StuntMessage
   | CrewMessage
   | CrewCutMessage
   | SpikesMessage
