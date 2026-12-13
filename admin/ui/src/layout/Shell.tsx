@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AdminUser } from '@heist/shared';
 import { api } from '../api/client';
@@ -61,7 +61,12 @@ export function Shell({ user }: { user: AdminUser }) {
   const location = useLocation();
   // On a narrow screen the sidebar slides over the page; it closes when a page is picked.
   const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [location.pathname]);
+  // Not on a redirect (REPLACE): the one from / to the first page can land just after the menu is
+  // opened, and would shut it again.
+  const navigation = useNavigationType();
+  useEffect(() => {
+    if (navigation !== 'REPLACE') setOpen(false);
+  }, [location.pathname, navigation]);
 
   async function logout() {
     await api('/auth/logout', { method: 'POST' });
