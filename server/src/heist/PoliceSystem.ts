@@ -122,6 +122,11 @@ export class PoliceSystem {
     );
   }
 
+  /** A car left to the dispatcher to clear away once nobody needs it. */
+  adopt(carId: number): void {
+    this.dispatch.adopt(carId);
+  }
+
   /** Whether any officer chasing this player can see them (for stealth). */
   canSee(player: Player): boolean {
     const range = this.settings().sightRange;

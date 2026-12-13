@@ -28,6 +28,10 @@ export class Dispatch {
     private readonly rng: Rng,
   ) {}
 
+  adopt(carId: number): void {
+    this.leftCars.add(carId);
+  }
+
   /** A patrol car with officers in it, out of sight and on the road. */
   sendPatrol(force: Force, from: Point, s: Settings, officers: number): void {
     const spot = this.spawnSpot(from, s);

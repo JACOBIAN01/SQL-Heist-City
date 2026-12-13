@@ -371,6 +371,35 @@ export const heistSettingsSchema = z.object({
       enforcerDamageScale: 0.85,
       lookoutRadarMetres: 60,
     }),
+  /**
+   * A squad's heist as one job (Phase 46.3): everybody is told their part, and whoever drives the
+   * crew away is paid `driverCut` of the take on top of it.
+   */
+  crew: z
+    .object({
+      enabled: z.boolean().default(true),
+      driverCut: z.number().min(0).max(1).default(0.15),
+      /** The take must be banked this soon (s) after the ride for it to count. */
+      rideSeconds: z.number().positive().max(600).default(90),
+      /** A car this close (m) to the pick-up spot is waiting at the door. */
+      doorRange: z.number().positive().max(80).default(22),
+    })
+    .default({ enabled: true, driverCut: 0.15, rideSeconds: 90, doorRange: 22 }),
+  /**
+   * The opening (Phase 46.1): somebody new starts at the wheel of a moving car with a little cash
+   * and the police behind, instead of standing at a spawn point.
+   */
+  opening: z
+    .object({
+      enabled: z.boolean().default(true),
+      cash: z.number().int().min(0).default(1_500),
+      /** How fast the car already goes (m/s). */
+      speed: z.number().min(0).max(30).default(12),
+      /** How many can be under way at once, and for how long (s) each takes a place. */
+      slots: z.number().int().min(0).max(50).default(5),
+      seconds: z.number().positive().max(300).default(45),
+    })
+    .default({ enabled: true, cash: 1_500, speed: 12, slots: 5, seconds: 45 }),
   /** Squad names (Phase 27), by squad number: the first for squad 1, and so on. */
   squadNames: z
     .array(z.string().min(1).max(20))

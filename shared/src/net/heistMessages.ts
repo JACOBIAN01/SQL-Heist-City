@@ -224,6 +224,37 @@ export const approachMessageSchema = z.object({
 });
 export type ApproachMessage = z.infer<typeof approachMessageSchema>;
 
+/** Somebody new asks to start in the middle of a getaway (Phase 46.1). */
+export const openingRequestSchema = z.object({ t: z.literal('opening') });
+
+/** The getaway is on: you are at the wheel, with `cash` to bring to the safehouse at `to`. */
+export interface OpeningMessage {
+  readonly t: 'opening';
+  readonly cash: number;
+  readonly to?: { readonly x: number; readonly z: number };
+}
+
+/** How far your squad's heist is (Phase 46.3), sent when it changes. */
+export interface CrewMessage {
+  readonly t: 'crew';
+  readonly bank: string;
+  /** Opening locks; out with the cash and on foot; in a car with it; over. */
+  readonly stage: 'inside' | 'pickup' | 'away' | 'done';
+  /** Where the getaway car should wait. */
+  readonly at: { readonly x: number; readonly z: number };
+  /** A squad-mate waits there at the wheel. */
+  readonly car: boolean;
+  /** A part nobody in the squad has taken. */
+  readonly missing?: 'driver';
+}
+
+/** You drove the crew home: your share of what `from` banked. */
+export interface CrewCutMessage {
+  readonly t: 'crew_cut';
+  readonly amount: number;
+  readonly from: string;
+}
+
 /** Which approach the server has set for you (it only sends this to confirm). */
 export interface ApproachState {
   readonly t: 'approach_state';
@@ -588,6 +619,7 @@ export const jsonClientMessageSchema = z.union([
   shopBuyMessageSchema,
   upgradeBuyMessageSchema,
   approachMessageSchema,
+  openingRequestSchema,
   jobTakeMessageSchema,
   cityQueryMessageSchema,
   splitSubmitMessageSchema,
@@ -978,6 +1010,9 @@ export type HeistServerMessage =
   | WitnessMessage
   | ArrestMessage
   | SolvedMessage
+  | OpeningMessage
+  | CrewMessage
+  | CrewCutMessage
   | SpikesMessage
   | HelicoptersMessage
   | ShopMessage

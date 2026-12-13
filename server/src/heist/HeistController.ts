@@ -44,6 +44,8 @@ import { StorySystem } from './StorySystem';
 import { CameraGrid } from './CameraGrid';
 import { CopsRobbers } from './CopsRobbers';
 import { GhostSystem } from './GhostSystem';
+import { CrewHeist } from './CrewHeist';
+import { Opening } from './Opening';
 import { CheatLedger } from './CheatLedger';
 import { RoundRecorder } from './RoundRecorder';
 import { KillCam } from './KillCam';
@@ -247,6 +249,29 @@ export class HeistController implements ArmsControl {
     this.cheats = new CheatLedger(this.events);
     // The round, recorded for the teacher to replay.
     this.recorder = new RoundRecorder(match, this.events);
+    // The first minute of somebody new, and a squad's heist as one job with parts.
+    this.opening = new Opening(
+      match,
+      () => this.settings.opening,
+      {
+        give: (player, cash) => this.setCash(player, player.cash + cash),
+        wanted: (player) => this.police.crime(player, 'theft'),
+        adopt: (carId) => this.police.adopt(carId),
+      },
+      () => !this.tutorial && !this.duels.enabled && !this.roundOver,
+    );
+    this.crew = new CrewHeist(
+      match,
+      () => this.settings.crew,
+      this.events,
+      (squad) => this.squads.members(squad),
+      (player) => this.acts.runOf(player)?.act === 'getaway',
+      (driver, amount) => {
+        driver.banked += amount;
+        this.sendPurse(driver);
+      },
+      () => !this.tutorial && !this.duels.enabled && !this.roundOver,
+    );
     // The kill-cam: who put you down, and how long their last answer took.
     this.killcam = new KillCam(match, this.events);
     // Ghost heists: your fastest run on a bank, to race.
@@ -455,6 +480,7 @@ export class HeistController implements ArmsControl {
   /** A new round: vaults shut, bags gone, scores and players reset. */
   private resetWorld(): void {
     this.squads.reset();
+    this.crew.reset();
     this.duels.reset();
     this.guards.reset();
     this.police.reset();
@@ -533,6 +559,7 @@ export class HeistController implements ArmsControl {
   onTick(): void {
     this.round?.onTick();
     this.squads.onTick();
+    this.crew.onTick();
     this.duels.onTick();
     this.guards.onTick();
     this.police.onTick();
@@ -865,6 +892,10 @@ export class HeistController implements ArmsControl {
       this.jobs.take(player, message.board, message.kind);
       return;
     }
+    if (message.t === 'opening') {
+      this.opening.start(player);
+      return;
+    }
     if (message.t === 'approach') {
       this.setApproach(player, message.mode);
       return;
@@ -918,6 +949,7 @@ export class HeistController implements ArmsControl {
     this.cops.forget(player);
     this.ghosts.drop(player);
     this.killcam.forget(player);
+    this.crew.forget(player);
     this.inside.forget(player);
     this.splits.forget(player);
     this.voice.forget(player);
@@ -941,6 +973,7 @@ export class HeistController implements ArmsControl {
       message.t === 'shop_buy' ||
       message.t === 'upgrade_buy' ||
       message.t === 'approach' ||
+      message.t === 'opening' ||
       message.t === 'job_take' ||
       message.t === 'city_query' ||
       message.t === 'split_submit' ||
@@ -1111,6 +1144,9 @@ export class HeistController implements ArmsControl {
   private readonly openTasks = new Map<string, string>();
   /** Squads of a class room (Phase 27). */
   readonly squads: Squads;
+  /** A new player's first minute, and a squad's heist (Phase 46). */
+  readonly opening: Opening;
+  readonly crew: CrewHeist;
   /** Bank guards (Phase 29.3). */
   readonly guards: GuardSystem;
   /** The police (Phase 29.4). */
