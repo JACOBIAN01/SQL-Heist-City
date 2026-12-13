@@ -44,6 +44,17 @@ describe('Moments', () => {
     expect(kind()).toBe('lost');
   });
 
+  it('tells how far a jump was, what it paid and how many ramps are left', () => {
+    const { m, kind } = setup();
+    m.handle({ t: 'stunt', metres: 23, cash: 400, done: 2, of: 8 });
+    expect(kind()).toBe('stunt');
+    expect(m.card.root.textContent).toContain('23');
+    expect(m.card.root.textContent).toContain('2 of 8');
+    m.card.update(9);
+    m.handle({ t: 'stunt', metres: 23, cash: 0, done: 2, of: 8 });
+    expect(m.card.root.textContent).not.toContain('$');
+  });
+
   it('says once that the cash is yours, then that it is home', () => {
     const { m, kind } = setup();
     const acts = (act: 'getaway' | 'complete', take: number) =>

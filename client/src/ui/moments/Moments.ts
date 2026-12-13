@@ -76,6 +76,18 @@ export class Moments {
           line: t('moment.driverLine', { cash: this.money(m.amount), name: m.from }),
         });
         break;
+      case 'stunt': {
+        const all = m.cash > 0 && m.done === m.of;
+        this.card.show({
+          kind: 'stunt',
+          title: t(all ? 'moment.stuntAll' : 'moment.stunt', { metres: m.metres }),
+          line:
+            m.cash > 0
+              ? t('moment.stuntLine', { cash: this.money(m.cash), done: m.done, of: m.of })
+              : t('moment.stuntAgain'),
+        });
+        break;
+      }
       default:
     }
   }

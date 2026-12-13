@@ -1,5 +1,5 @@
 /** The moments that get a card. */
-export type MomentKind = 'start' | 'vault' | 'score' | 'lost' | 'caught' | 'driver';
+export type MomentKind = 'start' | 'vault' | 'score' | 'lost' | 'caught' | 'driver' | 'stunt';
 
 const svg = (body: string): string =>
   `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
@@ -22,6 +22,8 @@ export const EMBLEMS: Readonly<Record<MomentKind, string>> = {
   lost: svg(
     '<path d="m20 6 4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1Z" opacity=".5"/><path d="M30 60c0-14 22-14 22-30M44 60c0-8 16-14 16-28"/>',
   ),
+  // A jump: up a ramp and through the air.
+  stunt: svg('<path d="M4 54h26V36ZM34 28c8-12 18-10 24 6M58 34l2-10M58 34l-10-3"/>'),
   // Bars.
   caught: svg('<path d="M10 8h44M10 56h44M16 8v48M27 8v48M38 8v48M49 8v48M10 32h44"/>'),
   // A steering wheel.
