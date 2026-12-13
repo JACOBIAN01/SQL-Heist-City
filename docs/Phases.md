@@ -713,12 +713,12 @@ Walking, running, fighting and falling feel physical before anything is built on
 | 40.6 | Natural running: the body turns to where it runs; sprint in any direction | S runs toward the camera | ✅ the body turns and leans to where it runs, for you and everyone else; sprint works in every direction |
 | 40.7 | Aiming stance: the body faces the crosshair | others see the same stance | ✅ `Flag.Aiming` (protocol 6) shows others the stance; the chest stays on the crosshair while the legs step sideways or back (`legsFor`) |
 | 40.8 | Weight: turning, leaning, jump start and landing | starts, stops and landings read as physical | ✅ turning weight, lean and a landing animation; no separate jump start |
-| 40.9 | Vaulting low walls and ledges | client and server agree under simulated lag | ⬜ |
+| 40.9 | Vaulting low walls and ledges | client and server agree under simulated lag | ✅ in the shared movement step (`ledgeAhead`), so both sides agree; ledges up to 1.6 m |
 | 40.10 | Hit reactions and deaths; bodies stay for a while | nobody vanishes when killed | ✅ a flinch on every hit; `FallenBodies` keeps up to eight bodies for 20 s |
-| 40.11 | Knockdowns from cars, explosions and long falls | you tumble, then get up | ⬜ |
-| 40.12 | Punching, free of SQL | the server decides every hit | ⬜ |
-| 40.13 | Starter pistol with one magazine | everyone spawns able to defend themselves | ⬜ |
-| 40.14 | Camera punch: recoil, shake, sprint view | softened by "less motion" | ⬜ |
+| 40.11 | Knockdowns from cars, explosions and long falls | you tumble, then get up | 🟨 cars, running punches and falls of 4 m; explosions arrive with 41.4 |
+| 40.12 | Punching, free of SQL | the server decides every hit | ✅ `combat.melee`, judged by the server; a running punch knocks down |
+| 40.13 | Starter pistol with one magazine | everyone spawns able to defend themselves | ✅ holstered pistol, 12 rounds, every life; none in the tutorial |
+| 40.14 | Camera punch: recoil, shake, sprint view | softened by "less motion" | ✅ `CameraFeel`: recoil, shake, wider view at a sprint; 15% of it with less motion |
 | 40.15 | Playtest with five or more people | most say moving and fighting feel like GTA | ⛔ needs players |
 
 ---

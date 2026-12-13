@@ -122,6 +122,8 @@ export interface GameMap {
   readonly anchors?: readonly MapAnchor[];
   /** Players start with no gun and earn them (heist maps); otherwise everyone holds the sandbox rifle. */
   readonly unarmedStart?: boolean;
+  /** No starter pistol either: the tutorial teaches how the first gun is earned. */
+  readonly noStarterGun?: boolean;
   readonly doors?: readonly MapDoor[];
   readonly vaults?: readonly MapVault[];
   /** Loose cash in bank offices (12.1). */

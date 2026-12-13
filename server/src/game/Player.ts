@@ -134,6 +134,11 @@ export class Player {
 
   /** Holds a gun already owned; false if it is not. */
   equip(id: string): boolean {
+    if (id === '') {
+      this.weaponId = '';
+      this.weaponWire = 0;
+      return true;
+    }
     if (!this.arsenal.has(id)) return false;
     this.weaponId = id;
     this.weaponWire = weaponToWire(id);

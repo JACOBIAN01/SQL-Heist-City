@@ -34,6 +34,7 @@ export const TUTORIAL_MAP: GameMap = {
   id: 'tutorial',
   halfSize: HALF,
   unarmedStart: true,
+  noStarterGun: true,
   boxes: [
     box('wall', 0, -HALF - 0.5, HALF * 2 + 2, WALL_HEIGHT, 1),
     box('wall', 0, HALF + 0.5, HALF * 2 + 2, WALL_HEIGHT, 1),

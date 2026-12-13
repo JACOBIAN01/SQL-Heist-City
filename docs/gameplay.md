@@ -6,7 +6,7 @@ All numbers are **defaults**; each lives in `settings` (admin-editable).
 An empty city, 100 students, 5 banks. Moving, driving and fists are free; everything worth having is behind a lock you out-think in SQL, while everyone else is trying to shoot you.
 
 ## Match
-100 players (60–200 configurable), 15-minute rounds, random street spawns, unarmed, 100 HP, 5 s spawn protection. **Win:** highest **banked** cash at the end (early end if all 5 vaults emptied). Late join in first 3 minutes.
+100 players (60–200 configurable), 15-minute rounds, random street spawns, a holstered pistol with one magazine, 100 HP, 5 s spawn protection. **Win:** highest **banked** cash at the end (early end if all 5 vaults emptied). Late join in first 3 minutes.
 
 ## Banks
 | Bank | Floors | Tier | Vault loot |
@@ -60,10 +60,16 @@ Hitscan, headshot ×2. Guns are earned **per life**.
 
 **Tuning:** all of it is in `shared/config/combat.ts` and editable by admins (Settings → Guns, settings key `combat`; stored guns override the defaults one field at a time). Matches pick changes up at their next round and send every client the new numbers.
 
-> **Sandbox map:** on the sandbox yard everyone still holds the rifle with unlimited ammo (`sandboxWeapon`); heist maps (`unarmedStart`) start everyone unarmed. Magazines are finite there: each shot spends a round (a shotgun blast one, all pellets), an empty gun clicks, and `ammo:refill` fills the held gun's magazine; guns are lost on death. Respawn is 5 s at 50 HP with 5 s protection, all from `shared/config/combat.ts`.
+> **Sandbox map:** on the sandbox yard everyone still holds the rifle with unlimited ammo (`sandboxWeapon`); heist maps (`unarmedStart`) start every life with fists and a holstered starter pistol (`starterWeapon`, one magazine, number key 1; the tutorial gives none, it teaches earning the first gun). Magazines are finite there: each shot spends a round (a shotgun blast one, all pellets), an empty gun clicks, and `ammo:refill` fills the held gun's magazine; guns are lost on death. Respawn is 5 s at 50 HP with 5 s protection, all from `shared/config/combat.ts`.
+
+**Fists (40.12):** with nothing in hand, Fire punches: 14 damage to the nearest person within 1.8 m in a 90° swing, at most every 0.45 s, through no wall. Thrown at a run it also knocks them down. The server decides every hit (`combat.melee`). The number of the gun in hand puts it away.
+
+**Off your feet (40.11):** a car at run-over speed, a running punch or a fall of about 4 m or more throws you down: you slide, cannot move or shoot, and are up again after 1.6 s (`movement.downSeconds`). It is part of the shared movement step, so your own screen and the server agree.
+
+**Vaulting (40.9):** jumping while moving at a ledge up to 1.6 m (`movement.vaultHeight`) carries you just over its top, if there is room to stand.
 
 ## Death & respawn
-Drops carried cash as a bag; respawn at the hospital (`respawns` on the map, one bed per spot) after 5 s with 50 HP, unarmed; banked cash and vault progress kept. The 5 s spawn protection ends the moment its owner fires (no shooting from behind it). Kill bonus (`killBonus`, default $2,000, setting) goes to the killer's pocket, on top of whatever the victim drops.
+Drops carried cash as a bag; respawn at the hospital (`respawns` on the map, one bed per spot) after 5 s with 50 HP and the starter pistol; banked cash and vault progress kept. The 5 s spawn protection ends the moment its owner fires (no shooting from behind it). Kill bonus (`killBonus`, default $2,000, setting) goes to the killer's pocket, on top of whatever the victim drops.
 
 ## Cash flow
 Carrying: visible bag, −10% speed per $100k (cap −30%). **Banking** at one of 3 safehouses (4 s interaction, interrupted by damage). Scoreboard shows banked cash and kills.

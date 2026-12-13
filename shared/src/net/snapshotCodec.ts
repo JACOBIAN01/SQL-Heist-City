@@ -60,8 +60,8 @@ function toEntity(id: number, q: Quantised): EntityState {
   };
 }
 
-/** Header: tick u32, ackSeq u16, self (f32×3 position, i16×3 velocity in mm/s, flags u16, hp, weapon, ammo, vehicle u16), counts u8 ×2. */
-const SELF_BYTES = 12 + 6 + 5 + 2;
+/** Header: tick u32, ackSeq u16, self (f32×3 position, i16×3 velocity in mm/s, flags u16, hp, weapon, ammo, vehicle u16, down), counts u8 ×2. */
+const SELF_BYTES = 12 + 6 + 5 + 2 + 1;
 
 /** Car on the wire: id u16, look u8 (kind × 16 + variant), x z i16, yaw u16, steer i8, speed i16, driver u16. */
 const VEHICLE_BYTES = 14;
@@ -214,6 +214,7 @@ export class SnapshotEncoder {
     v.setUint8(o + 21, s.weapon);
     v.setUint8(o + 22, Math.min(255, s.ammo));
     v.setUint16(o + 23, s.vehicle, true);
+    v.setUint8(o + 25, s.down ?? 0);
     o += SELF_BYTES;
     const countAt = o;
     o += 2; // entity and removed counts, filled in below
@@ -344,6 +345,7 @@ export class SnapshotDecoder {
       weapon: r.u8(),
       ammo: r.u8(),
       vehicle: r.u16(),
+      down: r.u8(),
     };
     const count = r.u8();
     const removedCount = r.u8();

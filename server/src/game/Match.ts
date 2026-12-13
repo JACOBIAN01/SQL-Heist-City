@@ -19,7 +19,9 @@ import {
   aimOriginInto,
   newShotResult,
   bodyHeight,
+  RISE_STEPS,
   createBody,
+  knockDown,
   encodeBundle,
   encodeServerMessage,
   flagsWithWeapon,
@@ -133,6 +135,10 @@ const MAX_ID = 0xffff;
 /** How long (s) a gun stays up, as others see it, after a shot and after the aim button is let go. */
 const AIM_AFTER_SHOT_SEC = 1;
 const AIM_AFTER_AIM_SEC = 0.2;
+/** Height (m) a fist travels at: walls and counters above it stop a punch. */
+const PUNCH_HEIGHT = 1.3;
+/** Share of a car's speed passed on to somebody it hits. */
+const RUN_OVER_PUSH = 0.7;
 const ALL_BANK_TIERS = [1, 2, 3, 4, 5];
 
 /**
@@ -228,6 +234,7 @@ export class Match implements MatchApi {
         weapon: 0,
         ammo: 0,
         vehicle: 0,
+        down: 0,
       },
       entities: this.entityPool,
       removed: this.scratchRemoved,
@@ -549,7 +556,14 @@ export class Match implements MatchApi {
       player.giveWeapon(player.guardWeapon, this.combat.weapons[player.guardWeapon]?.magSize ?? 0);
       return;
     }
-    if (this.deps.map.unarmedStart && !alwaysArmed) return;
+    if (this.deps.map.unarmedStart && !alwaysArmed) {
+      // A holstered pistol with one magazine: enough to defend yourself, not to win a fight.
+      const starter = this.combat.weapons[this.combat.starterWeapon];
+      player.infiniteAmmo = false;
+      if (starter && !this.deps.map.noStarterGun && !this.heist.duels.enabled)
+        player.arsenal.set(this.combat.starterWeapon, starter.magSize);
+      return;
+    }
     const id = this.combat.sandboxWeapon;
     player.infiniteAmmo = true;
     player.giveWeapon(id, this.combat.weapons[id]?.magSize ?? 0);
@@ -781,7 +795,12 @@ export class Match implements MatchApi {
           z: person.body.z,
           y: person.body.y,
         });
-        if (damage > 0) this.damage(person, damage, driver);
+        if (damage <= 0) continue;
+        this.damage(person, damage, driver);
+        // Thrown the way the car was going, and up over the bonnet.
+        const { yaw, speed } = car.state;
+        const push = speed * RUN_OVER_PUSH;
+        this.knock(person, -Math.sin(yaw) * push, 4, -Math.cos(yaw) * push);
       }
     }
   }
@@ -824,8 +843,13 @@ export class Match implements MatchApi {
         else if (hasButton(command.buttons, Button.Aim)) this.raiseGun(player, AIM_AFTER_AIM_SEC);
       }
       // Tolerance: eight 1/60 s steps must exactly cover a 450 rpm cooldown despite float error.
-      if (hasButton(command.buttons, Button.Fire) && player.cooldown <= 1e-9) {
-        this.fire(player, command);
+      if (
+        hasButton(command.buttons, Button.Fire) &&
+        player.cooldown <= 1e-9 &&
+        player.body.down === 0
+      ) {
+        if (player.weaponId) this.fire(player, command);
+        else this.punch(player, command);
       }
     }
   }
@@ -916,6 +940,55 @@ export class Match implements MatchApi {
         (result.hit === 'head' ? this.combat.headshotMultiplier : 1);
       this.damage(victim, damage, shooter);
     }
+  }
+
+  /** Somebody goes flying. Practice targets are never simulated, so they would not get up. */
+  private knock(victim: Player, vx: number, vy: number, vz: number): void {
+    if (!victim.alive || victim.vehicleId !== 0 || this.isProtected(victim)) return;
+    if (victim.isDummy && !victim.isGuard) return;
+    knockDown(victim.body, vx, vy, vz, this.movement);
+  }
+
+  /**
+   * Fists: the nearest person within reach and roughly in front, where the puncher saw them, with
+   * no wall between. Thrown at a run it knocks them down.
+   */
+  private punch(player: Player, command: InputCommand): void {
+    if (this.heist.duels.enabled) return;
+    const { melee } = this.combat;
+    player.cooldown += melee.cooldownSec;
+    this.raiseGun(player, melee.cooldownSec);
+    const from = player.body;
+    const dirX = -Math.sin(command.yaw);
+    const dirZ = -Math.cos(command.yaw);
+    const targets = this.targetsFor(player, command, melee.reach);
+    const minCos = Math.cos((melee.arcDegrees * Math.PI) / 360);
+    let best: ShotTarget | undefined;
+    let bestAt = Infinity;
+    for (let i = 0; i < this.shotTargetCount; i++) {
+      const t = targets[i] as ShotTarget;
+      const dx = t.x - from.x;
+      const dz = t.z - from.z;
+      const d = Math.hypot(dx, dz);
+      if (d > melee.reach || d >= bestAt || Math.abs(t.y - from.y) > 1.2) continue;
+      if (d > 0.01 && (dx * dirX + dz * dirZ) / d < minCos) continue;
+      const chest = from.y + PUNCH_HEIGHT;
+      if (
+        d > 0.01 &&
+        raycastMap(this.collisionMap, from.x, chest, from.z, dx / d, 0, dz / d, d) !== undefined
+      )
+        continue;
+      best = t;
+      bestAt = d;
+    }
+    const victim = best ? this.players.get(best.id) : undefined;
+    this.broadcastQueued({ e: 'punch', by: player.id, target: victim?.id ?? 0 });
+    if (!victim) return;
+    // Landing one is an attack; swinging at the air (the click that starts the game) is not.
+    player.protectedUntilTick = 0;
+    this.damage(victim, melee.damage, player);
+    if (Math.hypot(from.vx, from.vz) >= melee.knockFromSpeed)
+      this.knock(victim, dirX * melee.knockSpeed, 2, dirZ * melee.knockSpeed);
   }
 
   /**
@@ -1109,6 +1182,7 @@ export class Match implements MatchApi {
       self.hp = player.hp;
       self.weapon = player.weaponWire;
       self.vehicle = player.vehicleId;
+      self.down = b.down;
       this.selectVehicles(player, counts);
       self.ammo = player.infiniteAmmo
         ? (this.combat.weapons[player.weaponId]?.magSize ?? 0)
@@ -1314,6 +1388,7 @@ export class Match implements MatchApi {
 export function flagsOf(player: Player, isProtected = false, aiming = false): number {
   let flags = 0;
   if (aiming) flags |= Flag.Aiming;
+  if (player.body.down > RISE_STEPS) flags |= Flag.Down;
   if (isProtected) flags |= Flag.Protected;
   if (player.body.crouching) flags |= Flag.Crouching;
   if (player.body.onGround) flags |= Flag.OnGround;

@@ -10,6 +10,7 @@ import {
   weaponToWire,
   type InputCommand,
 } from '@heist/shared';
+import { TUTORIAL_MAP } from '@heist/shared';
 import { Match } from '../game/Match';
 import { FakeConnection } from '../game/testing';
 import { ScriptedGateway, correctAnswer } from './testing';
@@ -68,11 +69,29 @@ function pullTrigger(match: Match, id: number, ticks: number): void {
 const shots = (c: FakeConnection) => c.of('event').filter((e) => e.event.e === 'shot').length;
 
 describe('starting gear', () => {
-  it('is empty hands on a heist map', () => {
-    const { join } = setup();
+  it('is a holstered pistol with one magazine on a heist map (40.13)', () => {
+    const { match, join } = setup();
     const a = join('A');
     expect(a.player.weaponId).toBe('');
-    expect(a.player.arsenal.size).toBe(0);
+    expect([...a.player.arsenal]).toEqual([['pistol', 12]]);
+    a.send({ t: 'equip', weapon: 'pistol' });
+    pullTrigger(match, a.player.id, 200);
+    expect(shots(a.connection)).toBe(12);
+    expect(a.player.ammo).toBe(0);
+  });
+
+  it('is nothing at all where the map teaches how to earn the first gun', () => {
+    const { join } = setup(TUTORIAL_MAP);
+    expect(join('A').player.arsenal.size).toBe(0);
+  });
+
+  it('can be put away again for fists', () => {
+    const { join } = setup();
+    const a = join('A');
+    a.send({ t: 'equip', weapon: 'pistol' });
+    a.send({ t: 'equip', weapon: '' });
+    expect(a.player.weaponId).toBe('');
+    expect(a.player.arsenal.has('pistol')).toBe(true);
   });
 
   it('is the endless sandbox rifle elsewhere', () => {
@@ -147,7 +166,7 @@ describe('unlocking guns', () => {
     expect(a.player.weaponId).toBe('pistol');
   });
 
-  it('takes the guns away on death, and a new life starts unarmed', async () => {
+  it('takes the guns away on death, and a new life starts with the holstered pistol', async () => {
     const { match, join } = setup();
     const a = join('A');
     const b = join('B', { x: 40, y: 0, z: 40 });
@@ -156,8 +175,12 @@ describe('unlocking guns', () => {
     for (let i = 0; i < 200 && !a.player.alive; i++) match.step();
     expect(a.player.alive).toBe(true);
     expect(a.player.weaponId).toBe('');
-    expect(a.player.arsenal.size).toBe(0);
-    expect(a.connection.jsonOf('arms').at(-1)).toEqual({ t: 'arms', owned: [], current: '' });
+    expect([...a.player.arsenal]).toEqual([['pistol', 12]]);
+    expect(a.connection.jsonOf('arms').at(-1)).toEqual({
+      t: 'arms',
+      owned: ['pistol'],
+      current: '',
+    });
   });
 });
 

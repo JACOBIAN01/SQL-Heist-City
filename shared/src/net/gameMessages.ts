@@ -76,6 +76,8 @@ export const Flag = {
   Carrying: 32,
   /** Aiming or just fired: the body faces the crosshair instead of where it runs (40.7). */
   Aiming: 256,
+  /** Knocked off their feet and not getting up yet (40.11). */
+  Down: 512,
 } as const;
 
 /** Spare flag bits that carry which gun a player holds (0 = none, 1–5 = WEAPON_IDS order) so others can draw it. */
@@ -113,6 +115,8 @@ export interface SelfState {
   readonly ammo: number;
   /** The vehicle this player is driving, 0 when on foot. */
   readonly vehicle: number;
+  /** Simulation steps left on the ground after a knockdown (0, the default: on your feet). */
+  readonly down?: number;
 }
 
 export interface EntityState {
@@ -186,6 +190,14 @@ export interface KillEvent {
   readonly victim: number;
 }
 
+/** Somebody swung a fist (40.12). */
+export interface PunchEvent {
+  readonly e: 'punch';
+  readonly by: number;
+  /** Player id hit, or 0 when it met only air. */
+  readonly target: number;
+}
+
 export interface PlayerJoinedEvent {
   readonly e: 'joined';
   readonly id: number;
@@ -197,7 +209,7 @@ export interface PlayerLeftEvent {
   readonly id: number;
 }
 
-export type GameEvent = ShotEvent | KillEvent | PlayerJoinedEvent | PlayerLeftEvent;
+export type GameEvent = ShotEvent | KillEvent | PunchEvent | PlayerJoinedEvent | PlayerLeftEvent;
 
 export interface EventMessage {
   readonly t: 'event';

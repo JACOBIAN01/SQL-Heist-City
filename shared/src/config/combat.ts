@@ -142,6 +142,29 @@ export const combatSettingsSchema = z.object({
    * unarmed and earn guns through SQL, so this goes away.
    */
   sandboxWeapon: z.string().default('rifle'),
+  /** Gun everyone starts a life with on heist maps, holstered, one magazine (40.13); empty for none. */
+  starterWeapon: z.string().default('pistol'),
+  /** Fists (40.12): free of SQL, judged by the server like every other hit. */
+  melee: z
+    .object({
+      damage: z.number().min(0).default(14),
+      /** From the middle of one body to the middle of the other, m. */
+      reach: z.number().positive().default(1.8),
+      /** Full width of the swing, degrees. */
+      arcDegrees: z.number().positive().max(360).default(90),
+      cooldownSec: z.number().positive().default(0.45),
+      /** Running at least this fast (m/s), a punch knocks the other person down. */
+      knockFromSpeed: z.number().positive().default(5.5),
+      knockSpeed: z.number().min(0).default(5),
+    })
+    .default({
+      damage: 14,
+      reach: 1.8,
+      arcDegrees: 90,
+      cooldownSec: 0.45,
+      knockFromSpeed: 5.5,
+      knockSpeed: 5,
+    }),
   /** Hit-box: an upright cylinder of this radius (m); the top `headHeight` metres is the head. */
   bodyRadius: z.number().positive().default(0.4),
   headHeight: z.number().positive().default(0.2),

@@ -30,10 +30,10 @@ export const interactMessageSchema = z.object({
 });
 export type InteractMessage = z.infer<typeof interactMessageSchema>;
 
-/** Hold a gun you own. */
+/** Hold a gun you own; an empty id puts it away (fists). */
 export const equipMessageSchema = z.object({
   t: z.literal('equip'),
-  weapon: z.string().min(1).max(30),
+  weapon: z.string().max(30),
 });
 export type EquipMessage = z.infer<typeof equipMessageSchema>;
 
