@@ -60,7 +60,11 @@ import { SettingsPanel } from './ui/settings/SettingsPanel';
 import { startSettings } from './settings/bootstrap';
 import { Coach } from './ui/hud/Coach';
 import { PhoneView } from './ui/phone/PhoneView';
+import { theme } from './theme/theme';
 import { Screens } from './ui/screens';
+import { CrewPlan } from './ui/moments/CrewPlan';
+import { Moments } from './ui/moments/Moments';
+import { OpeningRun } from './ui/moments/OpeningRun';
 import { bindingsFrom } from './input/Bindings';
 import { GamepadAdapter } from './input/GamepadAdapter';
 import { AimAssist, type AimTarget } from './input/AimAssist';
@@ -200,6 +204,7 @@ const MAP = mapById(tutorial ? 'tutorial' : (classMap ?? params.get('map') ?? 'c
 const INTERP_DELAY_MS = 100;
 const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
+renderer.domElement.classList.add('game-view');
 document.body.appendChild(renderer.domElement);
 
 const scene = new Scene();
@@ -463,6 +468,29 @@ let intelPins: readonly { id: number; x: number; z: number; label?: string }[] =
 const storyView = new StoryView(i18n);
 document.body.append(storyView.panel);
 const payoutView = new PayoutView(i18n);
+/** The payout table puts itself away after this long. */
+const PAYOUT_MS = 9_000;
+let payoutTimer: ReturnType<typeof setTimeout> | undefined;
+// The few big moments, and your part in the squad's heist (Phase 46).
+const moments = new Moments(i18n, (amount) => theme.money(amount));
+const crewPlan = new CrewPlan(i18n, () => squadView.role);
+document.body.append(moments.card.root, crewPlan.root);
+/** The player clicked into the game or pressed a key (some browsers refuse the mouse lock itself). */
+let engaged = false;
+renderer.domElement.addEventListener('click', () => (engaged = true), { once: true });
+window.addEventListener('keydown', () => (engaged = true), { once: true });
+/** Somebody new starts in the middle of a getaway, once (46.1); never where a test places you. */
+const opening = new OpeningRun({
+  storage,
+  allowed: !tutorial && !atParam,
+  ask: () => client.sendJson({ t: 'opening' }),
+  aim: (to) => {
+    objective = to && { x: to.x, y: 0, z: to.z };
+    jobBeacon.setTarget(objective);
+  },
+});
+/** You lie dead: the street goes grey until you are back. */
+let down = false;
 document.body.append(payoutView.panel);
 const boardView = new BoardView(i18n, (m) => client.sendJson(m));
 document.body.append(boardView.panel);
@@ -753,6 +781,7 @@ client.subscribe({
   },
   json: (message) => {
     if (challengeApi.handle(message) || interactions.handle(message)) return;
+    moments.handle(message);
     if (vehicleControls.handle(message)) return;
     if (message.t === 'vaults') {
       world.applyVaults(message.vaults);
@@ -840,15 +869,19 @@ client.subscribe({
     } else if (message.t === 'intel_pins') {
       intelPins = message.pins;
     } else if (message.t === 'scene') {
-      sceneView.play(message);
+      opening.after(() => sceneView.play(message));
     } else if (message.t === 'bark') {
       barkView.show(message.speaker, message.text, performance.now());
     } else if (message.t === 'story') {
       storyView.update(message);
     } else if (message.t === 'payout') {
-      pointer.release();
+      // Beside the action, not in its way: the round goes on (46.2).
       payoutView.show(message);
-    } else if (message.t === 'roadblocks') {
+      clearTimeout(payoutTimer);
+      payoutTimer = setTimeout(() => (payoutView.hidden = true), PAYOUT_MS);
+    } else if (message.t === 'crew') crewPlan.update(message);
+    else if (message.t === 'opening') opening.started(message.to);
+    else if (message.t === 'roadblocks') {
       roadblocks = message.posts;
     } else if (message.t === 'intel_guards') {
       intelGuards = message.guards;
@@ -914,6 +947,7 @@ client.subscribe({
     else if (message.t === 'loot') loot.apply(message.add, message.remove);
     else if (message.t === 'purse') {
       hud.setPurse(message.carried, message.banked);
+      opening.carrying(message.carried);
       carriedCash = message.carried;
       audio.onPurse(message.carried, message.banked);
       player.speedScale = message.speed;
@@ -1289,6 +1323,14 @@ renderer.setAnimationLoop((now) => {
   jobView.frame(now);
   ghostArt.update(performance.now());
   actsView.frame(now);
+  if ((engaged || !touch.root.hidden) && client.status === 'playing') opening.begin();
+  opening.update(frameMs / 1000);
+  moments.card.update(frameMs / 1000);
+  if (feedback.isAlive === down) {
+    down = !down;
+    document.body.classList.toggle('is-down', down);
+    if (down) moments.died();
+  }
   barkView.frame(now);
   vaultArt?.update(now / 1000, frameMs / 1000, (id) => vaultAlerts.isAlert(id, now / 1000));
   bankingProgress.update(now);
@@ -1482,6 +1524,7 @@ renderer.setAnimationLoop((now) => {
         pinned: true,
       })),
       ...police.markers(),
+      ...(crewPlan.door ? [objectiveMarker(crewPlan.door)] : []),
       ...(objective ? [objectiveMarker(objective)] : []),
     ];
     minimap.draw(here, markers, now / 1000);

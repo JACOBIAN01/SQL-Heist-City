@@ -73,7 +73,7 @@ export class Hud implements HudView {
     this.flash = h('div', { class: 'hud-flash' });
     this.feed = h('div', { class: 'hud-feed', attrs: { 'aria-live': 'polite' } });
     this.deadSub = h('div');
-    this.dead = h('div', { class: 'hud-dead' }, h('h1', { text: 'YOU DIED' }), this.deadSub);
+    this.dead = h('div', { class: 'hud-dead' }, h('h1', { text: 'OUT COLD' }), this.deadSub);
     this.dead.hidden = true;
     this.carriedText = h('b', { text: '$0' });
     this.bankedText = h('b', { text: '$0' });

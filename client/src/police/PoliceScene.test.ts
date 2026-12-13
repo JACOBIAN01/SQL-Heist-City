@@ -47,13 +47,13 @@ describe('PoliceScene', () => {
     expect(rotor).toHaveBeenLastCalledWith(undefined);
   });
 
-  it('shows an arrest until it is broken, and says what it cost', () => {
-    const { police, toast } = setup();
+  it('shows an arrest until it is broken or done', () => {
+    const { police } = setup();
     police.handle({ t: 'arrest', state: 'holding', seconds: 2.5 });
     expect(police.arrest.root.hidden).toBe(false);
     police.handle({ t: 'arrest', state: 'broken' });
     expect(police.arrest.root.hidden).toBe(true);
     police.handle({ t: 'arrest', state: 'arrested', lost: 1500 });
-    expect(toast).toHaveBeenCalledWith(expect.stringContaining('1,500'));
+    expect(police.arrest.root.hidden).toBe(true); // what it cost is on the big card (46.2)
   });
 });

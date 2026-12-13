@@ -58,10 +58,6 @@ export class PoliceScene {
         return true;
       case 'arrest':
         this.arrest.update(message);
-        if (message.state === 'arrested')
-          this.deps.toast(
-            this.i18n.t('arrest.done', { lost: (message.lost ?? 0).toLocaleString('en-US') }),
-          );
         return true;
       case 'spikes':
         this.spikes.show(message.strips);

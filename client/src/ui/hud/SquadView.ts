@@ -50,6 +50,11 @@ export class SquadView {
     return this.last?.members ?? [];
   }
 
+  /** Your role in the squad. */
+  get role(): SquadRole | null {
+    return this.last?.role ?? null;
+  }
+
   update(message: SquadMessage): void {
     this.last = message;
     this.draw();
