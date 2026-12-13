@@ -126,6 +126,7 @@ interface HeldSeat {
   readonly kills: number;
   readonly deaths: number;
   readonly arsenal: readonly (readonly [string, number])[];
+  readonly spare: readonly (readonly [string, number])[];
   readonly weaponId: string;
 }
 
@@ -232,6 +233,9 @@ export class Match implements MatchApi {
         ammo: 0,
         vehicle: 0,
         down: 0,
+        spare: 0,
+        cover: 0,
+        lean: 0,
       },
       entities: this.entityPool,
       removed: this.scratchRemoved,
@@ -288,6 +292,10 @@ export class Match implements MatchApi {
 
   get maxHp(): number {
     return this.combat.maxHp;
+  }
+
+  get spareMagazines(): number {
+    return this.combat.spareMagazines;
   }
 
   weaponSpec(id: string): WeaponSpec | undefined {
@@ -512,6 +520,7 @@ export class Match implements MatchApi {
       player.deaths = seat.deaths;
       player.arsenal.clear();
       for (const [gun, rounds] of seat.arsenal) player.arsenal.set(gun, rounds);
+      for (const [gun, rounds] of seat.spare) player.spare.set(gun, rounds);
       if (seat.weaponId && player.arsenal.has(seat.weaponId)) player.equip(seat.weaponId);
     }
     player.protectedUntilTick = this.tick + this.ticksFor(this.combat.spawnProtectionSec);
@@ -609,6 +618,7 @@ export class Match implements MatchApi {
         kills: leaving.kills,
         deaths: leaving.deaths,
         arsenal: [...leaving.arsenal],
+        spare: [...leaving.spare],
         weaponId: leaving.weaponId,
       });
     this.before.delete(id);
@@ -787,13 +797,22 @@ export class Match implements MatchApi {
       const car = this.cars.carOf(player);
       if (car) this.cars.drive(player, car, command);
       else {
-        stepBody(player.body, command, SIM_DT, this.collisionMap, this.movement, player.speedScale);
+        stepBody(
+          player.body,
+          command,
+          SIM_DT,
+          this.collisionMap,
+          this.movement,
+          player.speedScale,
+          this.vehicles.all(),
+        );
         pushBodyOutOfCars(player.body, this.movement, this.vehicles.all(), this.collisionMap);
       }
       player.yaw = command.yaw;
       player.pitch = command.pitch;
       player.lastAppliedSeq = command.seq;
       player.cooldown = Math.max(0, player.cooldown - SIM_DT);
+      this.reload(player, command);
       if (player.weaponWire !== 0) {
         if (hasButton(command.buttons, Button.Fire)) this.raiseGun(player, AIM_AFTER_SHOT_SEC);
         else if (hasButton(command.buttons, Button.Aim)) this.raiseGun(player, AIM_AFTER_AIM_SEC);
@@ -802,6 +821,7 @@ export class Match implements MatchApi {
       if (
         hasButton(command.buttons, Button.Fire) &&
         player.cooldown <= 1e-9 &&
+        player.reloadLeft === 0 &&
         player.body.down === 0
       ) {
         if (!player.weaponId) {
@@ -810,6 +830,16 @@ export class Match implements MatchApi {
           this.fire(player, command);
       }
     }
+  }
+
+  /** Changes the magazine when asked, or when the trigger is pulled on an empty one (42.5). */
+  private reload(player: Player, command: InputCommand): void {
+    const gun = this.combat.weapons[player.weaponId];
+    if (!gun) return;
+    player.stepReload(gun.magSize, SIM_DT);
+    const empty = hasButton(command.buttons, Button.Fire) && player.ammo <= 0;
+    if (empty || hasButton(command.buttons, Button.Reload))
+      player.startReload(gun.magSize, gun.reloadSec);
   }
 
   /** The gun is up for at least this long: everyone sees the player square to their aim. */
@@ -1168,6 +1198,9 @@ export class Match implements MatchApi {
       self.weapon = player.weaponWire;
       self.vehicle = player.vehicleId;
       self.down = b.down;
+      self.spare = player.infiniteAmmo ? 0 : player.spareRounds;
+      self.cover = b.cover;
+      self.lean = b.lean;
       this.selectVehicles(player, counts);
       self.ammo = player.infiniteAmmo
         ? (this.combat.weapons[player.weaponId]?.magSize ?? 0)
@@ -1330,6 +1363,7 @@ export function flagsOf(player: Player, isProtected = false, aiming = false): nu
   let flags = 0;
   if (aiming) flags |= Flag.Aiming;
   if (player.body.down > RISE_STEPS) flags |= Flag.Down;
+  if (player.reloadLeft > 0) flags |= Flag.Reloading;
   if (isProtected) flags |= Flag.Protected;
   if (player.body.crouching) flags |= Flag.Crouching;
   if (player.body.onGround) flags |= Flag.OnGround;

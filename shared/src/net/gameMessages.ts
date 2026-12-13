@@ -78,6 +78,8 @@ export const Flag = {
   Aiming: 256,
   /** Knocked off their feet and not getting up yet (40.11). */
   Down: 512,
+  /** Changing a magazine (42.5). */
+  Reloading: 1024,
 } as const;
 
 /** Spare flag bits that carry which gun a player holds (0 = none, 1–5 = WEAPON_IDS order) so others can draw it. */
@@ -117,6 +119,11 @@ export interface SelfState {
   readonly vehicle: number;
   /** Simulation steps left on the ground after a knockdown (0, the default: on your feet). */
   readonly down?: number;
+  /** Rounds in reserve for the gun in hand (42.5). */
+  readonly spare?: number;
+  /** In cover and leaning (42.2), as in `BodyState`. */
+  readonly cover?: number;
+  readonly lean?: number;
 }
 
 export interface EntityState {

@@ -435,8 +435,7 @@ function separateRects(
 /** Where the eye of somebody in a car is (m): the chase camera circles it, and their shots start there. */
 export const CAR_EYE_HEIGHT = 1.7;
 /** The part of a car that stops bullets, from the sills to the roof (m). */
-const HULL_BOTTOM = 0.2;
-const HULL_TOP = 1.3;
+export const CAR_HULL = { bottom: 0.2, top: 1.3 } as const;
 
 /**
  * Distance along a unit ray to a car's hull, or undefined when it misses or is further than
@@ -477,4 +476,4 @@ export function rayCar(
   );
 }
 
-const hull = { minX: 0, minY: HULL_BOTTOM, minZ: 0, maxX: 0, maxY: HULL_TOP, maxZ: 0 };
+const hull = { minX: 0, minY: CAR_HULL.bottom, minZ: 0, maxX: 0, maxY: CAR_HULL.top, maxZ: 0 };

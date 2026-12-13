@@ -20,6 +20,9 @@ export const ACTIONS = [
   'fire',
   'aim',
   'use',
+  'reload',
+  'cover',
+  'wheel',
   'tasks',
   'scoreboard',
   'map',
@@ -57,6 +60,9 @@ export const ACTION_LABELS: Readonly<Record<Action, string>> = {
   fire: 'Fire',
   aim: 'Aim',
   use: 'Use (lift, vault, car)',
+  reload: 'Reload',
+  cover: 'Take cover (toggle)',
+  wheel: 'Weapon wheel (hold)',
   tasks: 'Open the task list',
   scoreboard: 'Scoreboard (hold)',
   map: 'Full map',
@@ -94,6 +100,9 @@ export const DEFAULT_KEYS: Readonly<Record<Action, readonly string[]>> = {
   fire: ['Mouse0', 'KeyK'],
   aim: ['Mouse2'],
   use: ['KeyF'],
+  reload: ['KeyR'],
+  cover: ['KeyQ'],
+  wheel: ['KeyE'],
   tasks: ['Tab'],
   scoreboard: ['KeyB'],
   map: ['KeyM'],
@@ -110,7 +119,7 @@ export const DEFAULT_KEYS: Readonly<Record<Action, readonly string[]>> = {
   approach: ['KeyX'],
   review: ['KeyV'],
   mute: ['KeyN'],
-  radio: ['KeyR'],
+  radio: ['Period'],
   settings: ['KeyO'],
   weapon1: ['Digit1'],
   weapon2: ['Digit2'],
@@ -189,8 +198,10 @@ export const playerSettingsSchema = z.object({
     .object({
       deadzone: z.number().min(0.05).max(0.5).default(0.15),
       sensitivity: z.number().min(0.3).max(3).default(1),
+      /** Help with aiming on a controller or a touch screen; a mouse never gets any (42.4). */
+      aimAssist: z.boolean().default(true),
     })
-    .default({ deadzone: 0.15, sensitivity: 1 }),
+    .default({ deadzone: 0.15, sensitivity: 1, aimAssist: true }),
   touch: z
     .object({
       /** `auto` shows the controls on devices that report touch. */

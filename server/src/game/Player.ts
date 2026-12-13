@@ -54,6 +54,10 @@ export class Player {
   weaponWire = 0;
   /** Guns owned this life and the rounds left in each magazine. */
   readonly arsenal = new Map<string, number>();
+  /** Rounds in reserve per gun: what a magazine change takes from (42.5). */
+  readonly spare = new Map<string, number>();
+  /** Seconds of simulated time left changing the magazine, 0 when not. */
+  reloadLeft = 0;
   /** The Phase 5 sandbox rifle never runs dry. */
   infiniteAmmo = false;
   /** Seconds until the weapon can fire again; counts down in simulated time, not wall time. */
@@ -126,14 +130,53 @@ export class Player {
     return this.arsenal.get(this.weaponId) ?? 0;
   }
 
-  /** Takes a gun with a full magazine and holds it. */
-  giveWeapon(id: string, magSize: number): void {
+  /** Takes a gun with a full magazine (and `spare` rounds) and holds it. */
+  giveWeapon(id: string, magSize: number, spare = 0): void {
     this.arsenal.set(id, magSize);
+    this.spare.set(id, spare);
     this.equip(id);
+  }
+
+  /** Rounds in reserve for the held gun. */
+  get spareRounds(): number {
+    return this.spare.get(this.weaponId) ?? 0;
+  }
+
+  /** Whether an ammo refill would give the held gun anything. */
+  needsAmmo(magSize: number, spareMagazines: number): boolean {
+    return (
+      this.arsenal.has(this.weaponId) &&
+      (this.ammo < magSize || this.spareRounds < magSize * spareMagazines)
+    );
+  }
+
+  refill(magSize: number, spareMagazines: number): void {
+    if (!this.arsenal.has(this.weaponId)) return;
+    this.arsenal.set(this.weaponId, magSize);
+    this.spare.set(this.weaponId, Math.max(this.spareRounds, magSize * spareMagazines));
+    this.reloadLeft = 0;
+  }
+
+  /** Starts changing the magazine, if there is anything to change it for. */
+  startReload(magSize: number, seconds: number): void {
+    if (this.reloadLeft > 0 || this.infiniteAmmo || this.spareRounds <= 0) return;
+    if (this.ammo < magSize) this.reloadLeft = Math.max(1e-6, seconds);
+  }
+
+  /** Time passes; at the end the new magazine is in. */
+  stepReload(magSize: number, dtSeconds: number): void {
+    if (this.reloadLeft <= 0) return;
+    this.reloadLeft -= dtSeconds;
+    if (this.reloadLeft > 1e-9) return;
+    this.reloadLeft = 0;
+    const moved = Math.min(magSize - this.ammo, this.spareRounds);
+    this.spare.set(this.weaponId, this.spareRounds - moved);
+    this.arsenal.set(this.weaponId, this.ammo + moved);
   }
 
   /** Holds a gun already owned; false if it is not. */
   equip(id: string): boolean {
+    if (id !== this.weaponId) this.reloadLeft = 0; // a half-done change is lost
     if (id === '') {
       this.weaponId = '';
       this.weaponWire = 0;
@@ -148,6 +191,8 @@ export class Player {
   /** Back to empty hands (death, new life). */
   disarm(): void {
     this.arsenal.clear();
+    this.spare.clear();
+    this.reloadLeft = 0;
     this.weaponId = '';
     this.weaponWire = 0;
   }

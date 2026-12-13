@@ -59,7 +59,7 @@ export class ShopService implements InteractionHandler {
 
   private needsAmmo(player: Player): boolean {
     const spec = this.deps.match.weaponSpec(player.weaponId);
-    return spec !== undefined && player.arsenal.has(player.weaponId) && player.ammo < spec.magSize;
+    return spec !== undefined && player.needsAmmo(spec.magSize, this.deps.match.spareMagazines);
   }
 
   private atCounter(player: Player): boolean {

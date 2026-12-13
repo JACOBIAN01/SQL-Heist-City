@@ -1,5 +1,5 @@
 /** Bumped whenever the client/server wire protocol changes incompatibly. */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 export * from './questions/analytics';
 export * from './questions/coverage';
@@ -52,6 +52,7 @@ export * from './world/city/cityMaps';
 export * from './config/movement';
 export * from './sim/input';
 export * from './sim/movement';
+export * from './sim/cover';
 export * from './config/names';
 export * from './config/rewardIcons';
 export * from './config/vehicles';

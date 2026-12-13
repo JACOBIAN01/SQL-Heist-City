@@ -214,7 +214,7 @@ describe('server messages', () => {
       vehicles: [],
       vehiclesRemoved: [],
     });
-    bytes[1 + 4 + 2 + 26] = 200; // claim 200 entities that are not there (after the 24-byte self block)
+    bytes[1 + 4 + 2 + 29] = 200; // claim 200 entities that are not there (after the 29-byte self block)
     expect(() => decodeServerMessage(bytes)).toThrow(CodecError);
   });
 

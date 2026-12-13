@@ -1,6 +1,8 @@
 import { colliderGridFor } from '../world/ColliderGrid';
 import type { Aabb, GameMap } from '../world/map';
 import type { MovementSettings } from '../config/movement';
+import { stepCover } from './cover';
+import type { CarFootprint } from './vehicle';
 import { Button, SIM_HZ, hasButton, type InputCommand } from './input';
 
 /** Physical state that movement changes. Mutated in place: this is the hot path (no per-tick allocation). */
@@ -15,10 +17,26 @@ export interface BodyState {
   crouching: boolean;
   /** Simulation steps left on the ground after being knocked down; 0 on your feet. */
   down: number;
+  /** Back to a wall or a car (42.2): 0, or which way is out (see cover.ts). */
+  cover: number;
+  /** Leaning out of cover, cm along it; positive to the left of the way out. */
+  lean: number;
 }
 
 export function createBody(x: number, y: number, z: number): BodyState {
-  return { x, y, z, vx: 0, vy: 0, vz: 0, onGround: true, crouching: false, down: 0 };
+  return {
+    x,
+    y,
+    z,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    onGround: true,
+    crouching: false,
+    down: 0,
+    cover: 0,
+    lean: 0,
+  };
 }
 
 export function copyBody(from: BodyState, to: BodyState): void {
@@ -31,7 +49,11 @@ export function copyBody(from: BodyState, to: BodyState): void {
   to.onGround = from.onGround;
   to.crouching = from.crouching;
   to.down = from.down;
+  to.cover = from.cover;
+  to.lean = from.lean;
 }
+
+const NO_CARS: readonly CarFootprint[] = [];
 
 /** Most steps the wire can carry (one byte). */
 const MAX_DOWN_STEPS = 255;
@@ -46,6 +68,8 @@ export function knockDown(
   vz: number,
   cfg: MovementSettings,
 ): void {
+  body.cover = 0;
+  body.lean = 0;
   body.down = Math.min(MAX_DOWN_STEPS, Math.round(cfg.downSeconds * SIM_HZ));
   body.vx = vx;
   body.vy = Math.max(body.vy, vy);
@@ -103,6 +127,8 @@ export function stepBody(
   cfg: MovementSettings,
   /** Multiplies top speed: 1 normally, less when carrying cash (docs/gameplay.md). */
   speedScale = 1,
+  /** Cars to take cover behind (they are not in the map). */
+  cars: Iterable<CarFootprint> = NO_CARS,
 ): void {
   colliderGridFor(map).query(
     body.x - NEARBY_RADIUS,
@@ -118,14 +144,6 @@ export function stepBody(
     return;
   }
 
-  // Crouch: standing back up needs headroom.
-  const wantCrouch = hasButton(cmd.buttons, Button.Crouch);
-  if (wantCrouch) body.crouching = true;
-  else if (body.crouching && !hits(boxes, body.x, body.y, body.z, r, cfg.standHeight)) {
-    body.crouching = false;
-  }
-  const h = bodyHeight(body, cfg);
-
   // Wanted horizontal velocity from the stick, relative to where we face.
   const mx = cmd.moveX / 127;
   const my = cmd.moveY / 127;
@@ -138,15 +156,30 @@ export function stepBody(
     wx /= len;
     wz /= len;
   }
+  const cover = stepCover(body, cmd, wx, wz, dt, map, cars, cfg);
+
+  // Crouch: standing back up needs headroom.
+  const wantCrouch = cover ? cover.crouch : hasButton(cmd.buttons, Button.Crouch);
+  if (wantCrouch) body.crouching = true;
+  else if (body.crouching && !hits(boxes, body.x, body.y, body.z, r, cfg.standHeight)) {
+    body.crouching = false;
+  }
+  const h = bodyHeight(body, cfg);
+
   const speed =
     (body.crouching
       ? cfg.crouchSpeed
       : hasButton(cmd.buttons, Button.Sprint) && !hasButton(cmd.buttons, Button.Aim)
         ? cfg.sprintSpeed
         : cfg.walkSpeed) * speedScale;
-  const accel = (body.onGround ? cfg.groundAccel : cfg.airAccel) * dt;
-  body.vx = approach(body.vx, wx * speed, accel);
-  body.vz = approach(body.vz, wz * speed, accel);
+  if (cover) {
+    body.vx = cover.vx;
+    body.vz = cover.vz;
+  } else {
+    const accel = (body.onGround ? cfg.groundAccel : cfg.airAccel) * dt;
+    body.vx = approach(body.vx, wx * speed, accel);
+    body.vz = approach(body.vz, wz * speed, accel);
+  }
 
   // Vertical: jump, gravity.
   if (body.onGround && hasButton(cmd.buttons, Button.Jump) && !body.crouching) {

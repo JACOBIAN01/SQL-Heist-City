@@ -657,14 +657,13 @@ export class HeistController implements ArmsControl {
   giveWeapon(player: Player, id: string): void {
     const spec = this.match.weaponSpec(id);
     if (!spec) return;
-    player.giveWeapon(id, spec.magSize);
+    player.giveWeapon(id, spec.magSize, spec.magSize * this.match.spareMagazines);
     this.sendArms(player);
   }
 
   refillAmmo(player: Player): void {
     const spec = this.match.weaponSpec(player.weaponId);
-    if (spec && player.arsenal.has(player.weaponId))
-      player.arsenal.set(player.weaponId, spec.magSize);
+    if (spec) player.refill(spec.magSize, this.match.spareMagazines);
   }
 
   private sendArms(player: Player): void {

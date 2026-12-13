@@ -23,6 +23,8 @@ export interface MatchApi {
   /** Heist maps start everyone unarmed. */
   readonly unarmedStart: boolean;
   weaponSpec(id: string): WeaponSpec | undefined;
+  /** Spare magazines an earned gun comes with and a refill tops up to (42.5). */
+  readonly spareMagazines: number;
   /** Every gun's numbers (sent to each client on join). */
   readonly weapons: Readonly<Record<string, WeaponSpec>>;
   /** Re-reads combat settings the admin changed and tells every client (between rounds). */

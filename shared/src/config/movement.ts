@@ -10,6 +10,8 @@ export const movementSettingsSchema = z.object({
   walkSpeed: z.number().positive().default(4.2),
   sprintSpeed: z.number().positive().default(6.8),
   crouchSpeed: z.number().positive().default(2.0),
+  /** Sliding along a wall in cover (42.2). */
+  coverSpeed: z.number().positive().default(2.6),
   /** m/s² toward the wanted velocity on the ground / in the air. */
   groundAccel: z.number().positive().default(60),
   airAccel: z.number().positive().default(14),

@@ -39,7 +39,7 @@ export class GunRule implements TaskRule {
   }
 }
 
-/** `ammo:refill`: a full magazine for the gun in hand, allowed only when it is not already full. */
+/** `ammo:refill`: a full magazine and the spares for the gun in hand, refused when nothing is missing. */
 export class AmmoRule implements TaskRule {
   constructor(
     private readonly match: MatchApi,
@@ -52,7 +52,8 @@ export class AmmoRule implements TaskRule {
 
   check(player: Player): RejectReason | undefined {
     const spec = this.match.weaponSpec(player.weaponId);
-    if (!player.alive || !spec || player.ammo >= spec.magSize) return 'not_allowed';
+    if (!player.alive || !spec || !player.needsAmmo(spec.magSize, this.match.spareMagazines))
+      return 'not_allowed';
     return undefined;
   }
 
