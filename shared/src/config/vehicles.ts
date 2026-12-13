@@ -67,9 +67,11 @@ export type RunOverSettings = z.infer<typeof runOverSchema>;
  */
 export const trafficSettingsSchema = z.object({
   /** Cars on the roads; 0 switches traffic off. */
-  count: z.number().int().min(0).max(200).default(24),
+  count: z.number().int().min(0).max(200).default(32),
   /** Speed on an open road (m/s; 8 is about 30 km/h). */
   cruiseSpeed: z.number().positive().max(25).default(8),
+  /** Speed on the highway round the city (m/s). */
+  highwaySpeed: z.number().positive().max(30).default(15),
   /** How hard they brake for lights and cars ahead (m/s²). */
   comfortBrake: z.number().positive().max(20).default(5),
   /** Seconds each direction of a junction has a green light, and the pause between them with all red. */

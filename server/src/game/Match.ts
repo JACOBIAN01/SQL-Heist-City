@@ -265,6 +265,7 @@ export class Match implements MatchApi {
             deps.map.city,
             () => this.vehicleSettings.traffic,
             new SeededRng(`traffic:${deps.seed ?? 'match'}`),
+            1 / deps.settings.tickRate,
           )
         : undefined;
     this.cars = new CarSystem(this.carHost(), this.vehicles, vehicleSettings);

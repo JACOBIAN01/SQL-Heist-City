@@ -8,11 +8,13 @@ import {
   PROTOCOL_VERSION,
   laneCentre,
   mapById,
+  roadLines,
   type CityLayout,
   type GameMap,
   type VehicleSettings,
 } from '@heist/shared';
 import { Match } from './Match';
+import { laneOffset } from './TrafficSystem';
 import { FakeConnection } from './testing';
 
 const city = mapById('city') as GameMap;
@@ -46,15 +48,18 @@ function setup(options: Partial<VehicleSettings['traffic']> = {}, map: GameMap =
   return { match, join, seconds, traffic };
 }
 
-const lineOffset = layout.settings.streetWidth / 4;
 /** How far a car is from the centre of the nearest lane of a street it is on. */
 function laneError(x: number, z: number): number {
-  const lines = { x: layout.streetLinesX, z: layout.streetLinesZ };
+  const lines = roadLines(layout);
   let best = Infinity;
   for (const vertical of [true, false])
     for (let line = 0; line < (vertical ? lines.x : lines.z).length; line++)
       for (const dir of [1, -1] as const) {
-        const centre = laneCentre({ vertical, line, dir }, lines, lineOffset);
+        const centre = laneCentre(
+          { vertical, line, dir },
+          lines,
+          laneOffset(layout, { vertical, line, dir }),
+        );
         best = Math.min(best, Math.abs((vertical ? x : z) - centre));
       }
   return best;
@@ -76,21 +81,28 @@ describe('traffic (29.2)', () => {
         expect(Math.hypot(a.state.x - b.state.x, a.state.z - b.state.z)).toBeGreaterThan(10);
   });
 
-  it('drives cars that are near a player, and leaves the rest standing', () => {
+  it('drives cars that are near a player; others come back onto the road only in the haze', () => {
     const { join, seconds, traffic } = setup({ count: 40 });
-    const player = join({ x: 0, z: 0 });
-    const before = new Map(traffic().map((c) => [c.id, { x: c.state.x, z: c.state.z }]));
-    seconds(15);
-    const range = DEFAULT_VEHICLE_SETTINGS.traffic.activeRange;
-    let moved = 0;
-    for (const c of traffic()) {
-      const was = before.get(c.id) as { x: number; z: number };
-      const away = Math.hypot(was.x - player.body.x, was.z - player.body.z);
-      const travelled = Math.hypot(c.state.x - was.x, c.state.z - was.z);
-      if (away > range + 40) expect(travelled, `far car ${c.id}`).toBe(0);
-      else if (travelled > 3) moved++;
+    const { body } = join({ x: 0, z: 0 });
+    const was = new Map(traffic().map((c) => [c.id, { ...c.state }]));
+    let drove = 0;
+    let rejoined = 0;
+    for (let t = 0; t < 30; t++) {
+      seconds(1);
+      for (const c of traffic()) {
+        const last = was.get(c.id) as { x: number; z: number };
+        const step = Math.hypot(c.state.x - last.x, c.state.z - last.z);
+        was.set(c.id, { ...c.state });
+        if (step < 30) drove += step > 3 ? 1 : 0;
+        else {
+          rejoined++;
+          const away = Math.hypot(c.state.x - body.x, c.state.z - body.z);
+          expect(away, `car ${c.id}`).toBeGreaterThan(135 - 15); // a second of driving since
+        }
+      }
     }
-    expect(moved).toBeGreaterThan(2);
+    expect(drove).toBeGreaterThan(40);
+    expect(rejoined).toBeGreaterThan(3);
   });
 
   it('keeps to its lane while driving, including round turns', () => {
@@ -129,6 +141,27 @@ describe('traffic (29.2)', () => {
     expect(closest).toBeGreaterThan(2.5); // car footprints are about 1.8 × 4.2
   });
 
+  it('never jams: after minutes of driving, cars near the player still get about', () => {
+    const { join, seconds, traffic } = setup({ count: 40 });
+    join({ x: 0, z: 0 });
+    seconds(150);
+    const passed = new Map<number, number>();
+    const was = new Map(traffic().map((c) => [c.id, { ...c.state }]));
+    for (let t = 0; t < 60; t++) {
+      seconds(1);
+      for (const c of traffic()) {
+        const last = was.get(c.id) as { x: number; z: number };
+        const step = Math.hypot(c.state.x - last.x, c.state.z - last.z);
+        if (step < 30) passed.set(c.id, (passed.get(c.id) ?? 0) + step);
+        was.set(c.id, { ...c.state });
+      }
+    }
+    const near = traffic().filter((c) => Math.hypot(c.state.x, c.state.z) < 150);
+    const stuck = near.filter((c) => (passed.get(c.id) ?? 0) < 5);
+    expect(near.length).toBeGreaterThan(8);
+    expect(stuck.length).toBeLessThan(near.length / 4);
+  });
+
   it('stops for a red light: cars are seen standing still in front of junctions, and rarely run one', () => {
     const { join, seconds, traffic } = setup({ count: 40 });
     join({ x: 0, z: 0 });
@@ -162,7 +195,7 @@ describe('traffic (29.2)', () => {
     const { join, seconds, traffic, match } = setup({ count: 20, crashSeconds: 6 });
     join({ x: 0, z: 0 });
     seconds(10);
-    const car = traffic().find((c) => c.state.speed > 4);
+    const car = traffic().find((c) => c.state.speed > 5 && Math.hypot(c.state.x, c.state.z) < 120);
     if (!car) throw new Error('no car was moving');
     // Another car slams into it: its speed is taken away between its own moves.
     car.state.speed = 0;
