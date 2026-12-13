@@ -708,36 +708,36 @@ Walking, running, fighting and falling feel physical before anything is built on
 | 40.1 | Performance test on a typical student laptop (2020+, 8 GB) | frame rates recorded for a street, a bank and a firefight | ⛔ needs a typical student laptop from the owner |
 | 40.2 | Background loading: the game starts on the first 8 MB, the rest streams | play starts before the extra assets arrive | ✅ `BackgroundLoads`: one at a time once you are in the match, retried; bank furniture today, the new art of phases 41–47 as it lands |
 | 40.3 | Computer check before joining | a weak computer or software rendering is warned about, never blocked | ✅ `judgeComputer`: a note in the menu beside Practice; nobody is kept out |
-| 40.4 | Camera and body presentation out of `main.ts` | same behaviour, own classes with tests | 🟨 your own body is `OwnBody`, the camera's reactions `CameraFeel`; the car camera moves with 41.2 |
+| 40.4 | Camera and body presentation out of `main.ts` | same behaviour, own classes with tests | ✅ `OwnBody`, `CameraFeel`, `ChaseCamera` and `OwnCar`, each with tests |
 | 40.5 | Free camera | the mouse circles the character without turning it | ✅ the mouse circles a standing player (`BodyFacing`) |
 | 40.6 | Natural running: the body turns to where it runs; sprint in any direction | S runs toward the camera | ✅ the body turns and leans to where it runs, for you and everyone else; sprint works in every direction |
 | 40.7 | Aiming stance: the body faces the crosshair | others see the same stance | ✅ `Flag.Aiming` (protocol 6) shows others the stance; the chest stays on the crosshair while the legs step sideways or back (`legsFor`) |
 | 40.8 | Weight: turning, leaning, jump start and landing | starts, stops and landings read as physical | ✅ turning weight, lean and a landing animation; no separate jump start |
 | 40.9 | Vaulting low walls and ledges | client and server agree under simulated lag | ✅ in the shared movement step (`ledgeAhead`), so both sides agree; ledges up to 1.6 m |
 | 40.10 | Hit reactions and deaths; bodies stay for a while | nobody vanishes when killed | ✅ a flinch on every hit; `FallenBodies` keeps up to eight bodies for 20 s |
-| 40.11 | Knockdowns from cars, explosions and long falls | you tumble, then get up | 🟨 cars, running punches and falls of 4 m; explosions arrive with 41.4 |
+| 40.11 | Knockdowns from cars, explosions and long falls | you tumble, then get up | ✅ cars, running punches, falls of 4 m, explosions, being pulled or jumping out of a car |
 | 40.12 | Punching, free of SQL | the server decides every hit | ✅ `combat.melee`, judged by the server; a running punch knocks down |
 | 40.13 | Starter pistol with one magazine | everyone spawns able to defend themselves | ✅ holstered pistol, 12 rounds, every life; none in the tutorial |
 | 40.14 | Camera punch: recoil, shake, sprint view | softened by "less motion" | ✅ `CameraFeel`: recoil, shake, wider view at a sprint; 15% of it with less motion |
 | 40.15 | Playtest with five or more people | most say moving and fighting feel like GTA | ⛔ needs players |
 
 ---
-## Phase 41 — Cars  ⬜
+## Phase 41 — Cars  🟨 (done, not yet played by a group)
 Driving is fun with no goal at all.
 
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 41.1 | Sideways grip: handbrake drifts and weight | same result on client and server | ⬜ |
-| 41.2 | Chase camera: free look, speed-based view, shake | mouse looks around while driving | ⬜ |
-| 41.3 | Tyre smoke, skid marks, exhaust and sparks | drawn locally, at budget | ⬜ |
-| 41.4 | Car damage, smoke, fire and explosions | server-owned health; an explosion hurts those near it | ⬜ |
-| 41.5 | Passengers | a squad fits in one car | ⬜ |
-| 41.6 | Shooting from cars | drivers and passengers can fire, server-judged | ⬜ |
-| 41.7 | Carjacking and bailing out at speed | traffic cars can be taken; jumping out hurts | ⬜ |
-| 41.8 | Motorbikes | a fast, fragile two-wheeler | ⬜ |
+| 41.1 | Sideways grip: handbrake drifts and weight | same result on client and server | ✅ `grip` in the shared car step: the handbrake or too much speed in a turn lets the car slide; checked in the game |
+| 41.2 | Chase camera: free look, speed-based view, shake | mouse looks around while driving | ✅ `ChaseCamera`: the mouse looks round, the view swings back when left alone; further back and wider with speed |
+| 41.3 | Tyre smoke, skid marks, exhaust and sparks | drawn locally, at budget | ✅ `CarEffects` and `StreetEffects`: three pooled draw calls, nothing sent |
+| 41.4 | Car damage, smoke, fire and explosions | server-owned health; an explosion hurts those near it | ✅ `CarSystem`: crashes and bullets take car health, at 0 it burns 5 s and blows up; a wreck is replaced after 40 s |
+| 41.5 | Passengers | a squad fits in one car | ✅ squad-mates take the free seats (4, or 2 in a sports car or on a bike) |
+| 41.6 | Shooting from cars | drivers and passengers can fire, server-judged | ✅ pistol and SMG out of the window, wider on the move; a car stops bullets |
+| 41.7 | Carjacking and bailing out at speed | traffic cars can be taken; jumping out hurts | ✅ strangers are pulled out below 5 m/s; jumping out above 4 m/s throws and hurts |
+| 41.8 | Motorbikes | a fast, fragile two-wheeler | ✅ built in code (the car pack has none); its rider is in plain sight and thrown off in a crash |
 
 ---
-## Phase 42 — Gunfights  ⬜
+## Phase 42 — Gunfights  🟦
 Every shot lands with weight.
 
 | # | Subphase | Done when | Status |

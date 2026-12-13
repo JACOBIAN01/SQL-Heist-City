@@ -87,6 +87,7 @@ Tier 1 ≈ 30–60 s, tier 5 ≈ 4–6 min. Admin analytics show real medians; t
 **Physics:** `stepVehicle` (`shared/src/sim/vehicle.ts`) is shared and deterministic like `stepBody`, so the server can own cars in 8.8 and clients can predict them.
 - **Steering:** a bicycle model: yaw rate = speed · tan(wheel angle) / wheelbase. The wheels turn toward the stick at `steerSpeed`, and the full lock shrinks to `highSpeedSteer` at top speed.
 - **Pedals:** pressing against the motion brakes first, then drives the other way. Coasting slows the car; Jump is the handbrake.
+- **Sliding (41.1):** the tyres can take away `grip` m/s² of sideways speed; a turn that asks for more, or the handbrake above 4 m/s (`slideGrip`), lets the car slide, its nose swinging round faster. Within the grip a car simply follows its nose.
 - **Collision:** the car's footprint (an oriented rectangle) is pushed out of map boxes by the separating-axis test.
   - Boxes lower than 0.3 m (kerbs) are driven over.
   - A head-on hit bounces the car back with `bounce` × its speed.
@@ -101,17 +102,20 @@ Tier 1 ≈ 30–60 s, tier 5 ≈ 4–6 min. Admin analytics show real medians; t
 | sedan | 20 m/s (72 km/h) | 7 m/s² | 16 m/s² | 0.6 rad | 4.2 × 1.8 m |
 | sports | 26 m/s | 10 | 20 | 0.55 | 4.0 × 1.85 |
 | suv | 17 m/s | 6 | 14 | 0.6 | 4.2 × 2.1 |
+| motorbike | 29 m/s | 12 | 20 | 0.6 | 2.1 × 0.8 |
 
-**Models:** Quaternius *Cars* (CC0): NormalCar1/2, Taxi and Cop are sedans; SportsCar and SportsCar2 are sports; SUV is an SUV (`CAR_KIND`, client). The pack has no motorbike, which 8.9 must find or build.
+**Models:** Quaternius *Cars* (CC0): NormalCar1/2, Taxi and Cop are sedans; SportsCar and SportsCar2 are sports; SUV is an SUV (`CAR_KIND`, client). The pack has no motorbike, so it is built from simple shapes in code (`motorbike.ts`); about one parking space in seven holds one.
 
 **Getting in and out (8.8):** every car belongs to the server.
 - **Parked cars:** the city parks about 50 cars along the kerbs (`parkedCarChance` per slot, facing the traffic on that side, clear of the lane spawns). They are back in their spots at the start of each round.
-- **Driving:** F next to an empty car (within 1.6 m of its body) gets in; F again gets out, if the car is going no faster than 4 m/s and there is room by a door, behind or in front. While you drive, your movement input drives the car on the server, and your client predicts it (`PredictedVehicle`, reconciled each snapshot like on foot).
-- **The driver:** sits in the car. Other players do not see the body, but bullets still find it; you cannot shoot or use a lift, vault or safehouse from the wheel. Dying or leaving frees the car, which rolls to a stop.
+- **Driving:** F next to an empty car (within 1.6 m of its body) gets in; F again gets out where there is room by a door, behind or in front. F at a car the city or a stranger drives takes it: below 5 m/s (`jackMaxSpeed`) the driver is pulled out onto the road. F at a squad-mate's car takes the next free seat. Getting out above 4 m/s is jumping out: you are thrown along the road and lose `bailDamage` health per m/s over it. While you drive, your movement input drives the car on the server, and your client predicts it (`PredictedVehicle`, reconciled each snapshot like on foot).
+- **The driver:** sits in the car. Other players do not see the body, but bullets still find it, weakened by the door (`damage.occupantShare`). From any seat you can fire a pistol or an SMG (`driveBy`), 1.6 times less accurately; you cannot use a lift, vault or safehouse from the wheel. Dying or leaving frees the car, which rolls to a stop.
 - **Crashes:** cars shove each other: a head-on hit bounces the moving car back and pushes the other.
+- **Damage (41.4):** a car has hit points. Losing more than 5 m/s in a knock, and bullets, take some; it smokes below 45 %, and at none it burns for 5 s and blows up. The blast hurts and throws everybody within 8 m who is not behind a wall, damages the cars beside it, and counts as the doing of whoever last hurt the car. Nobody sits through it. A wreck is replaced by a new car at its parking spot after 40 s, once nobody is near. All of it is `VehicleSettings.damage`, decided by the server (`CarSystem`).
+- **Motorbikes (41.8):** the fastest thing on the street with the least health; a crash of 9 m/s or more throws everybody off.
 - **Drawing:** a car standing still is drawn as one merged mesh (one draw call); a moving one has steering and rolling wheels. Cars further than 110 m are not drawn.
 
-Cars are solid to people on foot: after each movement step a body is pushed out of any car footprint it overlaps (`pushBodyOutOfCars`, shared by the server and client prediction), losing the speed it had into the car. A car rolling into someone shoves them aside, never into a wall (that push is skipped). Bodies on an upper floor (y ≥ 1.4 m) ignore cars. Not yet: running people over (no damage from cars) and car damage.
+Cars are solid to people on foot: after each movement step a body is pushed out of any car footprint it overlaps (`pushBodyOutOfCars`, shared by the server and client prediction), losing the speed it had into the car. A car rolling into someone shoves them aside, never into a wall (that push is skipped). Bodies on an upper floor (y ≥ 1.4 m) ignore cars. 
 
 ## Hearing (Phase 8.10)
 Sound is information. Gunshots carry 220 m and stay loud for 18 m, so a fight is heard streets away and roughly where it is. Footsteps carry only 28 m, and crouching makes them a third as loud: sneaking up works. A cracked vault lock rings that bank's alarm for 18 s, out to 160 m, which tells everyone nearby that a vault is being worked. All of these numbers are in `shared/src/config/audio.ts`. Design and code: frontend.md "Audio".
