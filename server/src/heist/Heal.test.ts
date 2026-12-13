@@ -3,10 +3,11 @@ import {
   DEFAULT_COMBAT_SETTINGS,
   DEFAULT_HEIST_SETTINGS,
   DEFAULT_MATCH_SETTINGS,
+  Flag,
   HEIST_MAP,
   PROTOCOL_VERSION,
 } from '@heist/shared';
-import { Match } from '../game/Match';
+import { Match, flagsOf } from '../game/Match';
 import { FakeConnection } from '../game/testing';
 import { ScriptedGateway, correctAnswer } from './testing';
 
@@ -35,7 +36,7 @@ function setup(hp = 40) {
     await new Promise((resolve) => setImmediate(resolve));
     return connection.jsonOf('challenge')[0]?.result;
   };
-  return { player: r.player, gateway, solve, request, match };
+  return { player: r.player, connection, gateway, solve, request, match };
 }
 
 describe('heal tasks', () => {
@@ -45,6 +46,24 @@ describe('heal tasks', () => {
     expect(s.player.hp).toBe(60);
     await s.solve('medium');
     expect(s.player.hp).toBe(100); // 60 + 50, capped at max HP
+  });
+
+  it('shows everybody the phone while a question is open, and the healing when it is right (45)', async () => {
+    const s = setup(40);
+    s.gateway.answer = (raw) => ({
+      t: 'challenge',
+      ref: raw.ref,
+      now: 0,
+      result: { ok: true, challenge: { id: 'c', rewardKey: 'heal:small' } as never },
+    });
+    await s.request('small');
+    expect(s.player.onPhone).toBe(true);
+    expect(flagsOf(s.player) & Flag.Phone).toBe(Flag.Phone);
+    await s.solve('small');
+    expect(s.player.onPhone).toBe(false);
+    expect(s.connection.jsonOf('solved')).toEqual([
+      { t: 'solved', id: s.player.id, what: 'health' },
+    ]);
   });
 
   it('a struggling student, eased by skill scaling, heals a little less (16.7)', async () => {

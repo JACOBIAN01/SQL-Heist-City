@@ -124,6 +124,14 @@ export interface ArrestMessage {
   readonly lost?: number;
 }
 
+/** Somebody's answer was right and the world shows it (45.3). Vault locks show themselves. */
+export interface SolvedMessage {
+  readonly t: 'solved';
+  readonly id: number;
+  /** `supplies`: a gun or ammo is on its way; `health`: they patched themselves up. */
+  readonly what: 'supplies' | 'health';
+}
+
 /** Every strip of spikes on the streets (44.5), whenever that changes. `yaw` 0 lies along x. */
 export interface SpikesMessage {
   readonly t: 'spikes';
@@ -969,6 +977,7 @@ export type HeistServerMessage =
   | PoliceMessage
   | WitnessMessage
   | ArrestMessage
+  | SolvedMessage
   | SpikesMessage
   | HelicoptersMessage
   | ShopMessage

@@ -1381,6 +1381,7 @@ export function flagsOf(player: Player, isProtected = false, aiming = false): nu
   if (aiming) flags |= Flag.Aiming;
   if (player.body.down > RISE_STEPS) flags |= Flag.Down;
   if (player.reloadLeft > 0) flags |= Flag.Reloading;
+  if (player.onPhone) flags |= Flag.Phone;
   if (isProtected) flags |= Flag.Protected;
   if (player.body.crouching) flags |= Flag.Crouching;
   if (player.body.onGround) flags |= Flag.OnGround;

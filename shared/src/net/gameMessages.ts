@@ -80,6 +80,8 @@ export const Flag = {
   Down: 512,
   /** Changing a magazine (42.5). */
   Reloading: 1024,
+  /** On the phone: working on a question (45.2). Others see it, and that it is a good moment. */
+  Phone: 2048,
 } as const;
 
 /** Spare flag bits that carry which gun a player holds (0 = none, 1–5 = WEAPON_IDS order) so others can draw it. */

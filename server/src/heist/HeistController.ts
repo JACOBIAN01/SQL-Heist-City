@@ -15,6 +15,7 @@ import {
   type SetLookMessage,
   type SkillAdjust,
   type RejectReason,
+  type SolvedMessage,
 } from '@heist/shared';
 import type { Player } from '../game/Player';
 import { AmmoRule, GunRule, type ArmsControl } from './ArmsRules';
@@ -63,6 +64,13 @@ import type { Vault } from './Vault';
 import { VaultLockRule } from './VaultLockRule';
 import { VaultRegistry } from './VaultRegistry';
 import type { MatchApi } from './MatchApi';
+
+/** Rewards the street can see being delivered. */
+const SHOWN_AS: Readonly<Record<string, SolvedMessage['what']>> = {
+  gun: 'supplies',
+  ammo: 'supplies',
+  heal: 'health',
+};
 
 /**
  * The heist rules of a match, behind the JSON messages. The match calls in;
@@ -572,7 +580,7 @@ export class HeistController implements ArmsControl {
    * over, and they start again at the hospital. Milder than dying, where all of the cash is lost.
    */
   private arrested(player: Player): void {
-    this.openTasks.delete(player.key);
+    this.setTask(player, undefined);
     this.banking.cancel(player, 'died');
     this.challenges?.playerDied?.(player.key);
     this.police.clear(player);
@@ -589,7 +597,7 @@ export class HeistController implements ArmsControl {
   /** A player died: what they carried drops where they fell. */
   onDeath(victim: Player, killer?: Player): void {
     this.streaks.broke(victim.key);
-    this.openTasks.delete(victim.key);
+    this.setTask(victim, undefined);
     this.banking.cancel(victim, 'died');
     this.police.clear(victim); // dying clears the record
     this.jobs.fail(victim);
@@ -894,7 +902,7 @@ export class HeistController implements ArmsControl {
 
   /** A player left: their challenge state goes with them. */
   onLeave(player: Player): void {
-    this.openTasks.delete(player.key);
+    this.setTask(player, undefined);
     this.duels.onLeave(player);
     this.police.clear(player);
     this.caches.forget(player);
@@ -997,15 +1005,15 @@ export class HeistController implements ArmsControl {
           this.chargeHint(player, reply.result.hint.cost, reply.result.hint.costMode);
         if (reply.t === 'challenge' && reply.result.ok) {
           this.issuedAt.set(player.key, reply.now);
-          this.openTasks.set(player.key, reply.result.challenge.rewardKey);
+          this.setTask(player, reply.result.challenge.rewardKey);
         }
-        if (reply.t === 'challenge_abandoned') this.openTasks.delete(player.key);
+        if (reply.t === 'challenge_abandoned') this.setTask(player, undefined);
         if (reply.t === 'challenge_result' && reply.result.status === 'wrong')
           this.streaks.broke(player.key);
         if (reply.t === 'challenge_result' && reply.result.status === 'correct') {
           const { rewardKey, target } = reply.result;
-          this.tasks.find(rewardKey)?.grant(player, rewardKey, target);
-          this.openTasks.delete(player.key);
+          this.reward(player, rewardKey, target);
+          this.setTask(player, undefined);
           if (!rewardKey.startsWith('duel:')) this.payStreak(player);
           const issued = this.issuedAt.get(player.key);
           this.issuedAt.delete(player.key);
@@ -1049,10 +1057,9 @@ export class HeistController implements ArmsControl {
           this.match.reportAnomaly(player, 'bad_cheat_code');
       }
       const passed = out.passed;
-      if (passed && out.payReward !== false)
-        this.tasks.find(passed.rewardKey)?.grant(player, passed.rewardKey, passed.target);
+      if (passed && out.payReward !== false) this.reward(player, passed.rewardKey, passed.target);
       if (passed) {
-        this.openTasks.delete(player.key);
+        this.setTask(player, undefined);
         this.issuedAt.delete(player.key);
         this.events.publish({ type: 'task_cheated', player, rewardKey: passed.rewardKey });
       }
@@ -1083,6 +1090,20 @@ export class HeistController implements ArmsControl {
   private readonly stealth = new Set<Player>();
   readonly shop: ShopService;
   readonly upgrades: UpgradeSystem;
+  /** Gives what the question was for, and lets everybody see it arrive (45.3). */
+  private reward(player: Player, rewardKey: string, target: string | null): void {
+    this.tasks.find(rewardKey)?.grant(player, rewardKey, target);
+    const what = SHOWN_AS[rewardKey.split(':')[0] ?? ''];
+    if (what) this.match.broadcastJson({ t: 'solved', id: player.id, what });
+  }
+
+  /** Which question a player has open, if any: their squad reads it, and everybody sees the phone. */
+  private setTask(player: Player, rewardKey: string | undefined): void {
+    if (rewardKey) this.openTasks.set(player.key, rewardKey);
+    else this.openTasks.delete(player.key);
+    player.onPhone = rewardKey !== undefined;
+  }
+
   private readonly streaks = new StreakKeeper();
   /** The reward each player has open in the SQL pop-up (shown to their squad). */
   private readonly openTasks = new Map<string, string>();

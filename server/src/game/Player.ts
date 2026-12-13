@@ -58,6 +58,8 @@ export class Player {
   readonly spare = new Map<string, number>();
   /** Seconds of simulated time left changing the magazine, 0 when not. */
   reloadLeft = 0;
+  /** Has a question open on the phone (45.2). */
+  onPhone = false;
   /** The Phase 5 sandbox rifle never runs dry. */
   infiniteAmmo = false;
   /** Seconds until the weapon can fire again; counts down in simulated time, not wall time. */
