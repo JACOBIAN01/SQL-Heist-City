@@ -28,6 +28,7 @@ describe('the car file', () => {
 
   it('has a body and three wheels per car, wheels pivoting at their axles', () => {
     for (const template of cars.templates.values()) {
+      if (template.name === 'Motorbike') continue; // not from the file, and it has two
       for (const name of ['body', 'wheel_fl', 'wheel_fr', 'wheels_back'])
         expect(template.getObjectByName(`${template.name}_${name}`), name).toBeDefined();
       const fl = template.getObjectByName(`${template.name}_wheel_fl`) as Object3D;

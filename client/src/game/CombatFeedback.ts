@@ -1,11 +1,14 @@
 import {
+  CAR_EYE_HEIGHT,
   Flag,
   SIM_DT,
   aimDirection,
   aimOrigin,
   hasButton,
   Button,
+  rayCar,
   raycastMap,
+  type CarFootprint,
   type CombatSettings,
   type GameEvent,
   type GameMap,
@@ -40,6 +43,8 @@ export interface CombatFeedbackDeps {
   readonly myId: () => number;
   readonly myName: () => string;
   readonly nameOf: (id: number) => string;
+  /** Cars, which stop bullets. */
+  readonly cars?: () => Iterable<CarFootprint>;
   /** Last drawn position of another player, to start their trail from. */
   readonly positionOf: (id: number) => Vec3 | undefined;
 }
@@ -94,6 +99,13 @@ export class CombatFeedback {
   onLocalCommand(
     command: InputCommand,
     body: { x: number; y: number; z: number; crouching: boolean; down?: number },
+    /** Firing out of a car: its state, and the guns that fit through its window. */
+    car?: {
+      readonly state: unknown;
+      readonly x: number;
+      readonly z: number;
+      readonly guns: readonly string[];
+    },
   ): void {
     const id = this.weaponId;
     const weapon = this.deps.weapons
@@ -104,6 +116,7 @@ export class CombatFeedback {
     this.cooldown = Math.max(0, this.cooldown - SIM_DT);
     if (!this.alive || body.down) return;
     if (!hasButton(command.buttons, Button.Fire) || this.cooldown > 1e-9) return;
+    if (car && !car.guns.includes(id ?? '')) return;
     if (!id) {
       this.cooldown += this.deps.combat.melee.cooldownSec;
       this.deps.onLocalPunch?.();
@@ -119,7 +132,9 @@ export class CombatFeedback {
     this.deps.onLocalShot?.(id ?? '');
     this.cooldown += 60 / weapon.rpm;
 
-    const origin = aimOrigin(body, command.yaw, this.deps.movement);
+    const origin = car
+      ? { x: car.x, y: CAR_EYE_HEIGHT, z: car.z }
+      : aimOrigin(body, command.yaw, this.deps.movement);
     const dir = aimDirection(command.yaw, command.pitch);
     const wall = raycastMap(
       this.map,
@@ -131,7 +146,12 @@ export class CombatFeedback {
       dir.z,
       weapon.range,
     );
-    const length = wall ?? weapon.range;
+    let length = wall ?? weapon.range;
+    for (const other of this.deps.cars?.() ?? []) {
+      if (other.state === car?.state) continue;
+      const d = rayCar(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, other, length);
+      if (d !== undefined) length = Math.min(length, d);
+    }
     // Start a little ahead of and below the eye so the trail appears to leave the gun.
     this.deps.tracers.add(
       { x: origin.x + dir.x * 0.8, y: origin.y - 0.25 + dir.y * 0.8, z: origin.z + dir.z * 0.8 },

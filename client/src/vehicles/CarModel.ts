@@ -1,7 +1,7 @@
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MeshStandardMaterial } from 'three';
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Object3D } from 'three';
-import type { VehicleState } from '@heist/shared';
+import type { VehicleSpec, VehicleState } from '@heist/shared';
 import { createBakedColourMaterial } from '../render/bakedColourMaterial';
 
 /** Wheel nodes in the car file are `<car>_<part>` (tools/city/build-cars.mjs); their origins are the axles. */
@@ -30,6 +30,21 @@ function plain(source: BufferGeometry): BufferGeometry {
   }
   if (source.index) out.setIndex(Array.from(source.index.array as ArrayLike<number>));
   return out;
+}
+
+/** A motorbike leans into a turn at most this far (rad); a car's body rolls out of it at most that. */
+const MAX_LEAN = 0.65;
+const MAX_ROLL = 0.045;
+
+/** How far a car is tipped to the side (rad, positive to its left) by the turn it is in. */
+export function rollOf(
+  state: Pick<VehicleState, 'speed' | 'steer' | 'slide'>,
+  spec: Pick<VehicleSpec, 'wheelBase' | 'throwsRiderAt'>,
+): number {
+  // Sideways pull of the turn, in g; positive in a left turn.
+  const pull = (state.speed * Math.abs(state.speed) * Math.tan(state.steer)) / spec.wheelBase / 9.8;
+  if (spec.throwsRiderAt > 0) return Math.max(-MAX_LEAN, Math.min(MAX_LEAN, Math.atan(pull * 0.5)));
+  return -Math.max(-MAX_ROLL, Math.min(MAX_ROLL, pull * 0.02));
 }
 
 /** One merged geometry per car model (body and wheels together), shared by every parked copy. */
@@ -114,9 +129,10 @@ export class CarModel {
     state: Pick<VehicleState, 'x' | 'z' | 'yaw' | 'steer'>,
     distance: number,
     moving = distance !== 0,
+    roll = 0,
   ): void {
     this.object.position.set(state.x, 0, state.z);
-    this.object.rotation.y = state.yaw;
+    this.object.rotation.set(0, state.yaw, roll, 'YXZ');
     this.jointed.visible = moving;
     this.still.visible = !moving;
     if (!moving) return;

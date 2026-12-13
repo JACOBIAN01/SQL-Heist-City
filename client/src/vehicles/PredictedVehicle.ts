@@ -9,7 +9,7 @@ import {
   type VehicleState,
   type VehicleWire,
 } from '@heist/shared';
-import type { CarModel } from './CarModel';
+import { rollOf, type CarModel } from './CarModel';
 
 /** A correction bigger than this (m) is a jump (a crash the client did not see): snap. */
 const SNAP_DISTANCE = 3;
@@ -46,6 +46,7 @@ export class PredictedVehicle {
       yaw: server.yaw,
       speed: server.speed,
       steer: server.steer,
+      slide: server.slide,
     };
     this.previous = { ...this.state };
     this.drawn = { x: server.x, z: server.z };
@@ -55,12 +56,16 @@ export class PredictedVehicle {
     this.map = map;
   }
 
-  /** One fixed step from local input; the command is kept until the server confirms it. */
-  predict(command: InputCommand): void {
+  /**
+   * One fixed step from local input; the command is kept until the server confirms it. Returns the
+   * speed (m/s) lost to whatever the car hit.
+   */
+  predict(command: InputCommand): number {
     Object.assign(this.previous, this.state);
-    stepVehicle(this.state, controlsOf(command), SIM_DT, this.map, this.spec);
+    const lost = stepVehicle(this.state, controlsOf(command), SIM_DT, this.map, this.spec);
     this.pending.push(command);
     if (this.pending.length > MAX_PENDING) this.pending.shift();
+    return lost;
   }
 
   /** Rewind to the server's car after command `ackSeq` and replay the rest. */
@@ -73,6 +78,7 @@ export class PredictedVehicle {
       yaw: server.yaw,
       speed: server.speed,
       steer: server.steer,
+      slide: server.slide,
     });
     for (const c of this.pending)
       stepVehicle(this.state, controlsOf(c), SIM_DT, this.map, this.spec);
@@ -102,10 +108,11 @@ export class PredictedVehicle {
       yaw: a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * alpha,
       steer: a.steer + (b.steer - a.steer) * alpha,
       speed: b.speed,
+      slide: b.slide,
     };
     const moved = Math.hypot(at.x - this.drawn.x, at.z - this.drawn.z) * Math.sign(b.speed);
     this.drawn = { x: at.x, z: at.z };
-    this.model.pose(at, moved, true);
+    this.model.pose(at, moved, true, rollOf(at, this.spec));
     return at;
   }
 

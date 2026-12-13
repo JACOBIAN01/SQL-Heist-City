@@ -4,6 +4,7 @@ import { Flag, RISE_STEPS, SIM_DT, WEAPON_IDS, weaponOfFlags } from '@heist/shar
 import { SnapshotInterpolator } from '../net/SnapshotInterpolator';
 import { BodyFacing } from '../game/BodyFacing';
 import { createGun } from './GunModel';
+import type { RiderPose } from '../vehicles/RemoteVehicles';
 import type { CharacterFactory, CharacterRig } from './CharacterRig';
 
 interface Remote {
@@ -151,15 +152,20 @@ export class RemotePlayers {
     viewer?: { readonly x: number; readonly z: number },
     /** Players not drawn (drivers, inside their cars). */
     hidden?: ReadonlySet<number>,
+    /** Players on a motorbike: drawn, on its seat. */
+    riders?: ReadonlyMap<number, RiderPose>,
   ): void {
     for (const [id, remote] of this.remotes) {
       const delay = Math.max(baseDelayMs, remote.buffer.averageIntervalMs * 1.5);
       const pose = remote.buffer.sample(serverTimeMs - delay);
       if (!pose) continue;
       const alive = (pose.flags & Flag.Alive) !== 0;
-      remote.model.object.visible = alive && !hidden?.has(id);
-      remote.model.object.position.set(pose.x, pose.y, pose.z);
-      remote.position = { x: pose.x, y: pose.y, z: pose.z };
+      const seat = riders?.get(id);
+      const at = seat ?? pose;
+      remote.model.object.visible = alive && (seat !== undefined || !hidden?.has(id));
+      remote.model.object.position.set(at.x, at.y, at.z);
+      remote.model.ride?.(seat !== undefined);
+      remote.position = { x: at.x, y: at.y, z: at.z };
       remote.flags = pose.flags;
       remote.hp = pose.hp;
       const aiming = (pose.flags & Flag.Aiming) !== 0;
@@ -177,6 +183,7 @@ export class RemotePlayers {
       if (!down)
         remote.facing.update({ vx: pose.vx, vz: pose.vz, aimYaw: pose.yaw, aiming }, dtSeconds);
       remote.model.object.rotation.y = remote.facing.yaw;
+      if (seat) remote.model.object.rotation.y = seat.yaw;
       if (aiming) remote.model.raise();
       remote.model.setAimPitch(pose.pitch);
       if (viewer) {
@@ -193,11 +200,11 @@ export class RemotePlayers {
       }
       remote.model.update(
         {
-          speed: pose.speed,
-          crouching: (pose.flags & Flag.Crouching) !== 0,
-          onGround: (pose.flags & Flag.OnGround) !== 0,
-          heading: remote.facing.heading,
-          lean: remote.facing.lean,
+          speed: seat ? 0 : pose.speed,
+          crouching: seat !== undefined || (pose.flags & Flag.Crouching) !== 0,
+          onGround: seat !== undefined || (pose.flags & Flag.OnGround) !== 0,
+          heading: seat ? 0 : remote.facing.heading,
+          lean: seat?.lean ?? remote.facing.lean,
         },
         dtSeconds,
       );

@@ -20,7 +20,7 @@ const MIN_DISTANCE = 0.7;
  * mode can be its own small class behind the same `update` call.
  */
 export class CameraRig {
-  private readonly distance: number;
+  private distance: number;
   private readonly shoulder: number;
   private readonly pivotHeight: number;
   private current: number;
@@ -38,6 +38,11 @@ export class CameraRig {
 
   setMap(map: GameMap): void {
     this.map = map;
+  }
+
+  /** How far back it sits (m); the chase camera drops back with speed. */
+  setDistance(metres: number): void {
+    this.distance = metres;
   }
 
   /** `standing` is false while crouched so the camera drops with the head. */

@@ -30,6 +30,8 @@ export interface CharacterRig {
   flinch?(): void;
   /** Throws a punch (rigs without the animation ignore it). */
   punch?(): void;
+  /** Sits on a motorbike: both arms out to the handlebar (rigs without the animation ignore it). */
+  ride?(on: boolean): void;
   /** Falls and stays down until `stand` or `rise`; `quick` is a knockdown rather than a death. */
   collapse?(quick?: boolean): void;
   /** Gets up from the ground over this many seconds. */

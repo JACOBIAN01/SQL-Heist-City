@@ -370,6 +370,7 @@ export const en = {
   'caption.hurt': 'You are hit',
   'caption.hit': 'You hit someone',
   'caption.crash': 'Car crash',
+  'caption.explosion': 'Explosion',
   'caption.cash': 'Cash',
   'caption.bank': 'Cash banked',
   'caption.engine': 'Car engine',

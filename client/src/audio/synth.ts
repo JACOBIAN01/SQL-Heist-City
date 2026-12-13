@@ -24,6 +24,8 @@ export const SOUND_NAMES = [
   'hit',
   'hurt',
   'crash',
+  'explosion',
+  'skid',
   'cash',
   'bank',
   'engine',
@@ -42,6 +44,7 @@ export type SoundName = (typeof SOUND_NAMES)[number];
 /** Sounds made to repeat seamlessly (engines, wind, sirens, alarms). */
 export const LOOPS: ReadonlySet<SoundName> = new Set([
   'engine',
+  'skid',
   'wind',
   'rain',
   'radio-1',
@@ -547,6 +550,43 @@ function alarm(): Float32Array {
   return normalise(out.slice(loop), 0.45);
 }
 
+/** A car going up: a deep thump, a long dirty roar, and bits coming down. */
+function explosion(rng: Rng): Float32Array {
+  const out = samples(1.4);
+  mixInto(out, envelope(sweep(out.length, 95, 28, 0.35), 0.003, 0.3), 1.2);
+  mixInto(out, envelope(lowpass(noise(out.length, rng), 420 * vary(rng, 0.2)), 0.004, 0.32), 3.2);
+  mixInto(out, envelope(lowpass(noise(out.length, rng), 3800), 0.001, 0.07), 1);
+  for (let i = 0; i < 6; i++) {
+    const at = 0.3 + rng() * 0.8;
+    const ring = bandpass(noise(out.length, rng), 900 + rng() * 2200, 25);
+    mixInto(out, envelope(ring, 0.001, 0.05, at), 0.5);
+  }
+  return normalise(saturate(out, 1.6), 0.95);
+}
+
+/** Tyres howling, half a second: two rough notes close together, with hiss under them. */
+function skid(rng: Rng): Float32Array {
+  const length = samples(0.5).length;
+  const out = new Float32Array(length);
+  const hiss = noise(length, rng);
+  mixInto(
+    out,
+    circular(hiss.slice(), (b) => bandpass(b, 880, 9)),
+    1,
+  );
+  mixInto(
+    out,
+    circular(hiss.slice(), (b) => bandpass(b, 1270, 12)),
+    0.7,
+  );
+  mixInto(
+    out,
+    circular(hiss.slice(), (b) => highpass(b, 2500)),
+    0.05,
+  );
+  return normalise(out, 0.4);
+}
+
 /** How many variations of each sound: repeated sounds (steps, shots) vary so they never sound canned. */
 export const VARIANTS: Readonly<Record<SoundName, number>> = {
   'step-concrete': 4,
@@ -561,6 +601,8 @@ export const VARIANTS: Readonly<Record<SoundName, number>> = {
   hit: 1,
   hurt: 2,
   crash: 2,
+  explosion: 1,
+  skid: 1,
   cash: 1,
   bank: 1,
   engine: 1,
@@ -590,6 +632,8 @@ const RECIPES: Readonly<Record<SoundName, (rng: Rng) => Float32Array>> = {
   hit: hitTick,
   hurt,
   crash,
+  explosion,
+  skid,
   cash: () => chime([1318.5, 1760], 0.07, 0.12, 0.4),
   bank: () => chime([1046.5, 1318.5, 1568, 2093], 0.075, 0.18, 0.8),
   engine,

@@ -8,6 +8,7 @@ import {
   type VaultView,
   type VehicleKind,
   type VehicleSettings,
+  VehicleFlag,
 } from '@heist/shared';
 import type { AudioOut, LoopHandle, Point } from './AudioEngine';
 import { FootstepTracker, surfaceAt } from './Footsteps';
@@ -30,6 +31,10 @@ export interface HeardCar {
   readonly z: number;
   readonly speed: number;
   readonly driver: number;
+  /** Sideways (m/s): sliding tyres howl. */
+  readonly slide: number;
+  /** {@link VehicleFlag} bits. */
+  readonly flags: number;
 }
 
 /** Everything audio needs to know about one frame. */
@@ -70,6 +75,8 @@ const OWN_STEP_VOLUME = 0.55;
 /** Engine pitch: idle playback rate, and how much higher at top speed. */
 const ENGINE_IDLE_RATE = 0.75;
 const ENGINE_RATE_SPAN = 1.6;
+/** Tyres howl when the car slides faster than this (m/s). */
+const SKID_FROM = 2.5;
 /** Heavier impacts (m/s lost) give a full-volume crash. */
 const CRASH_FULL = 12;
 /** The empty-gun click repeats no faster than this (s) while the trigger is held. */
@@ -107,6 +114,7 @@ export class GameAudio {
   private readonly myFeet: FootstepTracker;
   private readonly feet = new Map<number, FootstepTracker>();
   private readonly engines = new Map<number, LoopHandle>();
+  private readonly carLoops = new Map<'skid' | 'siren', LoopHandle>();
   private readonly carSpeeds = new Map<number, number>();
   private readonly alarms = new Map<string, Alarm>();
   private vaultsSeen: Map<string, number> | undefined;
@@ -155,6 +163,13 @@ export class GameAudio {
 
   onEvent(event: GameEvent): void {
     if (event.e === 'punch') this.punched(event);
+    if (event.e === 'blast')
+      this.deps.out.play('explosion', {
+        at: { x: event.x, y: event.y, z: event.z },
+        range: this.deps.settings.shotRange,
+        reach: this.deps.settings.blastReach,
+        echo: true,
+      });
     if (event.e !== 'shot') return;
     if (event.shooter === this.deps.myId()) {
       if (event.hit !== 'miss') this.deps.out.play('hit', { rate: event.hit === 'head' ? 1.3 : 1 });
@@ -286,10 +301,16 @@ export class GameAudio {
     const { out, settings, vehicles } = this.deps;
     const running: { car: HeardCar; d: number }[] = [];
     const known = new Set<number>();
+    let skidding: { car: HeardCar; d: number } | undefined;
+    let wailing: { car: HeardCar; d: number } | undefined;
     for (const car of cars) {
       known.add(car.id);
       const at = { x: car.x, y: 0.6, z: car.z };
       const d = this.distance(at);
+      if (Math.abs(car.slide) > SKID_FROM && d < (skidding?.d ?? settings.engineRange))
+        skidding = { car, d };
+      if (car.flags & VehicleFlag.Siren && d < (wailing?.d ?? settings.alarmRange))
+        wailing = { car, d };
       const last = this.carSpeeds.get(car.id);
       this.carSpeeds.set(car.id, car.speed);
       const lost =
@@ -309,6 +330,8 @@ export class GameAudio {
         running.push({ car, d });
     }
     for (const id of this.carSpeeds.keys()) if (!known.has(id)) this.carSpeeds.delete(id);
+    this.nearestLoop('skid', skidding?.car, settings.engineRange, settings.engineReach);
+    this.nearestLoop('siren', wailing?.car, settings.alarmRange, settings.alarmReach);
     running.sort((a, b) => a.d - b.d);
     const loud = new Set(running.slice(0, settings.maxEngines).map((r) => r.car.id));
     for (const [id, loop] of this.engines)
@@ -334,6 +357,27 @@ export class GameAudio {
       loop.move(at);
       loop.setRate(ENGINE_IDLE_RATE + ENGINE_RATE_SPAN * pace);
       loop.setVolume(0.5 + 0.5 * pace);
+    }
+  }
+
+  /** One loop of a kind at a time, on the nearest car making it. */
+  private nearestLoop(
+    name: 'skid' | 'siren',
+    car: HeardCar | undefined,
+    range: number,
+    reach: number,
+  ): void {
+    const playing = this.carLoops.get(name);
+    if (!car) {
+      playing?.stop();
+      this.carLoops.delete(name);
+      return;
+    }
+    const at = { x: car.x, y: 0.6, z: car.z };
+    if (playing) playing.move(at);
+    else {
+      const loop = this.deps.out.loop(name, { at, range, reach, volume: 0.6 });
+      if (loop) this.carLoops.set(name, loop);
     }
   }
 

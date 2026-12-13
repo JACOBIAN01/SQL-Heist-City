@@ -201,7 +201,28 @@ describe('GameAudio: cars', () => {
     z: 0,
     speed: 0,
     driver: 0,
+    slide: 0,
+    flags: 0,
     ...over,
+  });
+
+  it('howls for the nearest sliding car and wails for a siren, one loop of each', () => {
+    const { out, audio } = setup();
+    const loud = () => out.loops.filter((l) => !l.stopped).map((l) => l.name);
+    audio.update(
+      frame({ cars: [car({ slide: 6 }), car({ id: 2, slide: -5 }), car({ id: 3, flags: 2 })] }),
+    );
+    expect(loud().filter((n) => n === 'skid')).toHaveLength(1);
+    expect(loud()).toContain('siren');
+    audio.update(frame({ cars: [car({}), car({ id: 2 }), car({ id: 3 })] }));
+    expect(loud()).not.toContain('skid');
+    expect(loud()).not.toContain('siren');
+  });
+
+  it('is heard from afar when a car blows up', () => {
+    const { out, audio } = setup();
+    audio.onEvent({ e: 'blast', x: 60, y: 0, z: 0 });
+    expect(out.played.map((p) => p.name)).toContain('explosion');
   });
 
   it('runs an engine for driven cars nearby, higher-pitched with speed', () => {

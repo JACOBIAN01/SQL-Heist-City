@@ -10,6 +10,7 @@ import {
 import type { CharacterRig } from '../entities/CharacterRig';
 import { createGun } from '../entities/GunModel';
 import type { CameraFeel } from '../render/CameraFeel';
+import type { RiderPose } from '../vehicles/RemoteVehicles';
 import { BodyFacing } from './BodyFacing';
 
 /** After a shot from the hip the body stays square to the crosshair this long (s). */
@@ -31,6 +32,10 @@ export interface OwnBodyFrame {
   readonly aiming: boolean;
   readonly yaw: number;
   readonly pitch: number;
+  /** On a motorbike: where you sit. */
+  readonly seat?: RiderPose | undefined;
+  /** In any vehicle: how fast it goes, 0 to 1 of its top speed. */
+  readonly pace?: number | undefined;
 }
 
 /**
@@ -112,7 +117,10 @@ export class OwnBody {
     if (frame.aiming) rig.raise();
     this.fall(frame.alive, body.down);
     rig.object.visible = frame.alive && !frame.hidden;
-    rig.object.position.set(frame.at.x, frame.at.y, frame.at.z);
+    const { seat } = frame;
+    const at = seat ?? frame.at;
+    rig.object.position.set(at.x, at.y, at.z);
+    rig.ride?.(seat !== undefined);
     // On the ground you lie the way you fell.
     if (!this.down)
       this.facing.update(
@@ -124,22 +132,24 @@ export class OwnBody {
         },
         dtSeconds,
       );
-    rig.object.rotation.y = this.facing.yaw + this.extraTurn;
+    rig.object.rotation.y = (seat?.yaw ?? this.facing.yaw) + this.extraTurn;
     rig.setAimPitch(frame.pitch);
     const speed = Math.hypot(body.vx, body.vz);
     rig.update(
       {
-        speed,
-        crouching: body.crouching,
-        onGround: body.onGround,
-        heading: this.facing.heading,
-        lean: this.facing.lean,
+        speed: seat ? 0 : speed,
+        crouching: seat !== undefined || body.crouching,
+        onGround: seat !== undefined || body.onGround,
+        heading: seat ? 0 : this.facing.heading,
+        lean: seat?.lean ?? this.facing.lean,
       },
       dtSeconds,
     );
     const { walkSpeed, sprintSpeed } = DEFAULT_MOVEMENT_SETTINGS;
-    const onFoot = !frame.hidden && !frame.aiming;
-    this.feel.update(onFoot ? (speed - walkSpeed) / (sprintSpeed - walkSpeed) : 0, dtSeconds);
+    const running = frame.aiming ? 0 : (speed - walkSpeed) / (sprintSpeed - walkSpeed);
+    // The last stretch to top speed is what widens the view from a car.
+    const pace = frame.pace === undefined ? running : (frame.pace - 0.5) * 2;
+    this.feel.update(pace, dtSeconds);
   }
 
   private fall(alive: boolean, stepsDown: number): void {

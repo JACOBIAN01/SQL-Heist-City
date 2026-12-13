@@ -124,8 +124,11 @@ import {
 import { feedText } from './heist/feedText';
 import { MinimapView } from './ui/minimap/MinimapView';
 import { loadCarAssets, type CarAssets } from './vehicles/carAssets';
-import { followAngle, PredictedVehicle } from './vehicles/PredictedVehicle';
-import { RemoteVehicles } from './vehicles/RemoteVehicles';
+import { CarEffects } from './vehicles/CarEffects';
+import { CHASE_RIG, ChaseCamera } from './vehicles/ChaseCamera';
+import { OwnCar } from './vehicles/OwnCar';
+import { RemoteVehicles, type RiderPose } from './vehicles/RemoteVehicles';
+import { StreetEffects } from './render/StreetEffects';
 import { VehicleControls } from './vehicles/VehicleControls';
 import { FrameBudget, PostFx } from './render/PostFx';
 import { QUALITY_PRESETS, QualityLadder, type QualityRung } from './render/quality';
@@ -193,9 +196,11 @@ const lighting = addLighting(scene);
 const weatherFx = new WeatherFx(scene, lighting, DEFAULT_ATMOSPHERE_SETTINGS.weather);
 /** Re-light the scene when the hour has moved this much (~10 s of a 30-minute day). */
 const SKY_STEP_HOURS = 0.005;
+/** A crash that takes this much speed (m/s) off your car shakes the view as hard as it gets. */
+const CRASH_JOLT = 22;
+/** An explosion is felt this far away (m). */
+const BLAST_FELT = 45;
 /** How quickly the chase camera turns after the car (1/s), and how far it looks down (rad). */
-const CHASE_RATE = 5;
-const CHASE_PITCH = -0.18;
 const hourParam = params.get('hour');
 const fixedHour = hourParam !== null && hourParam !== '' ? Number(hourParam) : undefined;
 // Banks are dressed (floors, walls, ceilings, stone) instead of drawn as plain boxes.
@@ -338,9 +343,8 @@ const pointer = new PointerLock(renderer.domElement, input, (locked) => {
 });
 const rig = new CameraRig(camera, MAP);
 // Behind and above a car, centred (no shoulder), pulled in by walls like the on-foot camera.
-const carRig = new CameraRig(camera, MAP, { distance: 7.5, shoulder: 0, pivotHeight: 1.7 });
-/** Chase-camera heading: follows the car's with a short lag (rad). */
-let chaseYaw: number | undefined;
+const carRig = new CameraRig(camera, MAP, CHASE_RIG);
+const chase = new ChaseCamera(carRig, input);
 
 // Network: ?server=<port> (default 8080) or a full address, ?name=, ?lag=<one-way ms> to simulate latency.
 const lag = Number(params.get('lag') ?? 0);
@@ -376,7 +380,13 @@ const remotes = new RemotePlayers(scene, createRig);
 const liveWorld = new LiveWorld();
 const vehicles = new RemoteVehicles(scene, liveWorld.vehicles);
 player.cars = vehicles.footprints();
-let myCar: PredictedVehicle | undefined;
+const myCar = new OwnCar(
+  vehicles,
+  liveWorld.vehicles,
+  MAP,
+  () => client.playerId,
+  (lost) => cameraFeel.jolt(lost / CRASH_JOLT),
+);
 let carAssets: CarAssets | undefined;
 // A driver's car wears their paint, for everyone to see.
 vehicles.paintOf = (driver) => {
@@ -384,9 +394,8 @@ vehicles.paintOf = (driver) => {
     ?.paint;
   return paint === undefined ? undefined : carAssets?.painted(paint);
 };
-/** What movement collides with right now (vault doors change it); the driven car uses it too. */
-let collisionMap = MAP;
 const driverIds = new Set<number>();
+const riders = new Map<number, RiderPose>();
 if (MAP.parkedCars?.length)
   loadCarAssets()
     .then((cars) => {
@@ -533,6 +542,9 @@ let wanted: readonly WantedView[] = [];
 const scoreboard = new ScoreboardView(document.body, () => client.playerId);
 const roundUi = new RoundUi(scoreboard);
 const tracers = new Tracers(scene);
+// Smoke, fire, sparks and tyre marks: made here from what happens, never sent.
+const street = new StreetEffects(scene);
+const carEffects = new CarEffects(street, liveWorld.vehicles);
 const drawPos = { x: 0, y: 0, z: 0 };
 const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
 /** ?turn=<radians> turns your body away from the camera, to inspect poses from the side or front. */
@@ -541,7 +553,7 @@ const fallen = new FallenBodies(scene, createRig);
 /** Somebody was put down: they fall where they stood. Drivers are inside a car, so nothing falls. */
 function layDown(id: number): void {
   if (id === client.playerId) {
-    if (!myCar) fallen.add(0, drawPos, me.yaw, looksTable[String(id)]);
+    if (!myCar.aboard) fallen.add(0, drawPos, me.yaw, looksTable[String(id)]);
     return;
   }
   const at = remotes.positionOf(id);
@@ -604,6 +616,7 @@ const feedback = new CombatFeedback({
   },
   onLocalPunch: () => me.punched(),
   onDryFire: () => audio.dryFire(),
+  cars: () => vehicles.footprints(),
   myId: () => client.playerId,
   myName: () => playerName,
   nameOf: (id) => remotes.nameOf(id),
@@ -639,9 +652,9 @@ client.subscribe({
     me.hold(snapshot.self.weapon);
     const serverMs = (snapshot.tick * 1000) / client.tickRate;
     vehicles.onSnapshot(serverMs, snapshot.vehicles, snapshot.vehiclesRemoved);
-    syncOwnCar(snapshot.self.vehicle, snapshot.ackSeq);
+    myCar.sync(snapshot.self.vehicle, snapshot.ackSeq);
     // At the wheel the body just rides along; on foot it is predicted and reconciled.
-    if (myCar) predicted.follow(snapshot.self);
+    if (myCar.aboard) predicted.follow(snapshot.self);
     else predicted.reconcile(snapshot.self, snapshot.ackSeq);
     feedback.onSnapshot(snapshot.self, performance.now() / 1000, snapshot.ackSeq);
     audio.onHealth(snapshot.self.hp, (snapshot.self.flags & Flag.Alive) !== 0);
@@ -653,6 +666,12 @@ client.subscribe({
     feedback.onEvent(event);
     audio.onEvent(event);
     if (event.e === 'kill') layDown(event.victim);
+    if (event.e === 'blast') {
+      street.explosion(event.x, event.y, event.z);
+      const away = Math.hypot(event.x - drawPos.x, event.z - drawPos.z);
+      cameraFeel.jolt(1 - away / BLAST_FELT);
+      crowd?.alarm(event.x, event.z);
+    }
     if (event.e === 'punch' && event.target === client.playerId) me.hit();
     if (event.e === 'shot') {
       if (event.hit !== 'miss' && event.target === client.playerId) me.hit();
@@ -890,8 +909,7 @@ const cheatChord = new ChordWatcher([], () => {
 cheatChord.attach(window);
 // A vault door opening changes what everyone collides with.
 world.onChange((map, closedDoors) => {
-  collisionMap = map;
-  myCar?.setMap(map);
+  myCar.setMap(map);
   player.setMap(map);
   rig.setMap(map);
   carRig.setMap(map);
@@ -1001,7 +1019,7 @@ const hotkeys = new Hotkeys(window, bindings)
     collectionView.hidden = true;
   })
   .onAction('radio', () => {
-    if (!myCar) return;
+    if (!myCar.aboard) return;
     const n = audio.nextStation();
     hud.toast(
       n === 0 ? i18n.t('radio.off') : `♪ ${DEFAULT_AUDIO_SETTINGS.radioNames[n - 1] ?? ''}`,
@@ -1071,42 +1089,26 @@ i18n.onChange(applySettings);
 applySettings();
 const batcher = new InputBatcher((commands) => client.sendInput(commands));
 
-/** Starts, keeps or stops predicting the car the server says you drive. */
-function syncOwnCar(id: number, ackSeq: number): void {
-  vehicles.ownId = id;
-  if (!id) {
-    myCar = undefined;
-    chaseYaw = undefined;
-    return;
-  }
-  const server = vehicles.latest(id);
-  const model = vehicles.modelOf(id);
-  if (!server || !model) return;
-  if (myCar?.id === id) myCar.reconcile(server, ackSeq);
-  else {
-    myCar = new PredictedVehicle(
-      id,
-      model,
-      collisionMap,
-      liveWorld.vehicles.kinds[server.kind],
-      server,
-    );
-    chaseYaw = server.yaw;
-  }
-}
-
 const vehicleControls = new VehicleControls({
   send: (message) => client.sendJson(message),
   view: hud,
   vehicles,
+  isMate: (id) => squadView.members.some((m) => m.id === id),
 });
 
 // Move now (prediction); the server confirms or corrects later. Offline play still works.
 const loop = new FixedStepLoop(SIM_DT, () => {
   const command = input.sample();
-  if (myCar && feedback.isAlive) {
+  const car = feedback.isAlive ? myCar.state : undefined;
+  if (car) {
     // At the wheel the stick drives the car, here at once and on the server from the same command.
     myCar.predict(command);
+    feedback.onLocalCommand(command, player.body, {
+      state: myCar.wire,
+      x: car.x,
+      z: car.z,
+      guns: liveWorld.vehicles.driveBy,
+    });
     batcher.push(command);
     return;
   }
@@ -1135,7 +1137,11 @@ if (previewPose === 'aim') {
 
 // ?perf: `__budget()` in the console lists the triangles in view per part of the scene.
 if (params.has('perf'))
-  Object.assign(window, { __budget: () => sceneBudget(scene, camera), __renderer: renderer });
+  Object.assign(window, {
+    __budget: () => sceneBudget(scene, camera),
+    __renderer: renderer,
+    __game: { player, input, vehicles, myCar, street, client },
+  });
 
 const stats = new FrameStats();
 const overlay = document.createElement('div');
@@ -1148,9 +1154,9 @@ const earUp = new Vector3();
 /** Cars as audio hears them: the one you drive where your prediction has it, the rest as last sent. */
 function* heardCars(): Iterable<HeardCar> {
   for (const car of vehicles.states()) {
-    if (myCar && car.id === myCar.id) {
-      const { x, z, speed } = myCar.state;
-      yield { ...car, x, z, speed };
+    if (car.id === myCar.carId && myCar.state) {
+      const { x, z, speed, slide } = myCar.state;
+      yield { ...car, x, z, speed, slide };
     } else yield car;
   }
 }
@@ -1197,23 +1203,29 @@ renderer.setAnimationLoop((now) => {
       INTERP_DELAY_MS,
       camera.position,
       vehicles.drivers(driverIds),
+      vehicles.riders(riders),
     );
   if (serverClock.ready)
     vehicles.update(serverClock.serverTimeAt(now), INTERP_DELAY_MS, camera.position);
 
   predicted.drawPosition(loop.alpha, drawPos);
   cityArt?.update(camera.position.x, camera.position.z);
-  interactions.update(player.body.x, player.body.y, player.body.z, feedback.isAlive && !myCar);
+  interactions.update(
+    player.body.x,
+    player.body.y,
+    player.body.z,
+    feedback.isAlive && !myCar.aboard,
+  );
   vehicleControls.update(
     player.body.x,
     player.body.z,
-    !!myCar,
+    myCar.aboard,
     feedback.isAlive,
     interactions.hasTarget,
   );
   // Aiming: the view zooms to the held gun's zoom (a scope at 3× and more), and look slows with it.
   const held = weaponTable.get(WEAPON_IDS[me.held - 1]);
-  const aiming = input.aiming && feedback.isAlive && !myCar && held !== undefined;
+  const aiming = input.aiming && feedback.isAlive && !myCar.aboard && held !== undefined;
   const fov = aimView.update(aiming ? held.aimZoom : 1, frameMs / 1000) * cameraFeel.fovScale;
   if (Math.abs(camera.fov - fov) > 1e-3) {
     camera.fov = fov;
@@ -1221,14 +1233,18 @@ renderer.setAnimationLoop((now) => {
   }
   input.setLookScale(aimView.lookScale);
   hud.setScoped(aimView.scoped);
-  const driven = myCar?.draw(loop.alpha, frameMs / 1000);
+  const driven = myCar.draw(loop.alpha, frameMs / 1000);
+  const carSpec = myCar.spec;
+  const seat = riders.get(client.playerId);
   me.update(
     {
       body: player.body,
       at: drawPos,
       alive: feedback.isAlive,
       // Through a scope your own body would fill the view.
-      hidden: !!myCar || aimView.scoped,
+      hidden: (myCar.aboard && !seat) || aimView.scoped,
+      seat,
+      pace: driven && carSpec && Math.abs(driven.speed) / carSpec.maxSpeed,
       aiming,
       yaw: input.currentYaw,
       pitch: input.currentPitch,
@@ -1238,17 +1254,10 @@ renderer.setAnimationLoop((now) => {
   fallen.update(frameMs / 1000);
 
   // Driving: a chase camera behind the car, swinging round after it as it turns.
-  if (driven) {
-    chaseYaw = followAngle(chaseYaw ?? driven.yaw, driven.yaw, frameMs / 1000, CHASE_RATE);
-    carRig.update(
-      driven.x,
-      0,
-      driven.z,
-      chaseYaw,
-      CHASE_PITCH + Math.min(0, input.currentPitch),
-      frameMs / 1000,
-    );
-  } else
+  if (driven && carSpec)
+    chase.update(driven, carSpec, input.isHeld('fire') || input.aiming, frameMs / 1000);
+  else {
+    chase.leave();
     rig.update(
       drawPos.x,
       drawPos.y,
@@ -1258,6 +1267,7 @@ renderer.setAnimationLoop((now) => {
       frameMs / 1000,
       player.body.crouching,
     );
+  }
   cameraFeel.apply(camera, camera.rotation.y, camera.rotation.x);
   // The kill-cam: a few seconds from where the player who put you down stood.
   killCam.frame(now, feedback.isAlive);
@@ -1298,7 +1308,7 @@ renderer.setAnimationLoop((now) => {
       onGround: player.body.onGround,
       crouching: player.body.crouching,
       alive: feedback.isAlive,
-      driving: !!myCar,
+      driving: myCar.aboard,
     },
     others: remotes.poses(),
     drivers: driverIds,
@@ -1362,7 +1372,9 @@ renderer.setAnimationLoop((now) => {
   crowdArt?.update(drawPos, frameMs / 1000);
   lighting.frame(camera);
   weatherFx.frame(frameMs / 1000, camera);
-  lighting.follow(myCar ? myCar.model.object : me.rig.object);
+  carEffects.update(vehicles.drawn(), camera.position, frameMs / 1000);
+  street.update(frameMs / 1000, lighting.state.night, renderer.domElement.height);
+  lighting.follow((driven && vehicles.modelOf(myCar.carId)?.object) ?? me.rig.object);
   postFx.render(scene, camera);
   frameDrawn();
 

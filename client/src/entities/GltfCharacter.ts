@@ -175,6 +175,7 @@ export class GltfCharacter implements CharacterRig {
   private readonly bones = new Map<string, Object3D>();
   private aimIdle: AnimationAction | undefined;
   private aiming = false;
+  private riding = false;
   private aimTimer = 0;
   private readonly gun = new GunHandling();
   private flashLeft = 0;
@@ -247,6 +248,13 @@ export class GltfCharacter implements CharacterRig {
     if (!this.held) return;
     this.aimTimer = Math.max(this.aimTimer, RAISE_HOLD_SECONDS);
     if (!this.aiming) this.setAiming(true);
+  }
+
+  ride(on: boolean): void {
+    if (on === this.riding) return;
+    this.riding = on;
+    // The two-handed aim, without a gun, is just how arms reach a handlebar.
+    this.setAiming(on || this.aimTimer > 0);
   }
 
   private setAiming(on: boolean): void {
@@ -431,9 +439,9 @@ export class GltfCharacter implements CharacterRig {
     }
     if (this.aiming) {
       this.aimTimer -= dtSeconds;
-      if (this.aimTimer <= 0) this.setAiming(false);
+      if (this.aimTimer <= 0 && !this.riding) this.setAiming(false);
     }
-    this.gun.update(dtSeconds, this.aiming);
+    this.gun.update(dtSeconds, this.aiming && this.aimTimer > 0);
     this.flashLeft = Math.max(0, this.flashLeft - dtSeconds);
     const flash = this.held?.getObjectByName('muzzle-flash');
     // Only once the gun is up: a flash from the sling would be wrong.
