@@ -42,6 +42,7 @@ const LEGEND: readonly [string, string][] = [
   ['$', 'wanted: bounty'],
   ['●', 'cash bag'],
   ['▲', 'you'],
+  ['▬', 'stunt ramp'],
 ];
 
 /**

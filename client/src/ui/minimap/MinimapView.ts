@@ -1,4 +1,4 @@
-import type { GameMap } from '@heist/shared';
+import type { CityLayout, GameMap, OutskirtsLayout, Rect } from '@heist/shared';
 import { h } from '../dom';
 import { drawMarker, drawSearchArea, MAP_COLOURS, MAP_FONT } from './markerArt';
 import { pinToRim, project, type Marker } from './minimapModel';
@@ -25,17 +25,53 @@ export function drawStreetPlan(ctx: CanvasRenderingContext2D, map: GameMap, pxPe
   const half = map.halfSize;
   ctx.fillStyle = COLOURS.street;
   ctx.fillRect(0, 0, half * 2 * pxPerM, half * 2 * pxPerM);
-  const rect = (b: GameMap['boxes'][number]) =>
+  const rect = (b: Rect) =>
     ctx.fillRect(
       (b.minX + half) * pxPerM,
       (b.minZ + half) * pxPerM,
       (b.maxX - b.minX) * pxPerM,
       (b.maxZ - b.minZ) * pxPerM,
     );
+  if (map.city?.outskirts) drawCountry(map.city, map.city.outskirts, half, ctx, rect);
   ctx.fillStyle = COLOURS.sidewalk;
   for (const b of map.boxes) if (b.kind === 'kerb') rect(b);
   ctx.fillStyle = COLOURS.building;
-  for (const b of map.boxes) if (b.minY <= LOW && b.maxY >= SOLID && b.kind !== 'kerb') rect(b);
+  for (const b of map.boxes)
+    if (b.minY <= LOW && b.maxY >= SOLID && b.kind !== 'kerb' && b.kind !== 'ramp') rect(b);
+  ctx.fillStyle = COLOURS.ramp;
+  for (const r of map.ground?.ramps ?? []) rect(r.rect);
+}
+
+/** Land, hills, beach and sea, then the highway ring and the streets that run out to it. */
+function drawCountry(
+  city: CityLayout,
+  o: OutskirtsLayout,
+  half: number,
+  ctx: CanvasRenderingContext2D,
+  rect: (r: Rect) => void,
+): void {
+  const fill = (color: string, minX: number, minZ: number, maxX: number, maxZ: number) => {
+    ctx.fillStyle = color;
+    rect({ minX, maxX, minZ, maxZ });
+  };
+  const c = city.halfSize;
+  const r = o.road;
+  const w = o.roadWidth / 2;
+  const { from, shoreZ } = o.ground.hills;
+  fill(COLOURS.hill, -half, -half, half, half);
+  fill(COLOURS.land, -from, -from, from, o.sandZ);
+  fill(COLOURS.land, -half, shoreZ, half, o.sandZ);
+  fill(COLOURS.sand, -half, o.sandZ, half, o.waterZ);
+  fill(COLOURS.sea, -half, o.waterZ, half, half);
+  fill(COLOURS.pier, o.pier.minX, o.pier.minZ, o.pier.maxX, o.pier.maxZ);
+  for (const s of [-r, r]) {
+    fill(COLOURS.street, -r - w, s - w, r + w, s + w);
+    fill(COLOURS.street, s - w, -r - w, s + w, r + w);
+  }
+  const street = city.settings.streetWidth / 2;
+  for (const l of city.streetLinesX) fill(COLOURS.street, l - street, -r, l + street, r);
+  for (const l of city.streetLinesZ) fill(COLOURS.street, -r, l - street, r, l + street);
+  fill(COLOURS.street, -c, -c, c, c);
 }
 
 /** The street plan drawn once into its own canvas, `pxPerM` pixels to the metre. */
