@@ -1,4 +1,12 @@
-import { Button, safeSpeed, wrap, yawOf, type CityLayout, type InputCommand } from '@heist/shared';
+import {
+  Button,
+  roadLines,
+  safeSpeed,
+  wrap,
+  yawOf,
+  type CityLayout,
+  type InputCommand,
+} from '@heist/shared';
 import type { Player } from '../../game/Player';
 import type { Vehicle } from '../../game/VehicleFleet';
 import type { MatchApi } from '../MatchApi';
@@ -31,7 +39,7 @@ const nearest = (lines: readonly number[], v: number): number =>
 
 /** The next stretch on the way over the street grid, from one point to another. */
 export function nextLeg(city: CityLayout, from: Point, to: Point): Leg {
-  const { streetLinesX: xs, streetLinesZ: zs } = city;
+  const { x: xs, z: zs } = roadLines(city);
   const fx = nearest(xs, from.x);
   const fz = nearest(zs, from.z);
   const onV = Math.abs(from.x - fx) <= ON_STREET;

@@ -15,6 +15,7 @@ import type {
   SafehouseSite,
 } from './CityLayout';
 import { DEFAULT_DISTRICTS, districtOf } from './districts';
+import { planOutskirts } from './outskirts';
 
 /** Width × depth a bank of a tier needs; the generator leaves room for it. */
 export type BankFootprint = (tier: number) => { readonly width: number; readonly depth: number };
@@ -113,6 +114,7 @@ export function generateCity(settings: CitySettings, bankFootprint: BankFootprin
   const { blocks: withLandmarks, districts } = placeDistricts(blocks, s);
 
   if (!hospital) throw new Error('city: no hospital site');
+  const outskirts = planOutskirts(s, halfSize, lines);
   return {
     settings,
     halfSize,
@@ -128,6 +130,7 @@ export function generateCity(settings: CitySettings, bankFootprint: BankFootprin
       parkedCars(lines, s, rng.fork('parking')),
       new SeededRng(`bikes:${s.seed ?? ''}`),
     ),
+    ...(outskirts ? { outskirts } : {}),
   };
 }
 

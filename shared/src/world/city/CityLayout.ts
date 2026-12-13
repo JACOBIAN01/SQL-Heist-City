@@ -1,5 +1,6 @@
 import type { CitySettings } from '../../config/city';
 import type { ParkedCar, SpawnPoint } from '../map';
+import type { OutskirtsLayout } from './outskirts';
 
 /**
  * The city as data (docs/city-kit.md rule 1): streets, blocks, lots and the
@@ -98,4 +99,6 @@ export interface CityLayout {
   readonly spawns: readonly SpawnPoint[];
   /** Cars along the kerbs, facing the way traffic would go on that side. */
   readonly parkedCars: readonly ParkedCar[];
+  /** The highway, hills and sea round it; a city without any ends at a wall. */
+  readonly outskirts?: OutskirtsLayout;
 }

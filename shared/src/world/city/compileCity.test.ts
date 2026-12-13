@@ -66,7 +66,7 @@ describe('city map ids', () => {
 describe('compileCity', () => {
   it('is a heist map: unarmed start, hospital respawns, safehouses and a vault per laid-out bank', () => {
     expect(map.unarmedStart).toBe(true);
-    expect(map.halfSize).toBe(city.halfSize);
+    expect(map.halfSize).toBe(city.outskirts?.halfSize);
     expect(map.respawns).toEqual(city.hospital.beds);
     expect(map.anchors?.filter((a) => a.kind === 'safehouse').map((a) => a.id)).toEqual([
       'safehouse-1',

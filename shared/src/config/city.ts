@@ -34,7 +34,13 @@ export const citySettingsSchema = z
     landmarkStoreys: z.number().int().min(2).max(30).default(12),
     /** Chance each kerbside parking slot (four per street side per block) holds a car. */
     parkedCarChance: z.number().min(0).max(1).default(0.12),
+    /**
+     * Country round the city, m from its last street to the edge of the world: the highway, the hills
+     * and the sea (Phase 47). 0 for none: the city then ends at a wall.
+     */
+    outskirts: z.number().int().min(0).max(200).default(134),
   })
+  .refine((s) => s.outskirts === 0 || s.outskirts >= 110, 'outskirts: 0, or at least 110 m')
   .refine((s) => s.minStoreys <= s.maxStoreys, 'minStoreys must not exceed maxStoreys')
   .refine(
     (s) => (s.blockPitch - s.streetWidth - 2 * s.sidewalkWidth - s.alleyWidth) % 2 === 0,

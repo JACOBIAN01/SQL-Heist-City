@@ -1,4 +1,10 @@
-import { raycastMap, type HeistSettings, type Rng, type SpawnPoint } from '@heist/shared';
+import {
+  raycastMap,
+  roadLines,
+  type HeistSettings,
+  type Rng,
+  type SpawnPoint,
+} from '@heist/shared';
 import type { Player } from '../../game/Player';
 import type { MatchApi } from '../MatchApi';
 import { EYE, newNpcState } from '../NpcDriver';
@@ -44,9 +50,10 @@ export class Dispatch {
       return;
     }
     // Along the street it stands on, toward the middle of the city.
+    const roads = roadLines(city);
     const near = (lines: readonly number[], v: number) =>
       Math.min(...lines.map((l) => Math.abs(l - v)));
-    const vertical = near(city.streetLinesX, spot.x) <= near(city.streetLinesZ, spot.z);
+    const vertical = near(roads.x, spot.x) <= near(roads.z, spot.z);
     const yaw = vertical ? (spot.z > 0 ? 0 : Math.PI) : spot.x > 0 ? Math.PI / 2 : -Math.PI / 2;
     const car = garage.addPatrol({ x: spot.x, z: spot.z, yaw, ...POLICE_CAR });
     force.patrols.push({ car, driver: new PatrolDriver(this.match) });
@@ -55,7 +62,7 @@ export class Dispatch {
 
   /** Where officers appear: street spawns out of the target's sight and at the asked distance. */
   private spawnSpot(target: Point, s: Settings): SpawnPoint | undefined {
-    const spawns = this.match.map.spawns;
+    const spawns = this.match.map.patrolSpots ?? this.match.map.spawns;
     const order = this.rng.shuffle(spawns);
     const body = target;
     let fallback: SpawnPoint | undefined;
