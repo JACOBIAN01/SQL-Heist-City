@@ -17,8 +17,8 @@ export interface HudView {
   setProgress(progress: { label: string; fraction: number } | undefined): void;
   /** The guns owned and the one in hand. */
   setArms(owned: readonly string[], current: string): void;
-  /** Rounds left in the magazine. */
-  setAmmo(rounds: number): void;
+  /** Rounds in the magazine, rounds in reserve, and whether the magazine is being changed. */
+  setAmmo(rounds: number, spare?: number, reloading?: boolean): void;
   /** Cash on you and cash that is safe. */
   setPurse(carried: number, banked: number): void;
   /** The "F — …" hint for whatever is in reach (undefined hides it). */
@@ -190,8 +190,8 @@ export class Hud implements HudView {
     this.weapons.setArms(owned, current);
   }
 
-  setAmmo(rounds: number): void {
-    this.weapons.setAmmo(rounds);
+  setAmmo(rounds: number, spare = 0, reloading = false): void {
+    this.weapons.setAmmo(rounds, spare, reloading);
   }
 
   setPurse(carried: number, banked: number): void {

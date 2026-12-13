@@ -362,6 +362,9 @@ export class SettingsPanel {
       this.slider('settings.gamepadSensitivity', this.s.gamepad.sensitivity, 0.3, 3, 0.1, (v) =>
         this.update((s) => ({ ...s, gamepad: { ...s.gamepad, sensitivity: v } })),
       ),
+      this.check('settings.aimAssist', this.s.gamepad.aimAssist, (v) =>
+        this.update((s) => ({ ...s, gamepad: { ...s.gamepad, aimAssist: v } })),
+      ),
       h('h3', { text: this.t('settings.touch') }),
       this.select(
         'settings.touchShow',

@@ -3,6 +3,7 @@ import {
   DEFAULT_MOVEMENT_SETTINGS,
   RISE_STEPS,
   SIM_DT,
+  coverNormal,
   WEAPON_IDS,
   type BodyState,
   type LookView,
@@ -94,6 +95,11 @@ export class OwnBody {
     this.feel.recoil(recoil);
   }
 
+  /** Changing the magazine, or done. */
+  reloading(changing: boolean): void {
+    this.rig.reload?.(changing);
+  }
+
   punched(): void {
     this.rig.punch?.();
     this.gunUpLeft = Math.max(this.gunUpLeft, PUNCH_FACE_SECONDS);
@@ -122,13 +128,16 @@ export class OwnBody {
     rig.object.position.set(at.x, at.y, at.z);
     rig.ride?.(seat !== undefined);
     // On the ground you lie the way you fell.
+    const gunUp = frame.aiming || this.gunUpLeft > 0;
+    // In cover the back is to the wall: the body faces straight out until the gun comes up.
+    const out = body.cover > 0 && !gunUp ? coverNormal(body.cover) : undefined;
     if (!this.down)
       this.facing.update(
         {
           vx: body.vx,
           vz: body.vz,
-          aimYaw: frame.yaw,
-          aiming: frame.aiming || this.gunUpLeft > 0,
+          aimYaw: out ? Math.atan2(-out.x, -out.z) : frame.yaw,
+          aiming: gunUp || out !== undefined,
         },
         dtSeconds,
       );

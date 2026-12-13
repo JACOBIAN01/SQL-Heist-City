@@ -852,3 +852,76 @@
   min-height: 1em;
   color: #ffb4a8;
 }
+
+/* Rounds in reserve, next to the ones in the magazine (42.5). */
+.hud-spare {
+  margin-left: 6px;
+  font: 600 1.05rem/1 var(--gx-display);
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The weapon wheel (42.3): hold, point, let go. */
+.weapon-wheel {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.55) 0 240px, rgba(0, 0, 0, 0.15) 420px);
+  pointer-events: none;
+}
+.weapon-wheel[hidden] {
+  display: none;
+}
+.wheel-slot {
+  grid-area: 1 / 1;
+  width: 104px;
+  height: 76px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: var(--gx-radius);
+  background: var(--gx-panel);
+  color: inherit;
+  pointer-events: auto;
+  opacity: 0.85;
+}
+.wheel-slot[data-owned='false'] {
+  opacity: 0.3;
+}
+.wheel-slot.picked {
+  opacity: 1;
+  border: 2px solid var(--gx-accent);
+  background: linear-gradient(var(--gx-accent-wash), var(--gx-accent-wash)), var(--gx-panel);
+}
+.wheel-slot[data-owned='false'].picked {
+  opacity: 0.6;
+}
+.wheel-slot .sqlp-icon,
+.wheel-slot .sqlp-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.wheel-fist {
+  font-size: 2rem;
+}
+.wheel-middle {
+  grid-area: 1 / 1;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  max-width: 150px;
+  text-align: center;
+  color: #fff;
+  text-shadow: var(--gx-hud-shadow);
+}
+.wheel-name {
+  font: 700 1.3rem/1.1 var(--gx-display);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.wheel-note {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}

@@ -171,7 +171,7 @@ describe('CombatFeedback ammo and weapons', () => {
   it('draws no trail with an empty magazine, and shows the rounds left', () => {
     const { feedback, tracers, hud, shots, dryFires } = setup();
     feedback.onSnapshot(self({ weapon: 4, ammo: 0 }), 0);
-    expect(hud.setAmmo).toHaveBeenLastCalledWith(0);
+    expect(hud.setAmmo).toHaveBeenLastCalledWith(0, 0, false);
     feedback.onLocalCommand(firing(), { x: 0, y: 0, z: 0, crouching: false });
     expect(tracers).toHaveLength(0);
     expect(shots).toEqual([]);
@@ -219,5 +219,36 @@ describe('CombatFeedback ammo and weapons', () => {
     for (let i = 0; i < 10; i++) feedback.onLocalCommand(firing({ seq: 50 + i, buttons: 0 }), body);
     feedback.onLocalCommand(firing({ seq: 2 }), body);
     expect(tracers).toHaveLength(2);
+  });
+
+  it('shows the magazine being changed, and fires nothing meanwhile (42.5)', () => {
+    const onReload = vi.fn();
+    const { feedback, hud, shots } = setup({ onReload });
+    feedback.onSnapshot(self({ ammo: 0, spare: 25, flags: Flag.Alive | Flag.Reloading }), 0);
+    expect(hud.setAmmo).toHaveBeenLastCalledWith(0, 25, true);
+    expect(onReload).toHaveBeenLastCalledWith(true);
+    feedback.onLocalCommand(firing(), body);
+    expect(shots).toEqual([]);
+    feedback.onSnapshot(self({ ammo: 25, spare: 0 }), 0);
+    expect(onReload).toHaveBeenLastCalledWith(false);
+    feedback.onLocalCommand(firing({ seq: 2 }), body);
+    expect(shots).toEqual(['rifle']);
+  });
+
+  it('does not click on an empty gun with a magazine in reserve', () => {
+    const { feedback, dryFires } = setup();
+    feedback.onSnapshot(self({ ammo: 0, spare: 25 }), 0);
+    feedback.onLocalCommand(firing(), body);
+    expect(dryFires()).toBe(0);
+  });
+
+  it('says where every bullet stopped, your own included', () => {
+    const onImpact = vi.fn();
+    const { feedback } = setup({ onImpact });
+    const shot = { e: 'shot', endX: 1, endY: 2, endZ: 3 } as const;
+    feedback.onEvent({ ...shot, shooter: 1, hit: 'miss', target: 0 });
+    expect(onImpact).toHaveBeenLastCalledWith({ x: 1, y: 2, z: 3 }, false);
+    feedback.onEvent({ ...shot, shooter: 2, hit: 'body', target: 1 });
+    expect(onImpact).toHaveBeenLastCalledWith({ x: 1, y: 2, z: 3 }, true);
   });
 });

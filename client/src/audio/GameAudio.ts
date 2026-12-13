@@ -148,6 +148,11 @@ export class GameAudio {
     this.deps.out.play('dry-fire');
   }
 
+  /** Your magazine comes out (true) or the new one clicks in. */
+  reload(changing: boolean): void {
+    this.deps.out.play('dry-fire', { rate: changing ? 0.75 : 1.15 });
+  }
+
   /** A fist landed: a dull thud where it happened (a miss makes no sound worth hearing). */
   private punched(event: Extract<GameEvent, { e: 'punch' }>): void {
     if (event.target === 0) return;

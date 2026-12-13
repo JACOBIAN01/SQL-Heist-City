@@ -250,6 +250,11 @@ export class GltfCharacter implements CharacterRig {
     if (!this.aiming) this.setAiming(true);
   }
 
+  reload(changing: boolean): void {
+    this.gun.changing = changing && this.held !== undefined;
+    if (changing) this.raise();
+  }
+
   ride(on: boolean): void {
     if (on === this.riding) return;
     this.riding = on;

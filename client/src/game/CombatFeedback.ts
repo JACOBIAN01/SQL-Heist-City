@@ -40,6 +40,10 @@ export interface CombatFeedbackDeps {
   readonly onLocalPunch?: () => void;
   /** The local player pulled the trigger on an empty gun. */
   readonly onDryFire?: () => void;
+  /** The magazine is being changed (true), or the new one is in (false). */
+  readonly onReload?: (changing: boolean) => void;
+  /** A bullet, anybody's, stopped here; `person` when it was somebody that stopped it. */
+  readonly onImpact?: (end: Vec3, person: boolean) => void;
   readonly myId: () => number;
   readonly myName: () => string;
   readonly nameOf: (id: number) => string;
@@ -62,6 +66,8 @@ export class CombatFeedback {
   /** Gun in hand (from the server) and the fire commands the server has not acknowledged yet. */
   private weaponId: string | undefined;
   private ammo = 0;
+  private spare = 0;
+  private reloading = false;
   private inFlight: number[] = [];
 
   private map: GameMap;
@@ -87,7 +93,14 @@ export class CombatFeedback {
     this.weaponId = weaponFromWire(self.weapon);
     this.ammo = self.ammo;
     this.inFlight = this.inFlight.filter((seq) => seqNewer(seq, ackSeq));
-    hud.setAmmo(self.ammo);
+    this.spare = self.spare ?? 0;
+    const reloading = alive && (self.flags & Flag.Reloading) !== 0;
+    if (reloading !== this.reloading) {
+      this.reloading = reloading;
+      // Also ends when the gun is put away; only a filled magazine is worth hearing.
+      if (reloading || self.ammo > 0) this.deps.onReload?.(reloading);
+    }
+    hud.setAmmo(self.ammo, this.spare, reloading);
     hud.setProtected((self.flags & Flag.Protected) !== 0 && alive);
 
     if (!alive && this.alive) this.diedAt = nowSeconds;
@@ -122,10 +135,11 @@ export class CombatFeedback {
       this.deps.onLocalPunch?.();
       return;
     }
-    if (!weapon) return;
+    if (!weapon || this.reloading) return;
     // Rounds the server will have left once the shots still on their way arrive: none, no trail.
     if (this.ammo - this.inFlight.length <= 0) {
-      this.deps.onDryFire?.();
+      // With a magazine in reserve the server is already changing it.
+      if (this.spare === 0) this.deps.onDryFire?.();
       return;
     }
     this.inFlight.push(command.seq);
@@ -163,6 +177,7 @@ export class CombatFeedback {
     const { hud } = this.deps;
     const me = this.deps.myId();
     if (event.e === 'shot') {
+      this.deps.onImpact?.({ x: event.endX, y: event.endY, z: event.endZ }, event.hit !== 'miss');
       if (event.shooter === me) {
         if (event.hit !== 'miss') hud.showHitMarker(event.hit === 'head');
         return; // own trail was already drawn when the shot was fired

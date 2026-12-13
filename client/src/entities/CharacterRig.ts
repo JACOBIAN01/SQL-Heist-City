@@ -28,6 +28,8 @@ export interface CharacterRig {
   setLook?(look: LookView): void;
   /** Took a hit: the upper body flinches (rigs without the animation ignore it). */
   flinch?(): void;
+  /** Changing the magazine, while true: the gun dips to the other hand (rigs without the animation ignore it). */
+  reload?(changing: boolean): void;
   /** Throws a punch (rigs without the animation ignore it). */
   punch?(): void;
   /** Sits on a motorbike: both arms out to the handlebar (rigs without the animation ignore it). */

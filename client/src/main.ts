@@ -13,6 +13,8 @@ import {
   nearestAnchor,
   WEAPON_IDS,
   Flag,
+  aimOrigin,
+  raycastMap,
   type ProfileMessage,
   type SelfState,
   type WantedView,
@@ -58,6 +60,10 @@ import { startSettings } from './settings/bootstrap';
 import { controlsHint } from './settings/controlsHint';
 import { bindingsFrom } from './input/Bindings';
 import { GamepadAdapter } from './input/GamepadAdapter';
+import { AimAssist, type AimTarget } from './input/AimAssist';
+import { Gunfire } from './render/Gunfire';
+import { WeaponHand } from './game/WeaponHand';
+import { WeaponWheel } from './ui/hud/WeaponWheel';
 import { TouchControls } from './ui/touch/TouchControls';
 import { prepareSounds } from './audio/synth';
 import { CharacterModel, PALETTES } from './entities/CharacterModel';
@@ -600,6 +606,13 @@ const audio = new GameAudio({
 });
 // The guns' numbers: the server sends its own on join (an admin may have retuned them).
 const weaponTable = new WeaponTable();
+const gunfire = new Gunfire(
+  scene,
+  street,
+  MAP,
+  () => vehicles.footprints(),
+  () => camera.position,
+);
 const feedback = new CombatFeedback({
   hud,
   tracers,
@@ -613,9 +626,20 @@ const feedback = new CombatFeedback({
     const kick = weaponTable.get(weapon)?.recoil ?? 0;
     input.kick(kick);
     me.fired(kick);
+    if (!myCar.aboard)
+      gunfire.eject(
+        { x: drawPos.x, y: drawPos.y + 1.3, z: drawPos.z },
+        input.currentYaw,
+        drawPos.y,
+      );
   },
   onLocalPunch: () => me.punched(),
   onDryFire: () => audio.dryFire(),
+  onReload: (changing) => {
+    audio.reload(changing);
+    me.reloading(changing);
+  },
+  onImpact: (end, person) => gunfire.impact(end, person),
   cars: () => vehicles.footprints(),
   myId: () => client.playerId,
   myName: () => playerName,
@@ -723,7 +747,7 @@ client.subscribe({
     } else if (message.t === 'scores') roundUi.onScores(message);
     else if (message.t === 'standing') roundUi.onStanding(message);
     else if (message.t === 'arms') {
-      ownedWeapons = message.owned;
+      weaponHand.owned = message.owned;
       hud.setArms(message.owned, message.current);
     } else if (message.t === 'weapons') weaponTable.set(message.weapons);
     else if (message.t === 'review') {
@@ -869,7 +893,10 @@ client.subscribe({
 // The SQL pop-up lives on the game connection: the server decides what each task is worth.
 const challengeApi = new ChannelChallengeApi({ send: (message) => client.sendJson(message) });
 const sqlPanel = new SqlPanel(document.body);
-let ownedWeapons: readonly string[] = [];
+const weaponHand = new WeaponHand({
+  held: () => me.held,
+  equip: (weapon) => client.sendJson({ t: 'equip', weapon }),
+});
 // What the player can ask for depends on their situation; this is rebuilt each time the menu opens.
 let latestSelf: SelfState | undefined;
 const taskContext = () => {
@@ -885,10 +912,11 @@ const taskContext = () => {
     alive: feedback.isAlive,
     hp: self?.hp ?? DEFAULT_COMBAT_SETTINGS.maxHp,
     maxHp: DEFAULT_COMBAT_SETTINGS.maxHp,
-    owned: ownedWeapons,
+    owned: weaponHand.owned,
     weapon,
-    ammo: self?.ammo ?? 0,
-    magSize: weaponTable.get(weapon)?.magSize ?? 0,
+    // The magazine and the spare ones together: a refill fills all of it.
+    ammo: (self?.ammo ?? 0) + (self?.spare ?? 0),
+    magSize: (weaponTable.get(weapon)?.magSize ?? 0) * (1 + DEFAULT_COMBAT_SETTINGS.spareMagazines),
     ...(view ? { vault: view } : {}),
   };
 };
@@ -914,6 +942,7 @@ world.onChange((map, closedDoors) => {
   rig.setMap(map);
   carRig.setMap(map);
   feedback.setMap(map);
+  gunfire.setMap(map);
   setClosedDoors(mapObject, closedDoors);
 });
 // F uses whatever is in reach (lift, vault console…); the server decides if it works.
@@ -1035,35 +1064,68 @@ const hotkeys = new Hotkeys(window, bindings)
 // The number keys hold a gun you own (the server confirms in the next snapshot).
 WEAPON_IDS.forEach((weapon, i) =>
   hotkeys.onAction(`weapon${i + 1}` as 'weapon1', () => {
-    if (!ownedWeapons.includes(weapon)) return;
-    // The gun already in hand: put it away and use your fists.
-    const inHand = WEAPON_IDS[me.held - 1] === weapon;
-    client.sendJson({ t: 'equip', weapon: inHand ? '' : weapon });
+    weaponHand.toggle(weapon);
   }),
 );
+// Every gun behind one key (42.3): while it is held the mouse or the stick points at the wheel.
+const weaponWheel = new WeaponWheel(document.body, (weapon) => weaponHand.hold(weapon));
+const showWheel = (open: boolean): void => {
+  if (open && feedback.isAlive) weaponWheel.open(weaponHand.owned, weaponHand.current);
+  else weaponWheel.close(true);
+  input.setPointing(weaponWheel.isOpen ? (dx, dy) => weaponWheel.point(dx, dy) : undefined);
+};
+hotkeys
+  .holdAction('wheel', showWheel)
+  .onAction('wheel', (code) => {
+    // A tap on a touch screen: opens it, or shuts it again.
+    if (code === '') showWheel(!weaponWheel.isOpen);
+  })
+  .onAction('cover', () => input.cover.press());
+window.addEventListener(
+  'wheel',
+  (e) => {
+    if (pointer.locked && e.deltaY !== 0) weaponHand.cycle(e.deltaY > 0 ? 1 : -1);
+  },
+  { passive: true },
+);
+const aimAssist = new AimAssist(
+  input,
+  () => ({
+    eye: aimOrigin(player.body, input.currentYaw, DEFAULT_MOVEMENT_SETTINGS),
+    yaw: input.currentYaw,
+    pitch: input.currentPitch,
+    aiming: input.aiming && me.held > 0 && !myCar.aboard,
+    targets: aimTargets,
+  }),
+  () => settings.current.gamepad.aimAssist,
+);
+/** People a thumb may be helped to aim at: alive, seen from here, and not on your side. */
+function* aimTargets(): Iterable<AimTarget> {
+  const eye = aimOrigin(player.body, input.currentYaw, DEFAULT_MOVEMENT_SETTINGS);
+  for (const p of remotes.poses()) {
+    if ((p.flags & Flag.Alive) === 0 || driverIds.has(p.id)) continue;
+    if (squadView.members.some((m) => m.id === p.id)) continue;
+    const at = { x: p.x, y: p.y + 1.1, z: p.z };
+    const dx = at.x - eye.x;
+    const dy = at.y - eye.y;
+    const dz = at.z - eye.z;
+    const d = Math.hypot(dx, dy, dz) || 1;
+    if (raycastMap(MAP, eye.x, eye.y, eye.z, dx / d, dy / d, dz / d, d - 0.5) === undefined)
+      yield at;
+  }
+}
 // A connected controller plays through the same actions (Phase 22.4).
 const gamepad = new GamepadAdapter(
   () => (navigator.getGamepads ? [...navigator.getGamepads()] : []),
-  input,
+  aimAssist,
   { trigger: (a) => hotkeys.trigger(a), setHeld: (a, down) => hotkeys.setHeld(a, down) },
   () => settings.current.gamepad,
-  (step) => {
-    // The next gun you own, wrapping round.
-    for (let i = 1; i <= WEAPON_IDS.length; i++) {
-      const slot =
-        (((me.held - 1 + step * i) % WEAPON_IDS.length) + WEAPON_IDS.length) % WEAPON_IDS.length;
-      const weapon = WEAPON_IDS[slot];
-      if (weapon && ownedWeapons.includes(weapon)) {
-        client.sendJson({ t: 'equip', weapon });
-        return;
-      }
-    }
-  },
+  (step) => weaponHand.cycle(step),
 );
 // On-screen controls for touch devices (Phase 22.5); shown by the settings and the device.
 const touch = new TouchControls(
   document.body,
-  input,
+  aimAssist,
   { trigger: (a) => hotkeys.trigger(a), setHeld: (a, down) => hotkeys.setHeld(a, down) },
   () => settings.current,
   i18n,
@@ -1098,7 +1160,7 @@ const vehicleControls = new VehicleControls({
 
 // Move now (prediction); the server confirms or corrects later. Offline play still works.
 const loop = new FixedStepLoop(SIM_DT, () => {
-  const command = input.sample();
+  const command = input.sample(player.body.cover > 0);
   const car = feedback.isAlive ? myCar.state : undefined;
   if (car) {
     // At the wheel the stick drives the car, here at once and on the server from the same command.
@@ -1177,6 +1239,7 @@ renderer.setAnimationLoop((now) => {
       `frames over budget: quality down to ${quality.current.fx} at ${quality.pixelRatio}× pixels`,
     );
   }
+  aimAssist.update(frameMs / 1000);
   gamepad.update(frameMs / 1000);
   input.setViewLag(client.rttMs / 2 + INTERP_DELAY_MS);
   loop.advance(frameMs / 1000);
@@ -1373,6 +1436,7 @@ renderer.setAnimationLoop((now) => {
   lighting.frame(camera);
   weatherFx.frame(frameMs / 1000, camera);
   carEffects.update(vehicles.drawn(), camera.position, frameMs / 1000);
+  gunfire.update(frameMs / 1000);
   street.update(frameMs / 1000, lighting.state.night, renderer.domElement.height);
   lighting.follow((driven && vehicles.modelOf(myCar.carId)?.object) ?? me.rig.object);
   postFx.render(scene, camera);

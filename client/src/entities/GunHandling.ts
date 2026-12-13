@@ -7,6 +7,10 @@ export const HOLSTER_SECONDS = 0.45;
 const RECOIL_BACK = 0.06;
 const RECOIL_RISE = 0.07;
 const RECOIL_SETTLE = 0.07;
+/** Changing a magazine: how the gun turns (muzzle down, rolled to the left), how far (rad) and how fast (s). */
+const DIP_AXIS = new Vector3(-0.7, 0, 0.7).normalize();
+const DIP_TURN = 0.85;
+const DIP_SETTLE = 0.12;
 /** Sideways and upward swing (m) halfway through a draw, so the gun travels in an arc rather than through the chest. */
 const DRAW_ARC = new Vector3(0.12, 0.1, 0);
 /** Behind the shoulder blades (character space: +z is behind, the character faces −z). */
@@ -47,6 +51,10 @@ export class GunHandling {
   /** 0 = slung, 1 = at the shoulder. */
   blend = 0;
   private recoil = 0;
+  /** The magazine is being changed: the gun dips and rolls toward the left hand. */
+  changing = false;
+  private dip = 0;
+  private readonly roll = new Quaternion();
   private pitch = 0;
   private readonly hand = new Quaternion();
   private readonly kick = new Quaternion();
@@ -70,6 +78,7 @@ export class GunHandling {
     const rate = aiming ? 1 / DRAW_SECONDS : -1 / HOLSTER_SECONDS;
     this.blend = Math.max(0, Math.min(1, this.blend + rate * dtSeconds));
     this.recoil *= Math.exp(-dtSeconds / RECOIL_SETTLE);
+    this.dip += ((this.changing ? 1 : 0) - this.dip) * (1 - Math.exp(-dtSeconds / DIP_SETTLE));
   }
 
   /**
@@ -90,6 +99,8 @@ export class GunHandling {
     aimRotation(barrel, new Vector3(0, 1, 0), this.hand);
     this.kick.setFromAxisAngle(new Vector3(1, 0, 0), RECOIL_RISE * this.recoil);
     this.hand.multiply(this.kick);
+    this.roll.setFromAxisAngle(DIP_AXIS, DIP_TURN * this.dip);
+    this.hand.multiply(this.roll);
     const aimedAt = this.at.copy(hand).addScaledVector(barrel, -RECOIL_BACK * this.recoil);
 
     gun.position.lerpVectors(slungAt, aimedAt, t).addScaledVector(DRAW_ARC, Math.sin(t * Math.PI));

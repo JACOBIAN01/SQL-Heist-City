@@ -9,6 +9,7 @@ import {
   type InputCommand,
 } from '@heist/shared';
 import { defaultBindings, type Bindings } from './Bindings';
+import { CoverWish } from './CoverWish';
 import { isTyping } from './Hotkeys';
 
 const MAX_PITCH = 1.45;
@@ -22,6 +23,8 @@ const SCROLL_KEYS: ReadonlySet<string> = new Set([
 ]);
 /** Radians per mouse pixel. */
 const DEFAULT_SENSITIVITY = 0.0022;
+/** A stick's turn (radians) as the mouse movement (px) that would do the same on a wheel. */
+const STICK_POINTING = 300;
 
 /**
  * Turns keyboard + mouse into one `InputCommand` per simulation tick.
@@ -47,6 +50,10 @@ export class InputSampler {
   /** Analog movement from a stick (−1…1), added to the keys. */
   private stickX = 0;
   private stickY = 0;
+  /** Takes the mouse and the look stick instead of the view, while a wheel is open. */
+  private pointing: ((dx: number, dy: number) => void) | undefined;
+  /** The press that takes cover and the one that leaves it. */
+  readonly cover = new CoverWish();
 
   constructor(
     private readonly target: EventTarget = window,
@@ -89,10 +96,16 @@ export class InputSampler {
 
   /** Turns the view by an amount (radians), from a stick or a touch drag. Scaled by the player's look speed. */
   look(dYaw: number, dPitch: number): void {
+    if (this.pointing) return this.pointing(dYaw * STICK_POINTING, dPitch * STICK_POINTING);
     const scale = this.userScale * this.lookScale;
     this.yaw -= dYaw * scale;
     const up = this.invertY ? -dPitch : dPitch;
     this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch - up * scale));
+  }
+
+  /** Sends mouse and stick movement to `handler` instead of the view (a wheel is open); undefined gives it back. */
+  setPointing(handler: ((dx: number, dy: number) => void) | undefined): void {
+    this.pointing = handler;
   }
 
   /** Slows (or restores) mouse look, e.g. while a scope zooms the view in. */
@@ -139,7 +152,8 @@ export class InputSampler {
     return this.down.has(code);
   }
 
-  sample(): InputCommand {
+  /** One command for this tick; `inCover` is whether the body has cover now. */
+  sample(inCover = false): InputCommand {
     const axis = (positive: Action, negative: Action) =>
       (this.isHeld(positive) ? 1 : 0) - (this.isHeld(negative) ? 1 : 0);
     let buttons = 0;
@@ -148,6 +162,8 @@ export class InputSampler {
     if (this.isHeld('sprint')) buttons |= Button.Sprint;
     if (this.isHeld('fire')) buttons |= Button.Fire;
     if (this.aiming) buttons |= Button.Aim;
+    if (this.isHeld('reload')) buttons |= Button.Reload;
+    if (this.cover.sample(inCover)) buttons |= Button.Cover;
     const clamp = (v: number) => Math.max(-1, Math.min(1, v));
     this.seq = (this.seq + 1) & 0xffff;
     return {
@@ -191,6 +207,7 @@ export class InputSampler {
 
   private readonly onMouseMove = (event: MouseEvent): void => {
     if (!this.looking) return;
+    if (this.pointing) return this.pointing(event.movementX, event.movementY);
     const speed = this.sensitivity * this.lookScale * this.userScale;
     const dy = this.invertY ? -event.movementY : event.movementY;
     this.yaw -= event.movementX * speed;
