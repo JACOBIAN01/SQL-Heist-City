@@ -12,6 +12,7 @@ import {
   distanceToCar,
   exitSpots,
   pushBodyOutOfCars,
+  rayCar,
   stepVehicle,
   type DriveControls,
 } from './vehicle';
@@ -79,18 +80,12 @@ describe('stepVehicle: steering', () => {
     expect(fast.steer).toBeLessThan(sedan.maxSteer * 0.6);
   });
 
-  it('drives a circle about the size the wheelbase and lock say', () => {
+  it('drives a circle about the size the wheelbase and lock say, while the tyres hold', () => {
     const car = createVehicle(0, 0);
     let minX = 0;
     let maxX = 0;
     for (let i = 0; i < 60 * 30; i++) {
-      stepVehicle(
-        car,
-        drive({ throttle: car.speed < 5 ? 1 : 0.4, steer: -1 }),
-        SIM_DT,
-        open,
-        sedan,
-      );
+      stepVehicle(car, drive({ throttle: car.speed < 5 ? 1 : 0, steer: -1 }), SIM_DT, open, sedan);
       minX = Math.min(minX, car.x);
       maxX = Math.max(maxX, car.x);
     }
@@ -255,5 +250,62 @@ describe('pushBodyOutOfCars', () => {
     expect(body.x).toBe(x);
     const upstairs = createBody(0, 4, 0);
     expect(pushBodyOutOfCars(upstairs, cfg, [parked], open)).toBe(false);
+  });
+});
+
+describe('stepVehicle: sliding (41.1)', () => {
+  const speedOf = (c: { speed: number; slide: number }) => Math.hypot(c.speed, c.slide);
+
+  it('follows its nose in an ordinary turn and keeps its speed', () => {
+    const car = run(undefined, drive({ throttle: 1 }), 1);
+    const before = car.speed;
+    run(car, drive({ throttle: 0.2, steer: 0.4 }), 0.5);
+    expect(car.slide).toBe(0);
+    expect(car.speed).toBeGreaterThanOrEqual(before);
+  });
+
+  it('steps out sideways with the handbrake in a turn, then grips again', () => {
+    const car = run(undefined, drive({ throttle: 1 }), 3);
+    run(car, drive({ steer: 1, handbrake: true }), 0.6);
+    // Turning right, the weight carries on to the left.
+    expect(car.slide).toBeLessThan(-3);
+    expect(speedOf(car)).toBeGreaterThan(8);
+    run(car, drive({ throttle: 1 }), 1.5);
+    expect(car.slide).toBe(0);
+  });
+
+  it('stops dead with the handbrake at walking pace', () => {
+    const car = createVehicle(0, 0);
+    car.speed = 3;
+    run(car, drive({ steer: 1, handbrake: true }), 0.6);
+    expect(speedOf(car)).toBe(0);
+  });
+
+  it('reports how hard it hit a wall, and nothing on an open road', () => {
+    const car = createVehicle(0, 0);
+    car.speed = 15;
+    expect(stepVehicle(car, drive({ throttle: 1 }), SIM_DT, open, sedan)).toBe(0);
+    const wall: GameMap = { ...open, boxes: [box('wall', 0, -6, 20, 3, 1)] };
+    let hardest = 0;
+    for (let i = 0; i < 60; i++)
+      hardest = Math.max(hardest, stepVehicle(car, drive({ throttle: 1 }), SIM_DT, wall, sedan));
+    expect(hardest).toBeGreaterThan(12);
+  });
+});
+
+describe('rayCar', () => {
+  const car = { state: createVehicle(0, -10), spec: sedan };
+  const ray = (x: number, y: number, dx = 0, dz = -1) => rayCar(x, y, 0, dx, 0, dz, car, 50);
+
+  it('meets the nearest side of the hull, and passes over the roof and beside the car', () => {
+    expect(ray(0, 1)).toBeCloseTo(10 - sedan.length / 2);
+    expect(ray(0, 1.6)).toBeUndefined();
+    expect(ray(2, 1)).toBeUndefined();
+    expect(rayCar(0, 1, 0, 0, 0, -1, car, 5)).toBeUndefined();
+  });
+
+  it('turns with the car', () => {
+    const across = { state: createVehicle(0, -10, Math.PI / 2), spec: sedan };
+    expect(rayCar(0, 1, 0, 0, 0, -1, across, 50)).toBeCloseTo(10 - sedan.width / 2);
   });
 });

@@ -1,6 +1,7 @@
 import type { MovementSettings } from '../config/movement';
 import type { VehicleSpec } from '../config/vehicles';
 import { colliderGridFor } from '../world/ColliderGrid';
+import { rayAabb } from '../world/rayAabb';
 import type { Aabb, GameMap } from '../world/map';
 import { Button, hasButton, type InputCommand } from './input';
 import { bodyHeight, type BodyState } from './movement';
@@ -15,10 +16,12 @@ export interface VehicleState {
   speed: number;
   /** Front-wheel angle, rad; positive turns left (counter-clockwise from above). */
   steer: number;
+  /** Sideways, m/s; positive slides to the car's right. 0 while the tyres hold. */
+  slide: number;
 }
 
 export function createVehicle(x: number, z: number, yaw = 0): VehicleState {
-  return { x, z, yaw, speed: 0, steer: 0 };
+  return { x, z, yaw, speed: 0, steer: 0, slide: 0 };
 }
 
 /** What a driver asks for this step, from the same input a player sends on foot. */
@@ -57,7 +60,7 @@ const toward = (value: number, target: number, step: number) =>
  * One fixed step of driving: pedals and steering, a bicycle model for the
  * turn, then collisions of the car's footprint against the map. Pure and
  * deterministic like stepBody, so the server can run it authoritatively and
- * a client can predict it.
+ * a client can predict it. Returns how much speed (m/s) a knock took, 0 for none.
  */
 export function stepVehicle(
   car: VehicleState,
@@ -65,7 +68,7 @@ export function stepVehicle(
   dt: number,
   map: GameMap,
   spec: VehicleSpec,
-): void {
+): number {
   // Steering: wheels turn toward the stick at steerSpeed, with less lock the faster you go.
   const pace = Math.min(1, Math.abs(car.speed) / spec.maxSpeed);
   const lock = spec.maxSteer * (1 - (1 - spec.highSpeedSteer) * pace);
@@ -73,7 +76,7 @@ export function stepVehicle(
 
   // Pedals: throttle against the motion brakes first, then drives the other way.
   const t = Math.max(-1, Math.min(1, controls.throttle));
-  if (controls.handbrake) car.speed = toward(car.speed, 0, spec.brake * dt);
+  if (controls.handbrake) car.speed = toward(car.speed, 0, spec.brake * HANDBRAKE * dt);
   else if (t > 0) {
     car.speed =
       car.speed < -0.1
@@ -87,17 +90,50 @@ export function stepVehicle(
   } else car.speed = toward(car.speed, 0, spec.coast * dt);
 
   // Bicycle model: the car turns about its rear axle at speed · tan(steer) / wheelBase.
-  car.yaw += ((car.speed * Math.tan(car.steer)) / spec.wheelBase) * dt;
-  car.x += -Math.sin(car.yaw) * car.speed * dt;
-  car.z += -Math.cos(car.yaw) * car.speed * dt;
+  const loose = controls.handbrake && Math.abs(car.speed) > SLIDE_FROM;
+  const turn = ((car.speed * Math.tan(car.steer)) / spec.wheelBase) * (loose ? SWING : 1) * dt;
+  car.yaw += turn;
+  grip(car, turn, (loose ? spec.slideGrip : spec.grip) * dt);
+  const sin = Math.sin(car.yaw);
+  const cos = Math.cos(car.yaw);
+  // Forward is (−sin, −cos), right is (cos, −sin).
+  car.x += (-sin * car.speed + cos * car.slide) * dt;
+  car.z += (-cos * car.speed - sin * car.slide) * dt;
 
-  collide(car, map, spec, dt);
+  return collide(car, map, spec, dt);
+}
+
+/** The handbrake slows less than the brakes (only the back wheels), so a slide carries on. */
+const HANDBRAKE = 0.55;
+/** Slower than this (m/s) the handbrake just stops the car. */
+const SLIDE_FROM = 4;
+/** With the back wheels locked the nose swings round this much faster. */
+const SWING = 1.45;
+
+/**
+ * The car's nose has turned by `turn` but its weight still wants to go the old way. The tyres can
+ * take away `hold` m/s of that sideways speed this step: within it the car simply follows its nose
+ * (and keeps its speed); beyond it, it slides.
+ */
+function grip(car: VehicleState, turn: number, hold: number): void {
+  const cos = Math.cos(turn);
+  const sin = Math.sin(turn);
+  const ahead = car.speed * cos - car.slide * sin;
+  const side = car.slide * cos + car.speed * sin;
+  if (Math.abs(side) <= hold) {
+    car.speed = (Math.sign(ahead) || 1) * Math.sqrt(ahead * ahead + side * side);
+    car.slide = 0;
+    return;
+  }
+  car.speed = ahead;
+  car.slide = side - Math.sign(side) * hold;
 }
 
 const near: Aabb[] = [];
 
-/** Pushes the car's footprint out of any box it overlaps, and bounces it off. */
-function collide(car: VehicleState, map: GameMap, spec: VehicleSpec, dt: number): void {
+/** Pushes the car's footprint out of any box it overlaps, and bounces it off; returns the speed lost to it. */
+function collide(car: VehicleState, map: GameMap, spec: VehicleSpec, dt: number): number {
+  let lost = 0;
   const hl = spec.length / 2;
   const hw = spec.width / 2;
   for (let pass = 0; pass < MAX_PUSHES; pass++) {
@@ -118,13 +154,23 @@ function collide(car: VehicleState, map: GameMap, spec: VehicleSpec, dt: number)
       // How square-on the car meets the wall: 1 head-on, 0 grazing along it.
       const len = Math.hypot(mtv.x, mtv.z) || 1;
       const impact = -(Math.sign(car.speed) * (fx * mtv.x + fz * mtv.z)) / len;
-      if (impact > HEAD_ON) car.speed = -car.speed * spec.bounce;
+      // Sliding into the wall: that part of the motion stops there. (Right is (−fz, fx).)
+      const aside = ((-fz * mtv.x + fx * mtv.z) / len) * car.slide;
+      if (aside < 0) {
+        lost = Math.max(lost, -aside);
+        car.slide *= 1 - Math.min(1, -aside / Math.abs(car.slide));
+      }
+      if (impact > HEAD_ON) {
+        lost = Math.max(lost, Math.abs(car.speed) * impact);
+        car.speed = -car.speed * spec.bounce;
+      }
       // A glancing hit scrapes along (the push keeps it outside) and bleeds speed.
       else if (impact > 0) car.speed *= Math.max(0, 1 - impact * SCRAPE * dt);
       pushed = true;
     }
-    if (!pushed) return;
+    if (!pushed) return lost;
   }
+  return lost;
 }
 
 /**
@@ -332,6 +378,7 @@ export function collideCars(
   if (!mtv) return false;
   a.x += mtv.x;
   a.z += mtv.z;
+  a.slide *= 0.5;
   const fx = -Math.sin(a.yaw);
   const fz = -Math.cos(a.yaw);
   const len = Math.hypot(mtv.x, mtv.z) || 1;
@@ -384,3 +431,50 @@ function separateRects(
   }
   return { x: px * best, z: pz * best };
 }
+
+/** Where the eye of somebody in a car is (m): the chase camera circles it, and their shots start there. */
+export const CAR_EYE_HEIGHT = 1.7;
+/** The part of a car that stops bullets, from the sills to the roof (m). */
+const HULL_BOTTOM = 0.2;
+const HULL_TOP = 1.3;
+
+/**
+ * Distance along a unit ray to a car's hull, or undefined when it misses or is further than
+ * `maxDist`. Cars are cover, and they can be shot to pieces.
+ */
+export function rayCar(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  car: CarFootprint,
+  maxDist: number,
+): number | undefined {
+  const { state, spec } = car;
+  const fx = -Math.sin(state.yaw);
+  const fz = -Math.cos(state.yaw);
+  const px = ox - state.x;
+  const pz = oz - state.z;
+  // Cheap miss: the closest the ray comes to the car's middle is further than its corners.
+  const reach = (spec.length + spec.width) / 2;
+  if (px * px + pz * pz > (maxDist + reach) * (maxDist + reach)) return undefined;
+  hull.minX = -spec.length / 2;
+  hull.maxX = spec.length / 2;
+  hull.minZ = -spec.width / 2;
+  hull.maxZ = spec.width / 2;
+  // Into the car's frame: x along its forward, z along its right (−fz, fx).
+  return rayAabb(
+    px * fx + pz * fz,
+    oy,
+    px * -fz + pz * fx,
+    dx * fx + dz * fz,
+    dy,
+    dx * -fz + dz * fx,
+    hull,
+    maxDist,
+  );
+}
+
+const hull = { minX: 0, minY: HULL_BOTTOM, minZ: 0, maxX: 0, maxY: HULL_TOP, maxZ: 0 };

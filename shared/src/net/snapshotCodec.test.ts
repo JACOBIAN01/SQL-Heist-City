@@ -199,6 +199,9 @@ describe('vehicles in snapshots', () => {
     steer: -0.31,
     speed: 17.25,
     driver: 4,
+    slide: 0,
+    hp: 100,
+    flags: 0,
     ...over,
   });
   const roundTrip = (enc: SnapshotEncoder, dec: SnapshotDecoder, m: SnapshotMessage) => {
@@ -229,14 +232,33 @@ describe('vehicles in snapshots', () => {
     expect(roundTrip(enc, dec, snap(5, [], [], [car({ x: 13 })])).vehicles).toHaveLength(1);
   });
 
-  it('costs 14 bytes per changed car', () => {
-    const empty = new SnapshotEncoder().encode(snap(1, []), 0x81).length;
-    const one = new SnapshotEncoder().encode(snap(1, [], [], [car()]), 0x81).length;
-    expect(one - empty).toBe(14);
+  it('costs 16 bytes per changed car, a little more only while it slides or carries people', () => {
+    const size = (cars: VehicleWire[]) =>
+      new SnapshotEncoder().encode(snap(1, [], [], cars), 0x81).length;
+    const empty = size([]);
+    expect(size([car()]) - empty).toBe(16);
+    expect(size([car({ slide: 3 })]) - empty).toBe(18);
+    expect(size([car({ passengers: [0, 0, 0] })]) - empty).toBe(16);
+    expect(size([car({ passengers: [9, 0, 12] })]) - empty).toBe(22);
+  });
+
+  it('carries sliding, health, flags and who sits where', () => {
+    const sent = car({ slide: -4.2, hp: 37, flags: 5, passengers: [9, 0, 12] });
+    const got = roundTrip(new SnapshotEncoder(), new SnapshotDecoder(), snap(1, [], [], [sent]))
+      .vehicles[0];
+    expect(got).toMatchObject({ hp: 37, flags: 5, passengers: [9, 0, 12] });
+    expect(got?.slide).toBeCloseTo(-4.2, 2);
   });
 
   it('quantises a car state to exactly what the wire carries (so prediction replays match)', () => {
-    const state = { x: 12.3456, z: -7.891, yaw: 2.3456, steer: 0.123, speed: 9.8765 };
+    const state = {
+      x: 12.3456,
+      z: -7.891,
+      yaw: 2.3456,
+      steer: 0.123,
+      speed: 9.8765,
+      slide: 1.2345,
+    };
     quantiseVehicleState(state);
     const sent = roundTrip(
       new SnapshotEncoder(),

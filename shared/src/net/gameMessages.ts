@@ -148,7 +148,25 @@ export interface VehicleWire {
   readonly speed: number;
   /** Player driving it, 0 when empty. */
   readonly driver: number;
+  /** m/s to the car's right: it is sliding (0 or absent while the tyres hold). */
+  readonly slide: number;
+  /** Health in percent (41.4); at 0 it burns, then it is a wreck. */
+  readonly hp: number;
+  /** {@link VehicleFlag} bits. */
+  readonly flags: number;
+  /** Player ids in the other seats, 0 for an empty one; absent when nobody is. */
+  readonly passengers?: readonly number[];
 }
+
+/** What else is true of a car. The codec keeps bits 64 and 128 for itself. */
+export const VehicleFlag = {
+  /** Somebody of the city's own is at the wheel. */
+  Traffic: 1,
+  /** Lights and siren on. */
+  Siren: 2,
+  Burning: 4,
+  Wreck: 8,
+} as const;
 
 export interface SnapshotMessage {
   readonly t: 'snapshot';
@@ -198,6 +216,14 @@ export interface PunchEvent {
   readonly target: number;
 }
 
+/** Something blew up (41.4). */
+export interface BlastEvent {
+  readonly e: 'blast';
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
 export interface PlayerJoinedEvent {
   readonly e: 'joined';
   readonly id: number;
@@ -209,7 +235,8 @@ export interface PlayerLeftEvent {
   readonly id: number;
 }
 
-export type GameEvent = ShotEvent | KillEvent | PunchEvent | PlayerJoinedEvent | PlayerLeftEvent;
+export type GameEvent =
+  ShotEvent | KillEvent | PunchEvent | BlastEvent | PlayerJoinedEvent | PlayerLeftEvent;
 
 export interface EventMessage {
   readonly t: 'event';
