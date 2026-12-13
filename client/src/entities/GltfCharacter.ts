@@ -24,6 +24,7 @@ import {
 } from './animation';
 import { armClip, splitClip } from './aimLayers';
 import { CarriedBag } from './CarriedBag';
+import { createPhone } from './PhoneModel';
 import { GunHandling } from './GunHandling';
 import type { LookView } from '@heist/shared';
 import { createMask } from './masks';
@@ -176,6 +177,8 @@ export class GltfCharacter implements CharacterRig {
   private aimIdle: AnimationAction | undefined;
   private aiming = false;
   private riding = false;
+  private texting = false;
+  private phoneModel: Object3D | undefined;
   private aimTimer = 0;
   private readonly gun = new GunHandling();
   private flashLeft = 0;
@@ -199,7 +202,7 @@ export class GltfCharacter implements CharacterRig {
     this.held?.removeFromParent();
     this.held = item;
     if (!item) {
-      if (this.aiming) this.setAiming(false);
+      if (this.aiming) this.setAiming(this.riding || this.texting);
       return;
     }
     // The gun is placed in character space every frame (see GunHandling), not parented to a bone.
@@ -259,7 +262,15 @@ export class GltfCharacter implements CharacterRig {
     if (on === this.riding) return;
     this.riding = on;
     // The two-handed aim, without a gun, is just how arms reach a handlebar.
-    this.setAiming(on || this.aimTimer > 0);
+    this.setAiming(on || this.texting || this.aimTimer > 0);
+  }
+
+  phone(out: boolean): void {
+    if (out === this.texting) return;
+    this.texting = out;
+    if (out && !this.phoneModel) this.object.add((this.phoneModel = createPhone()));
+    // Two hands held out in front is also how a phone is held; a gun that is up keeps the hands.
+    this.setAiming(out || this.riding || this.aimTimer > 0);
   }
 
   private setAiming(on: boolean): void {
@@ -275,7 +286,9 @@ export class GltfCharacter implements CharacterRig {
   /** Puts the gun where GunHandling says, using where the upper back and right hand are this frame. */
   private poseGun(): void {
     const item = this.held;
-    if (!item && !this.bag.visible) return;
+    const phone = this.phoneModel;
+    if (phone) phone.visible = this.texting && !this.riding && !this.down && !this.gun.drawn;
+    if (!item && !this.bag.visible && !phone?.visible) return;
     const spine = this.bones.get('spine_03');
     const hand = this.bones.get('hand_r');
     const leftHand = this.bones.get('hand_l');
@@ -293,6 +306,7 @@ export class GltfCharacter implements CharacterRig {
       this.hipAt.copy(FALLBACK_HIP);
     }
     if (item) this.gun.pose(item, this.backAt, this.handAt);
+    if (phone?.visible) phone.position.lerpVectors(this.handAt, this.leftHandAt, 0.4).y += 0.06;
     // Hands on the gun: the bag goes onto its strap; otherwise it swings from the left hand.
     if (this.bag.visible)
       this.bag.pose(this.leftHandAt, this.hipAt, this.backAt, item ? this.gun.blend * 2 : 0);
@@ -444,7 +458,7 @@ export class GltfCharacter implements CharacterRig {
     }
     if (this.aiming) {
       this.aimTimer -= dtSeconds;
-      if (this.aimTimer <= 0 && !this.riding) this.setAiming(false);
+      if (this.aimTimer <= 0 && !this.riding && !this.texting) this.setAiming(false);
     }
     this.gun.update(dtSeconds, this.aiming && this.aimTimer > 0);
     this.flashLeft = Math.max(0, this.flashLeft - dtSeconds);

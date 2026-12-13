@@ -414,3 +414,26 @@ describe('GltfCharacter: body language', () => {
     expect(c.isDown).toBe(false);
   });
 });
+
+describe('GltfCharacter: phone', () => {
+  it('is in the hands while it is out, and gives way to a gun coming up', () => {
+    const c = new GltfCharacter(template().root, clips, look, thresholds);
+    const phone = () => c.object.getObjectByName('phone');
+    c.update(still, 0.1);
+    expect(phone()).toBeUndefined();
+    c.phone(true);
+    for (let i = 0; i < 40; i++) c.update(still, 0.1);
+    expect(phone()?.visible).toBe(true);
+    expect(c.isAiming).toBe(true);
+    c.holdItem(new Object3D());
+    c.fired();
+    for (let i = 0; i < 5; i++) c.update(still, 0.1);
+    expect(phone()?.visible).toBe(false);
+    for (let i = 0; i < 40; i++) c.update(still, 0.1);
+    expect(phone()?.visible).toBe(true);
+    c.phone(false);
+    for (let i = 0; i < 5; i++) c.update(still, 0.1);
+    expect(phone()?.visible).toBe(false);
+    expect(c.isAiming).toBe(false);
+  });
+});

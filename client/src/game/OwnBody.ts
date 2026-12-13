@@ -95,6 +95,11 @@ export class OwnBody {
     this.feel.recoil(recoil);
   }
 
+  /** The phone is in your hands, or back in your pocket (45.2). */
+  setPhone(out: boolean): void {
+    this.rig.phone?.(out);
+  }
+
   /** Changing the magazine, or done. */
   reloading(changing: boolean): void {
     this.rig.reload?.(changing);
