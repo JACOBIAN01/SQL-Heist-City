@@ -1,8 +1,10 @@
 import {
   controlsOf,
+  onFlatTyres,
   seqNewer,
   SIM_DT,
   stepVehicle,
+  VehicleFlag,
   type GameMap,
   type InputCommand,
   type VehicleSpec,
@@ -32,6 +34,7 @@ export class PredictedVehicle {
   private offset = { x: 0, z: 0 };
   private drawn: { x: number; z: number };
   lastCorrection = 0;
+  private flat: boolean;
 
   constructor(
     readonly id: number,
@@ -48,6 +51,7 @@ export class PredictedVehicle {
       steer: server.steer,
       slide: server.slide,
     };
+    this.flat = (server.flags & VehicleFlag.Flat) !== 0;
     this.previous = { ...this.state };
     this.drawn = { x: server.x, z: server.z };
   }
@@ -62,16 +66,22 @@ export class PredictedVehicle {
    */
   predict(command: InputCommand): number {
     Object.assign(this.previous, this.state);
-    const lost = stepVehicle(this.state, controlsOf(command), SIM_DT, this.map, this.spec);
+    const lost = stepVehicle(this.state, controlsOf(command), SIM_DT, this.map, this.handling);
     this.pending.push(command);
     if (this.pending.length > MAX_PENDING) this.pending.shift();
     return lost;
+  }
+
+  /** How it drives now: spikes may have had the tyres (44.5). */
+  private get handling(): VehicleSpec {
+    return this.flat ? onFlatTyres(this.spec) : this.spec;
   }
 
   /** Rewind to the server's car after command `ackSeq` and replay the rest. */
   reconcile(server: VehicleWire, ackSeq: number): void {
     const before = { x: this.state.x, z: this.state.z };
     this.pending = this.pending.filter((c) => seqNewer(c.seq, ackSeq));
+    this.flat = (server.flags & VehicleFlag.Flat) !== 0;
     Object.assign(this.state, {
       x: server.x,
       z: server.z,
@@ -81,7 +91,7 @@ export class PredictedVehicle {
       slide: server.slide,
     });
     for (const c of this.pending)
-      stepVehicle(this.state, controlsOf(c), SIM_DT, this.map, this.spec);
+      stepVehicle(this.state, controlsOf(c), SIM_DT, this.map, this.handling);
     const ex = before.x - this.state.x;
     const ez = before.z - this.state.z;
     const error = Math.hypot(ex, ez);

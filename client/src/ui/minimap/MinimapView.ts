@@ -1,6 +1,6 @@
 import type { GameMap } from '@heist/shared';
 import { h } from '../dom';
-import { drawMarker, MAP_COLOURS, MAP_FONT } from './markerArt';
+import { drawMarker, drawSearchArea, MAP_COLOURS, MAP_FONT } from './markerArt';
 import { pinToRim, project, type Marker } from './minimapModel';
 
 /** Minimap size on screen (CSS px) and how much of the world it shows (m, centre to rim). */
@@ -133,6 +133,10 @@ export class MinimapView {
     r: number,
   ): void {
     const raw = project(m.x - player.x, m.z - player.z, player.yaw, PX_PER_M);
+    if (m.kind === 'search') {
+      drawSearchArea(ctx, raw, (m.radius ?? 0) * PX_PER_M, now);
+      return;
+    }
     const rim = r - 10;
     const at = m.pinned ? pinToRim(raw, rim) : raw;
     if (!m.pinned && Math.hypot(at.x, at.y) > r) return;

@@ -5,7 +5,7 @@ import './hud.css';
 
 /**
  * The wanted level (Phase 29.4): a row of stars under the minimap that fills with the server's
- * count and flashes while the police are searching. The server owns the number; this only shows it.
+ * count. They pulse while an officer sees you and fade while they search (44.2). The server owns the number; this only shows it.
  */
 export class PoliceStars {
   readonly root = h('div', {
@@ -18,6 +18,7 @@ export class PoliceStars {
   update(message: PoliceMessage): void {
     clear(this.root);
     this.root.hidden = message.stars <= 0;
+    this.root.classList.toggle('searching', message.seen === false);
     if (message.stars <= 0) return;
     this.root.setAttribute('aria-label', this.i18n.t('wanted.label', { stars: message.stars }));
     for (let i = 0; i < message.max; i++)

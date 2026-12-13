@@ -84,6 +84,10 @@ const DRY_FIRE_GAP = 0.3;
 /** Passers-by cry out at most this often (s), heard this far (m). */
 const SHOUT_GAP = 0.5;
 const SHOUT_RANGE = 45;
+/** A helicopter: how far it is heard (m), how loud near by, and its blades' beats a second. */
+const ROTOR_RANGE = 140;
+const ROTOR_REACH = 30;
+const ROTOR_BEATS = 9;
 /** Far-off sirens: how far away (m), how loud and how long (s). */
 const SIREN_DISTANCE = 140;
 const SIREN_REACH = 60;
@@ -129,6 +133,7 @@ export class GameAudio {
   private nextSiren: number;
   private lastDryFire = -Infinity;
   private lastShout = -Infinity;
+  private rotorLoop: LoopHandle | undefined;
   private hp: number | undefined;
   private purse: { carried: number; banked: number } | undefined;
   private listenerAt: Point = { x: 0, y: 0, z: 0 };
@@ -378,6 +383,25 @@ export class GameAudio {
       loop.setRate(ENGINE_IDLE_RATE + ENGINE_RATE_SPAN * pace);
       loop.setVolume(0.5 + 0.5 * pace);
     }
+  }
+
+  /** The nearest helicopter: an engine chopped up by its blades. */
+  rotor(at: Point | undefined): void {
+    if (!at || this.distance(at) > ROTOR_RANGE) {
+      this.rotorLoop?.stop();
+      this.rotorLoop = undefined;
+      return;
+    }
+    const spot = { x: at.x, y: at.y, z: at.z };
+    this.rotorLoop ??= this.deps.out.loop('engine', {
+      at: spot,
+      range: ROTOR_RANGE,
+      reach: ROTOR_REACH,
+      volume: 0.5,
+    });
+    this.rotorLoop?.move(spot);
+    this.rotorLoop?.setRate(0.62);
+    this.rotorLoop?.setVolume(0.35 + 0.5 * Math.abs(Math.sin(this.time * Math.PI * ROTOR_BEATS)));
   }
 
   /** One loop of a kind at a time, on the nearest car making it. */

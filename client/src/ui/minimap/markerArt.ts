@@ -18,11 +18,32 @@ export const MAP_COLOURS = {
   intel: '#4fc3f7',
   ghost: '#e8f4ff',
   wanted: '#ff6a00',
+  search: '#5c8dff',
   mate: '#3ec1d3',
   foe: '#ff4d4d',
   objective: '#ffd34d',
   player: '#ffffff',
 };
+
+/** The circle the police search (44.2): get out of it and stay out of sight. */
+export function drawSearchArea(
+  ctx: CanvasRenderingContext2D,
+  at: { readonly x: number; readonly y: number },
+  radius: number,
+  now: number,
+): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(at.x, at.y, radius, 0, Math.PI * 2);
+  ctx.globalAlpha = 0.16 + 0.07 * Math.sin(now * 5);
+  ctx.fillStyle = MAP_COLOURS.search;
+  ctx.fill();
+  ctx.globalAlpha = 0.85;
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = MAP_COLOURS.search;
+  ctx.stroke();
+  ctx.restore();
+}
 
 /**
  * Draws one marker's symbol centred on `at` (canvas pixels): banks with their

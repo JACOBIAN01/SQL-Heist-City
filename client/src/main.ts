@@ -33,7 +33,7 @@ import { LeagueView } from './ui/profile/LeagueView';
 import { ShareCardView } from './ui/share/ShareCardView';
 import { SquadView } from './ui/hud/SquadView';
 import { CollectionView } from './ui/hud/CollectionView';
-import { PoliceStars } from './ui/hud/PoliceStars';
+import { PoliceScene } from './police/PoliceScene';
 import { ActsView } from './ui/hud/ActsView';
 import { StoryView } from './ui/hud/StoryView';
 import { GhostRenderer } from './heist/GhostRenderer';
@@ -423,8 +423,11 @@ const contractsView = new ContractsView(i18n);
 document.body.appendChild(contractsView.root);
 const squadView = new SquadView(i18n, (m) => client.sendJson(m));
 document.body.append(squadView.hud, squadView.panel);
-const policeStars = new PoliceStars(i18n);
-document.body.append(policeStars.root);
+const police = new PoliceScene(scene, i18n, {
+  toast: (text) => hud.toast(text),
+  rotor: (at) => audio.rotor(at),
+});
+document.body.append(police.stars.root, police.arrest.root);
 const collectionView = new CollectionView(i18n);
 document.body.append(collectionView.panel);
 const actsView = new ActsView(i18n);
@@ -850,8 +853,8 @@ client.subscribe({
       if (card) hud.toast(`Data chip: ${card.title}`);
     } else if (message.t === 'shop') {
       shopView.update(message);
-    } else if (message.t === 'police') {
-      policeStars.update(message);
+    } else if (police.handle(message)) {
+      // Stars, searches, spikes, helicopters and arrests show themselves.
     } else if (message.t === 'squad') {
       squadView.update(message);
       scoreboard.mySquad = message.squad;
@@ -1218,7 +1221,7 @@ if (params.has('perf'))
   Object.assign(window, {
     __budget: () => sceneBudget(scene, camera),
     __renderer: renderer,
-    __game: { player, input, vehicles, myCar, street, client, streetLife },
+    __game: { player, input, vehicles, myCar, street, client, streetLife, police },
   });
 
 const stats = new FrameStats();
@@ -1444,6 +1447,7 @@ renderer.setAnimationLoop((now) => {
         z: r.z,
         pinned: true,
       })),
+      ...police.markers(),
       ...(objective ? [objectiveMarker(objective)] : []),
     ];
     minimap.draw(here, markers, now / 1000);
@@ -1452,6 +1456,7 @@ renderer.setAnimationLoop((now) => {
   streetLife?.update(drawPos, frameMs / 1000);
   lighting.frame(camera);
   weatherFx.frame(frameMs / 1000, camera);
+  police.update(vehicles.drawn(), camera.position, frameMs / 1000);
   carEffects.update(vehicles.drawn(), camera.position, frameMs / 1000);
   gunfire.update(frameMs / 1000);
   street.update(frameMs / 1000, lighting.state.night, renderer.domElement.height);

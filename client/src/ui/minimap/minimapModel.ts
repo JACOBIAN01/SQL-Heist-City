@@ -40,6 +40,8 @@ export type MarkerKind =
   /** The ghost you are racing (Phase 34.6). */
   | 'ghost'
   | 'wanted'
+  /** The area the police search for you (44.2): a circle of `radius` metres. */
+  | 'search'
   | 'objective'
   /** A squad-mate (Phase 27.4). */
   | 'mate'
@@ -59,6 +61,8 @@ export interface Marker {
   readonly closed?: boolean;
   /** Banks: a lock was cracked moments ago (the alarm is ringing). */
   readonly alert?: boolean;
+  /** The search area: how wide it is (m). */
+  readonly radius?: number;
   /** Wanted players: their name. */
   readonly name?: string;
   /** Kept on the rim when out of range (banks, safehouses, the wanted: where to go). */

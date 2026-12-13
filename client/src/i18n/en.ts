@@ -388,6 +388,9 @@ export const en = {
   'game.hint': 'Click to play — {keys} · Esc release mouse',
   // --- police (29.4) ----------------------------------------------------------------------
   'wanted.label': 'Wanted level {stars}',
+  'wanted.witness': 'Somebody saw that. They are calling the police.',
+  'arrest.holding': 'You are being arrested. Run!',
+  'arrest.done': 'Arrested. The police took your guns and ${lost}.',
   // --- collection (30.3) -------------------------------------------------------------------
   'collection.title': 'Data chips',
   'collection.close': 'Close',

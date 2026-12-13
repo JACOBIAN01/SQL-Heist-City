@@ -705,6 +705,55 @@
   color: var(--gx-warn);
   animation: wanted-pulse 0.9s ease-in-out infinite alternate;
 }
+/* Out of their sight: the stars dim and blink slowly. */
+.wanted.searching .wanted-star.on {
+  animation: wanted-search 1.4s steps(2, jump-none) infinite;
+}
+@keyframes wanted-search {
+  from {
+    color: var(--gx-warn);
+  }
+  to {
+    color: rgba(255, 255, 255, 0.35);
+  }
+}
+/* An officer has hold of you (44.4). */
+.arrest {
+  position: fixed;
+  left: 50%;
+  top: 30%;
+  z-index: 30;
+  display: grid;
+  gap: 6px;
+  padding: 8px 18px;
+  background: var(--gx-panel);
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.arrest[hidden] {
+  display: none;
+}
+.arrest-bar {
+  display: block;
+  width: 220px;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.2);
+}
+.arrest-fill {
+  display: block;
+  height: 100%;
+  background: var(--gx-bad);
+  transform-origin: left;
+}
+@keyframes arrest-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
 @keyframes wanted-pulse {
   from {
     color: var(--gx-warn);

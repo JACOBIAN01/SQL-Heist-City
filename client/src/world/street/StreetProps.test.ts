@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import type { InstancedMesh} from 'three';
+import type { InstancedMesh } from 'three';
 import { Matrix4, Scene, Vector3 } from 'three';
 import { mapById, type CityLayout } from '@heist/shared';
 import { planStreet } from './planStreet';
