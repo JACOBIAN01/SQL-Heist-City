@@ -1,4 +1,10 @@
-import { VehicleFlag, type VehicleSettings, type VehicleWire } from '@heist/shared';
+import {
+  groundAt,
+  VehicleFlag,
+  type GameMap,
+  type VehicleSettings,
+  type VehicleWire,
+} from '@heist/shared';
 import type { StreetEffects } from '../render/StreetEffects';
 
 /** Cars further than this (m) from the camera get no effects: nobody would see them. */
@@ -16,8 +22,22 @@ const BLACK = 20;
 /** Puffs a second of each kind. */
 const RATE = { tyre: 26, dust: 12, exhaust: 5, engine: 9, fire: 34, wreck: 5 };
 
+/** This far (m) off the ground a car is flying; coming down faster than this (m/s) is felt. */
+const FLYING = 0.25;
+const THUD_AT = 3;
+
+/** What the effects need to know about the ground, and who hears of a landing. */
+export interface Underfoot {
+  readonly map: GameMap;
+  /** Grass or sand at (x, z), not asphalt. */
+  loose(x: number, z: number): boolean;
+  onLand(car: VehicleWire, fall: number): void;
+}
+
 interface Seen {
   speed: number;
+  /** How fast it was falling (m/s) while in the air; undefined with its wheels down. */
+  falling: number | undefined;
   /** Fractions of a puff still owed, so rates hold at any frame rate. */
   owed: number;
 }
@@ -33,6 +53,7 @@ export class CarEffects {
   constructor(
     private readonly effects: StreetEffects,
     private readonly settings: VehicleSettings,
+    private readonly ground?: Underfoot,
   ) {}
 
   update(
@@ -44,7 +65,7 @@ export class CarEffects {
     for (const car of cars) {
       if (Math.abs(car.x - viewer.x) > RANGE || Math.abs(car.z - viewer.z) > RANGE) continue;
       known.add(car.id);
-      const seen = this.seen.get(car.id) ?? { speed: car.speed, owed: 0 };
+      const seen = this.seen.get(car.id) ?? { speed: car.speed, falling: undefined, owed: 0 };
       this.seen.set(car.id, seen);
       this.one(car, seen, dtSeconds);
       seen.speed = car.speed;
@@ -70,12 +91,29 @@ export class CarEffects {
     if (lost >= SPARKS_AT)
       effects.sparks(nose.x, car.y + 0.6, nose.z, Math.min(24, Math.ceil(lost * 2)));
 
-    // Off the road every wheel throws up dirt; marks and tyre smoke belong to the asphalt.
-    const offRoad = car.y > 0;
-    const sliding = !offRoad && Math.abs(car.slide) >= SMOKES_AT;
-    if (offRoad && Math.abs(car.speed) > DUSTS_AT && car.vy < 3)
+    const { ground } = this;
+    const loose = ground?.loose(car.x, car.z) ?? false;
+    if (ground && car.y - groundAt(ground.map, car.x, car.z) > FLYING) {
+      seen.falling = -car.vy;
+      effects.marks.lift(`${car.id}:-1`);
+      effects.marks.lift(`${car.id}:1`);
+      return;
+    }
+    if (seen.falling !== undefined) {
+      if (seen.falling > THUD_AT) {
+        if (loose)
+          for (let n = 0; n < 8; n++)
+            effects.dirt(car.x + fx * n * 0.4, car.y, car.z + fz * n * 0.4);
+        else effects.sparks(car.x, car.y + 0.1, car.z, 10, 5);
+        ground?.onLand(car, seen.falling);
+      }
+      seen.falling = undefined;
+    }
+    // Off the road the wheels throw up dirt; marks and tyre smoke belong to the asphalt.
+    const sliding = !loose && Math.abs(car.slide) >= SMOKES_AT;
+    if (loose && Math.abs(car.speed) > DUSTS_AT)
       for (let n = due(RATE.dust); n > 0; n--)
-        effects.tyreSmoke(car.x - fx * half, car.z - fz * half, car.y);
+        effects.dirt(car.x - fx * half, car.y, car.z - fz * half);
     for (const side of spec.width > 1 ? [-1, 1] : [0]) {
       const x = car.x - fx * spec.wheelBase * 0.5 - fz * side * spec.width * 0.4;
       const z = car.z - fz * spec.wheelBase * 0.5 + fx * side * spec.width * 0.4;
@@ -85,7 +123,7 @@ export class CarEffects {
         continue;
       }
       effects.marks.drag(wheel, x, z);
-      for (let n = due(RATE.tyre); n > 0; n--) effects.tyreSmoke(x, z);
+      for (let n = due(RATE.tyre); n > 0; n--) effects.tyreSmoke(x, z, car.y);
     }
     if (sliding) return;
 

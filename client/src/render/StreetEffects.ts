@@ -41,6 +41,21 @@ export class StreetEffects {
     this.puff(x, y + 0.2, z, 0xd8d8d8, 0.34, 0.55, 2.6, 0.9, 0.5);
   }
 
+  /** Dry earth thrown up by wheels on open ground: low, thin and soon gone. */
+  dirt(x: number, y: number, z: number): void {
+    this.puff(
+      x + this.spread(0.7),
+      y + 0.15,
+      z + this.spread(0.7),
+      0x6e5f45,
+      0.16,
+      0.5,
+      3.4,
+      0.8,
+      0.35,
+    );
+  }
+
   exhaust(x: number, z: number): void {
     this.puff(x, 0.3, z, 0xb0b0b0, 0.16, 0.16, 2.2, 0.7, 0.4);
   }

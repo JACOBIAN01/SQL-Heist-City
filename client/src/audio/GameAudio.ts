@@ -186,6 +186,16 @@ export class GameAudio {
     });
   }
 
+  /** A car came down from a jump: the whole weight on its springs, harder the faster it fell. */
+  landed(at: { x: number; y: number; z: number }, fall: number): void {
+    this.deps.out.play('crash', {
+      volume: Math.min(0.5, 0.12 + fall * 0.03),
+      rate: 0.5 * this.jitter(0.08),
+      at,
+      range: this.deps.settings.crashRange,
+    });
+  }
+
   onEvent(event: GameEvent): void {
     if (event.e === 'punch') this.punched(event);
     if (event.e === 'blast')

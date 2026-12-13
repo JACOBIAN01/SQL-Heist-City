@@ -4,7 +4,7 @@ import { createBakedColourMaterial } from '../../render/bakedColourMaterial';
 import { onTheWay } from './onTheWay';
 import { Sea } from './sea';
 import { fenceShape, markings, parasolShape, pierShape, rampShape } from './shapes';
-import { landGeometry, landHeight, landMaterial } from './terrain';
+import { landGeometry, landHeight, landMaterial, surfaceAt } from './terrain';
 
 const FENCE_STEP = 5;
 const PARASOLS = 26;
@@ -28,7 +28,11 @@ export class Outskirts {
     metalness: 0,
   });
 
-  constructor(city: CityLayout, o: OutskirtsLayout) {
+  constructor(
+    private readonly city: CityLayout,
+    private readonly layout: OutskirtsLayout,
+  ) {
+    const o = layout;
     this.root.name = 'outskirts';
     const land = landMaterial();
     for (const g of landGeometry(city, o)) {
@@ -44,6 +48,13 @@ export class Outskirts {
     this.ramps(o);
     this.fence(o);
     this.beach(city, o);
+  }
+
+  /** Grass or sand at (x, z): wheels throw it up, and leave no rubber on it. */
+  loose(x: number, z: number): boolean {
+    if (Math.max(Math.abs(x), Math.abs(z)) < this.city.halfSize) return false;
+    const surface = surfaceAt(this.city, this.layout, x, z);
+    return surface === 'land' || surface === 'sand';
   }
 
   setNight(night: number): void {

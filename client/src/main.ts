@@ -616,7 +616,14 @@ const roundUi = new RoundUi(scoreboard);
 const tracers = new Tracers(scene);
 // Smoke, fire, sparks and tyre marks: made here from what happens, never sent.
 const street = new StreetEffects(scene);
-const carEffects = new CarEffects(street, liveWorld.vehicles);
+const carEffects = new CarEffects(street, liveWorld.vehicles, {
+  map: MAP,
+  loose: (x, z) => outskirts?.loose(x, z) ?? false,
+  onLand: (car, fall) => {
+    audio.landed(car, fall);
+    if (car.id === myCar.carId) cameraFeel.jolt(Math.min(0.6, fall * 0.05));
+  },
+});
 const drawPos = { x: 0, y: 0, z: 0 };
 const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
 /** ?turn=<radians> turns your body away from the camera, to inspect poses from the side or front. */

@@ -184,6 +184,28 @@ describe('CarEffects (41.3)', () => {
     expect(play({ hp: 0, flags: VehicleFlag.Burning }).flame).toHaveBeenCalled();
   });
 
+  it('throws up earth on open ground, nothing in the air, and thuds when it comes down', () => {
+    const street = new StreetEffects(new Scene(), () => 0.5);
+    const dirt = vi.spyOn(street, 'dirt');
+    const onLand = vi.fn();
+    const effects = new CarEffects(street, DEFAULT_VEHICLE_SETTINGS, {
+      map: { id: 'field', halfSize: 100, boxes: [], spawns: [] },
+      loose: () => true,
+      onLand,
+    });
+    const run = (car: Partial<VehicleWire>) => {
+      for (let i = 0; i < 30; i++)
+        effects.update([wire({ kind: 'sedan', speed: 15, ...car })], { x: 0, z: 0 }, 1 / 60);
+      return dirt.mock.calls.length;
+    };
+    const rolling = run({});
+    expect(rolling).toBeGreaterThan(3);
+    expect(run({ y: 2, vy: -6 })).toBe(rolling);
+    expect(onLand).not.toHaveBeenCalled();
+    run({});
+    expect(onLand).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ speed: 15 }), 6);
+  });
+
   it('does nothing for cars far away', () => {
     expect(play({ x: 200, speed: 10, slide: 5 }).tyre).not.toHaveBeenCalled();
   });
