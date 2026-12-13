@@ -57,10 +57,10 @@
 | 37 | Cheat code (owner's skip) | ✅ done (owner to set the real code) |
 | 39 | Visual identity: a crime-city look for the game, a formal admin | 🟨 built; waits for the owner's look at it |
 | 40 | GTA feel: Body and camera | 🟦 |
-| 41 | GTA feel: Cars | ⬜ |
-| 42 | GTA feel: Gunfights | ⬜ |
-| 43 | GTA feel: A living street | ⬜ |
-| 44 | GTA feel: Wanted level | ⬜ |
+| 41 | GTA feel: Cars | 🟨 |
+| 42 | GTA feel: Gunfights | 🟨 |
+| 43 | GTA feel: A living street | 🟨 |
+| 44 | GTA feel: Wanted level | 🟦 |
 | 45 | GTA feel: SQL as your phone | ⬜ |
 | 46 | GTA feel: Heists and opening | ⬜ |
 | 47 | GTA feel: Bigger world | ⬜ |
@@ -749,18 +749,18 @@ Every shot lands with weight.
 | 42.5 | Reloading | a magazine runs out and is changed | ✅ R or an empty magazine; the server counts the time; an earned gun brings one spare magazine |
 
 ---
-## Phase 43 — A living street  ⬜
+## Phase 43 — A living street  🟨 (done, not yet played by a group)
 The city reacts to you.
 
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 43.1 | Animated pedestrians | people, not boxes, at budget | ⬜ |
-| 43.2 | Pedestrians react: dive, flee, shout, get knocked down; they never die | the server owns nothing about them but the rule | ⬜ |
-| 43.3 | Visible drivers in traffic | no car drives itself to the eye | ⬜ |
-| 43.4 | Street lights, trees, signs, benches and shopfronts | each district reads as a place | ⬜ |
+| 43.1 | Animated pedestrians | people, not boxes, at budget | ✅ the bodies of the players, animated from a texture of poses worked out once at load (idle, walk, run, fall, at the wheel); one draw call per kind of body, box figures beyond 60 m or before the bodies load |
+| 43.2 | Pedestrians react: dive, flee, shout, get knocked down; they never die | the server owns nothing about them but the rule | ✅ they run from shots and blasts, dive from cars coming at them, go down to fists, bullets and bumpers, then always get up and run; a shout you can hear. Each client makes its own crowd; the server knows nothing of it |
+| 43.3 | Visible drivers in traffic | no car drives itself to the eye | ✅ you see into cars (half the window's pixels are left out, so no sorting), with a driver in every one that moves; taking a traffic car throws its driver onto the road |
+| 43.4 | Street lights, trees, signs, benches and shopfronts | each district reads as a place | ✅ lamps that light the road at night, trees, benches, bins, hydrants, crates, stalls, newspaper boxes, awnings and lit signs, chosen by district from the city's seed; one draw call per kind; cars knock them over and they stand again when nobody is near |
 
 ---
-## Phase 44 — Wanted level  ⬜
+## Phase 44 — Wanted level  🟦
 Escaping the police is a chase.
 
 | # | Subphase | Done when | Status |
