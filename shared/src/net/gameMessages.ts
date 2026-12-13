@@ -173,6 +173,8 @@ export const VehicleFlag = {
   Siren: 2,
   Burning: 4,
   Wreck: 8,
+  /** Drove over spikes: slow and slippery (44.5). */
+  Flat: 16,
 } as const;
 
 export interface SnapshotMessage {

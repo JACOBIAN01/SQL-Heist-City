@@ -42,6 +42,23 @@ export function controlsOf(cmd: InputCommand): DriveControls {
   };
 }
 
+const flats = new WeakMap<VehicleSpec, VehicleSpec>();
+
+/** How a car handles on flat tyres (44.5): half as fast, and it slides where it used to grip. */
+export function onFlatTyres(spec: VehicleSpec): VehicleSpec {
+  let flat = flats.get(spec);
+  if (!flat) {
+    flat = {
+      ...spec,
+      maxSpeed: spec.maxSpeed * 0.5,
+      accel: spec.accel * 0.6,
+      grip: spec.grip * 0.5,
+    };
+    flats.set(spec, flat);
+  }
+  return flat;
+}
+
 /** Boxes lower than this pass under the car (kerbs); taller ones stop it. */
 export const VEHICLE_CLEARANCE = 0.3;
 /** Boxes starting above this pass over it (it is under them). */

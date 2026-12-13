@@ -4,12 +4,28 @@ import type {
   GameMap,
   InputCommand,
   JsonServerMessage,
+  ParkedCar,
   SpawnPoint,
   VehicleMessage,
   VehicleReply,
   WeaponSpec,
 } from '@heist/shared';
 import type { Player } from '../game/Player';
+import type { Vehicle } from '../game/VehicleFleet';
+
+/**
+ * The cars, for rules that put some on the street (44.1). Narrow (SOLID: I — Why: the police need
+ * a car and a seat in it, not the whole car system).
+ */
+export interface Garage {
+  all(): Iterable<Vehicle>;
+  get(id: number): Vehicle | undefined;
+  /** A police car with its siren on. */
+  addPatrol(at: ParkedCar): Vehicle;
+  remove(id: number): void;
+  board(player: Player, car: Vehicle): boolean;
+  stepOut(player: Player): void;
+}
 
 /**
  * What the heist rules may do to a match. A narrow interface (SOLID: I + D —
@@ -34,6 +50,7 @@ export interface MatchApi {
   /** Sends one player the car and time-of-day numbers (on join). */
   sendWorld(player: Player): void;
   readonly map: GameMap;
+  readonly garage: Garage;
   /** The class this match serves, if it is a class room. */
   readonly classInfo: ClassMatchConfig | undefined;
   getPlayer(id: number): Player | undefined;
@@ -56,6 +73,8 @@ export interface MatchApi {
   resetPlayersForRound(): void;
   /** Notes something an honest client never does (already refused); see AnomalyLog. */
   reportAnomaly(player: Player, kind: AnomalyKind, detail?: Record<string, unknown>): void;
+  /** Starts a player's life again at the hospital, with what everyone starts with (an arrest). */
+  startOver(player: Player): void;
   /** Moves a player instantly (elevators); their velocity is cleared. */
   teleport(player: Player, x: number, y: number, z: number): void;
   /** Get into or out of a car; the match checks range, speed and room to step out. */

@@ -305,6 +305,7 @@ export class HeistController implements ArmsControl {
           this.acts.runOf(p)?.act === 'getaway' ? this.nearestSafehouse(p) : undefined,
       },
     );
+    this.police.onArrest = (player) => this.arrested(player);
     this.duels = new DuelManager(
       match,
       () => (match.classInfo?.mode.kind === 'duel' ? match.classInfo.mode.duel : undefined),
@@ -502,6 +503,7 @@ export class HeistController implements ArmsControl {
     this.sendPurse(player);
     this.sendArms(player);
     this.bounties.post(player);
+    this.police.onJoin(player);
     this.sendCheatInfo(player);
     this.round?.onJoin(player);
   }
@@ -560,6 +562,30 @@ export class HeistController implements ArmsControl {
     }
   }
 
+  /** A player took a car somebody was using. */
+  onCarStolen(player: Player): void {
+    this.police.carStolen(player);
+  }
+
+  /**
+   * The police got them (44.4): part of the cash and every gun is gone, what they were doing is
+   * over, and they start again at the hospital. Milder than dying, where all of the cash is lost.
+   */
+  private arrested(player: Player): void {
+    this.openTasks.delete(player.key);
+    this.banking.cancel(player, 'died');
+    this.challenges?.playerDied?.(player.key);
+    this.police.clear(player);
+    this.jobs.fail(player);
+    this.ghosts.drop(player);
+    this.acts.died(player);
+    const lost = Math.floor(player.cash * this.settings.police.arrestCashShare);
+    this.setCash(player, player.cash - lost);
+    this.match.startOver(player);
+    this.match.sendJson(player, { t: 'arrest', state: 'arrested', lost });
+    this.events.publish({ type: 'arrested', player });
+  }
+
   /** A player died: what they carried drops where they fell. */
   onDeath(victim: Player, killer?: Player): void {
     this.streaks.broke(victim.key);
@@ -580,7 +606,7 @@ export class HeistController implements ArmsControl {
     }
     // A guard brought down pays whoever did it, and drops nothing.
     if (victim.isGuard) {
-      if (killer) this.police.crime(killer, 'guard');
+      if (killer) this.police.report(killer, 'guard');
       if (killer && killer !== victim && !killer.isDummy && killer.alive)
         this.setCash(killer, killer.cash + this.settings.guards.killBonus);
       return;

@@ -74,6 +74,8 @@ export type HeistEvent =
   | { readonly type: 'job_done'; readonly player: Player; readonly kind: string }
   /** A getaway ended in death with the take on the player (Phase 32.3: the fixer says so). */
   | { readonly type: 'heist_failed'; readonly player: Player; readonly bank: string }
+  /** The police arrested a player (44.4). */
+  | { readonly type: 'arrested'; readonly player: Player }
   /** A player's wanted level changed (Phase 32.3). */
   | { readonly type: 'stars'; readonly player: Player; readonly stars: number }
   /** A student finished a bank's story chain (Phase 32.2). */

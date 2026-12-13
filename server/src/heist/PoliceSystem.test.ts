@@ -61,14 +61,16 @@ describe('the police (29.4)', () => {
   });
 
   it('count cracking a lock as a crime, and killing another player, but not killing yourself or a dummy', () => {
-    const { match, join, police } = setup();
-    const a = join().player;
-    const b = join({ x: 5, z: 5 }).player;
+    const { match, join, police, seconds } = setup({ callSeconds: 1 });
+    // In the street, where there is always somebody to see it.
+    const a = join({ x: -32, z: 0 }).player;
+    const b = join({ x: -32, z: 5 }).player;
     const [vault] = [...match.heist.vaults.all()];
     if (!vault) throw new Error('no vault');
     match.heist.events.publish({ type: 'lock_opened', vault, lock: 1, player: a });
     expect(police.starsOf(a)).toBe(1);
     match.damage(b, 999, a);
+    seconds(1.2); // out in the street somebody saw, and calls it in
     expect(police.starsOf(a)).toBe(2);
     match.damage(a, 999, a);
     expect(police.starsOf(b)).toBe(0);
@@ -126,8 +128,8 @@ describe('the police (29.4)', () => {
     police.crime(a.player, 'lock');
     seconds(1);
     expect(police.starsOf(a.player)).toBe(2);
-    // Up on a roof: no officer on the street can see them.
-    match.teleport(a.player, a.player.body.x, 30, a.player.body.z);
+    // Far off and up on a roof: out of the area they search, and nobody on the street can see.
+    match.teleport(a.player, a.player.body.x + 100, 30, a.player.body.z);
     seconds(5);
     expect(police.starsOf(a.player)).toBeLessThan(2);
     seconds(10);

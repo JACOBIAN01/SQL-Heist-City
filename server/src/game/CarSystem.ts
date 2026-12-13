@@ -46,6 +46,8 @@ export interface CarHost {
   /** Their past positions no longer mean anything (they were put somewhere else). */
   forgetPast(player: Player): void;
   tell(event: GameEvent): void;
+  /** A player took a car that somebody was using. */
+  stolen(thief: Player): void;
 }
 
 /**
@@ -110,15 +112,39 @@ export class CarSystem {
       if (seat === undefined) return 'taken';
       car.passengers[seat] = player.id;
     } else {
+      const inUse = car.ai || car.patrol || driver !== undefined;
       if (driver) {
         if (Math.abs(car.state.speed) > this.settings.jackMaxSpeed) return 'too_fast';
         this.throwOut(driver, car, 0);
       }
       car.driver = player.id;
+      if (inUse) this.host.stolen(player);
     }
     player.vehicleId = car.id;
     this.ride(player, car);
     return undefined;
+  }
+
+  /** Puts somebody in a car without the asking (officers in their patrol car); false when it is full. */
+  board(player: Player, car: Vehicle): boolean {
+    if (car.driver === 0) car.driver = player.id;
+    else {
+      const seat = car.freeSeat();
+      if (seat === undefined) return false;
+      car.passengers[seat] = player.id;
+    }
+    player.vehicleId = car.id;
+    this.ride(player, car);
+    return true;
+  }
+
+  /** Out of the car now, however fast it goes and wherever there is room. */
+  stepOut(player: Player): void {
+    const car = this.carOf(player);
+    if (!car) return;
+    const spot = this.exitOf(car);
+    this.release(player);
+    if (spot) this.place(player, spot);
   }
 
   private leave(player: Player): VehicleReply['reason'] {

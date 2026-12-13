@@ -65,7 +65,7 @@ import { TrafficSystem } from './TrafficSystem';
 import type { ChallengeGateway } from '../heist/ChallengeGateway';
 import type { IssueOptions } from '../challenges/ChallengeService';
 import { HeistController } from '../heist/HeistController';
-import type { MatchApi } from '../heist/MatchApi';
+import type { Garage, MatchApi } from '../heist/MatchApi';
 import { InterestManager } from './InterestManager';
 import { LagCompensator, type BodyPose } from './LagCompensator';
 import { Player, type PlayerConnection } from './Player';
@@ -1102,27 +1102,30 @@ export class Match implements MatchApi {
   }
 
   private respawnDue(): void {
-    for (const p of this.players.values()) {
-      if (p.alive || this.tick < p.respawnAtTick) continue;
-      const spawn =
-        p.home ??
-        this.spawnPolicy.pick(
-          this.respawnMap,
-          [...this.players.values()].filter((o) => o !== p && o.alive).map((o) => o.body),
-        );
-      this.lagComp.forget(p.id);
-      Object.assign(p.body, createBody(spawn.x, p.homeY, spawn.z));
-      p.yaw = spawn.yaw;
-      p.hp = this.combat.respawnHp;
-      p.alive = true;
-      p.cooldown = 0;
-      this.equipStartingGear(p, p.isDummy);
-      this.heist.onRespawn(p);
-      // Dummies are targets: protection would only get in the way of testing.
-      p.protectedUntilTick = p.isDummy
-        ? 0
-        : this.tick + this.ticksFor(this.combat.spawnProtectionSec);
-    }
+    for (const p of this.players.values())
+      if (!p.alive && this.tick >= p.respawnAtTick) this.startOver(p);
+  }
+
+  startOver(p: Player): void {
+    this.cars.release(p);
+    const spawn =
+      p.home ??
+      this.spawnPolicy.pick(
+        this.respawnMap,
+        [...this.players.values()].filter((o) => o !== p && o.alive).map((o) => o.body),
+      );
+    this.lagComp.forget(p.id);
+    Object.assign(p.body, createBody(spawn.x, p.homeY, spawn.z));
+    p.yaw = spawn.yaw;
+    p.hp = this.combat.respawnHp;
+    p.alive = true;
+    p.cooldown = 0;
+    this.equipStartingGear(p, p.isDummy);
+    this.heist.onRespawn(p);
+    // Dummies are targets: protection would only get in the way of testing.
+    p.protectedUntilTick = p.isDummy
+      ? 0
+      : this.tick + this.ticksFor(this.combat.spawnProtectionSec);
   }
 
   private isProtected(player: Player): boolean {
@@ -1246,6 +1249,19 @@ export class Match implements MatchApi {
     return this.cars.request(player, message);
   }
 
+  /** Cars for the heist rules (the police). */
+  readonly garage: Garage = {
+    all: () => this.vehicles.all(),
+    get: (id) => this.vehicles.get(id),
+    addPatrol: (at) => this.vehicles.addPatrol(at),
+    remove: (id) => {
+      for (const p of this.players.values()) if (p.vehicleId === id) this.cars.release(p);
+      this.vehicles.remove(id);
+    },
+    board: (player, car) => this.cars.board(player, car),
+    stepOut: (player) => this.cars.stepOut(player),
+  };
+
   /** The match as cars see it. */
   private carHost(): CarHost {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- getters below need the match, not the object
@@ -1266,6 +1282,7 @@ export class Match implements MatchApi {
       knock: (victim, vx, vy, vz) => this.knock(victim, vx, vy, vz),
       forgetPast: (player) => this.lagComp.forget(player.id),
       tell: (event) => this.broadcastQueued(event),
+      stolen: (thief) => this.heist.onCarStolen(thief),
     };
   }
 

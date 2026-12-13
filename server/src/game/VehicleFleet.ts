@@ -1,6 +1,7 @@
 import {
   collideCars,
   createVehicle,
+  onFlatTyres,
   quantiseVehicleState,
   SIM_DT,
   stepVehicle,
@@ -36,6 +37,10 @@ export class Vehicle {
   hurtBy = 0;
   /** Lights and siren (a police car on its way). */
   siren = false;
+  /** Drove over spikes; as it stays until it is renewed (44.5). */
+  flat = false;
+  /** A police car sent after somebody: it goes back to the station, not to a parking spot. */
+  patrol = false;
   /** A car that belongs to the traffic (Phase 29.2); a player taking the wheel makes it an ordinary car. */
   readonly traffic: boolean = false;
   /** Driven by the traffic system right now. */
@@ -53,6 +58,11 @@ export class Vehicle {
     this.ai = traffic;
     this.state = createVehicle(home.x, home.z, home.yaw);
     this.health = spec.hp;
+  }
+
+  /** How it handles in the state it is in. */
+  get handling(): VehicleSpec {
+    return this.flat ? onFlatTyres(this.spec) : this.spec;
   }
 
   get moving(): boolean {
@@ -102,6 +112,7 @@ export class Vehicle {
     this.wreckUntil = 0;
     this.hurtBy = 0;
     this.siren = false;
+    this.flat = false;
     this.ai = this.traffic;
   }
 
@@ -129,7 +140,8 @@ export class Vehicle {
       (this.ai ? VehicleFlag.Traffic : 0) |
       (this.siren ? VehicleFlag.Siren : 0) |
       (this.burnsUntil !== 0 ? VehicleFlag.Burning : 0) |
-      (this.wrecked ? VehicleFlag.Wreck : 0);
+      (this.wrecked ? VehicleFlag.Wreck : 0) |
+      (this.flat ? VehicleFlag.Flat : 0);
     out.passengers = this.passengers;
     return out;
   }
@@ -144,13 +156,14 @@ export class Vehicle {
  */
 export class VehicleFleet {
   private readonly cars = new Map<number, Vehicle>();
+  private nextId = 1;
 
   constructor(
     map: GameMap,
     private settings: VehicleSettings,
   ) {
-    (map.parkedCars ?? []).forEach((home, i) => {
-      const id = i + 1;
+    (map.parkedCars ?? []).forEach((home) => {
+      const id = this.nextId++;
       this.cars.set(id, new Vehicle(id, home.kind, home.variant, settings.kinds[home.kind], home));
     });
   }
@@ -161,17 +174,34 @@ export class VehicleFleet {
 
   /** Adds a car that drives itself along the streets; it replicates like any other car. */
   addTraffic(home: ParkedCar): Vehicle {
-    const id = Math.max(0, ...this.cars.keys()) + 1;
+    return this.add(home, true);
+  }
+
+  /** A police car on its way to somebody (44.1). */
+  addPatrol(home: ParkedCar): Vehicle {
+    const car = this.add(home, false);
+    car.patrol = true;
+    car.siren = true;
+    return car;
+  }
+
+  /** Ids are never used twice, so no client mistakes a new car for one it remembers. */
+  private add(home: ParkedCar, traffic: boolean): Vehicle {
+    const id = this.nextId++;
     const car = new Vehicle(
       id,
       home.kind,
       home.variant,
       this.settings.kinds[home.kind],
       home,
-      true,
+      traffic,
     );
     this.cars.set(id, car);
     return car;
+  }
+
+  remove(id: number): void {
+    this.cars.delete(id);
   }
 
   get(id: number): Vehicle | undefined {
@@ -198,7 +228,7 @@ export class VehicleFleet {
 
   /** One fixed step of a driver's input; returns the speed (m/s) lost to whatever it hit. */
   drive(car: Vehicle, controls: DriveControls, map: GameMap): number {
-    const lost = stepVehicle(car.state, controls, SIM_DT, map, car.spec);
+    const lost = stepVehicle(car.state, controls, SIM_DT, map, car.handling);
     return Math.max(lost, this.shove(car));
   }
 
@@ -211,7 +241,7 @@ export class VehicleFleet {
     for (const car of this.cars.values()) {
       if (car.driver !== 0 || !car.moving) continue;
       for (let i = 0; i < steps && car.moving; i++) {
-        stepVehicle(car.state, STILL, SIM_DT, map, car.spec);
+        stepVehicle(car.state, STILL, SIM_DT, map, car.handling);
         this.shove(car);
       }
     }

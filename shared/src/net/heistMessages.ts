@@ -103,6 +103,49 @@ export interface PoliceMessage {
   readonly t: 'police';
   readonly stars: number;
   readonly max: number;
+  /** An officer has you in sight. Otherwise they search `area`: stay out of it (44.2). */
+  readonly seen?: boolean;
+  readonly area?: { readonly x: number; readonly z: number; readonly radius: number };
+}
+
+/** Somebody saw what you did and is calling the police (44.3). */
+export interface WitnessMessage {
+  readonly t: 'witness';
+  readonly seconds: number;
+}
+
+/** An officer is arresting you (44.4): break away before the time is up. Then, that they did. */
+export interface ArrestMessage {
+  readonly t: 'arrest';
+  readonly state: 'holding' | 'broken' | 'arrested';
+  /** `holding`: how long until it is done. */
+  readonly seconds?: number;
+  /** `arrested`: the cash they kept. */
+  readonly lost?: number;
+}
+
+/** Every strip of spikes on the streets (44.5), whenever that changes. `yaw` 0 lies along x. */
+export interface SpikesMessage {
+  readonly t: 'spikes';
+  readonly strips: readonly {
+    readonly x: number;
+    readonly z: number;
+    readonly yaw: number;
+    readonly length: number;
+  }[];
+}
+
+/** Every police helicopter (44.5) and the spot its light is on, a few times a second. */
+export interface HelicoptersMessage {
+  readonly t: 'helicopters';
+  readonly list: readonly {
+    readonly id: number;
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly lookX: number;
+    readonly lookZ: number;
+  }[];
 }
 
 /** Hidden caches this player can see right now (Phase 30.2), and the cash from one just found. */
@@ -740,7 +783,8 @@ export type FeedItem =
       readonly victimId: number;
       readonly victim: string;
       readonly reward: number;
-    };
+    }
+  | { readonly kind: 'arrested'; readonly id: number; readonly name: string };
 
 export interface FeedMessage {
   readonly t: 'feed';
@@ -923,6 +967,10 @@ export type HeistServerMessage =
   | ContractsMessage
   | SquadMessage
   | PoliceMessage
+  | WitnessMessage
+  | ArrestMessage
+  | SpikesMessage
+  | HelicoptersMessage
   | ShopMessage
   | CachesMessage
   | CollectionMessage

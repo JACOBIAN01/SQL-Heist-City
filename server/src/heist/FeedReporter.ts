@@ -59,6 +59,8 @@ export class FeedReporter {
           cash: event.cash,
           reward: event.reward,
         };
+      case 'arrested':
+        return { kind: 'arrested', id: event.player.id, name: event.player.name };
       case 'bounty_claimed':
         return {
           kind: 'bounty_claimed',
