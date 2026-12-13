@@ -275,6 +275,8 @@ export class Match implements MatchApi {
       undefined,
       deps.taskOptions ?? (deps.classConfig ? (key) => this.classTasks?.(key) : undefined),
       closedTiers(deps.classConfig?.banksOpen ?? ALL_BANK_TIERS),
+      // Only the tutorial brings its own questions; a class room's come from its teacher.
+      deps.taskOptions !== undefined,
     );
   }
 
