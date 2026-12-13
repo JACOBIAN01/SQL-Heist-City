@@ -238,9 +238,23 @@ A class picks a **mode**; a mode is only settings (`modes` in the admin): which 
 - **Smash and Grab** — five minutes, one bank (the lowest the class has open), two locks per vault, a short overtime.
 - **SQL Quick Draw** — one against one. Students wait in a queue and are paired; after a short countdown both get *the same question* (from the class's released set, quick ones, no hints). The first correct answer wins the draw — a shot, counted as a kill — and the duel goes to whoever wins more than half of five draws. Nobody solving a draw in time scores for nobody; a student who leaves forfeits. There is no cash and no vault in this mode.
 
-## Police and the wanted level (Phase 29.4)
+## Police and the wanted level (Phases 29.4 and 44)
 
-Cracking a lock, killing a player, a bank guard or an officer earns stars (`heist.police.crimeStars`, up to `maxStars`). Each star sends `perStar` officers, who appear out of sight 45–85 m away, follow the streets and shoot on sight; from `roadblockFromStars` two officers also block the street ahead. Stay out of every officer's sight for `escapeSeconds` to lose a star; at zero they go home. Dying, leaving or a new round clears it. Tutorial and duel rooms have no police. All numbers are settings.
+**Crimes.** Cracking a lock, killing a player, a bank guard or an officer, and taking somebody's car earn stars (`heist.police.crimeStars`, up to `maxStars`). The bank's alarm and a fallen officer's radio report themselves. Everything else needs a **witness** (44.3): a guard or officer who can see you reports it at once; anybody else needs `callSeconds` to make the call, and a witness brought down before that never does. In the street there is always a passer-by; inside a block, in a building or on a roof only the people who can really see you count. Taking a car is a crime only in front of a guard or an officer.
+
+**They arrive driving (44.1).** Each star is `perStar` officers, up to `officersPerCar` to a patrol car that appears out of sight 45–85 m away. An officer at the wheel sends the same commands as a player's client, so the car obeys the same physics; it keeps to the right, passes what stands in its way, pulls up near you and the officers get out. If you drive off they follow, and the one beside the driver shoots. Their cars can be taken.
+
+**Getting away (44.2).** The police know only what they have seen. Out of sight, they search a circle round where they last saw you (`searchRadius`, wider with each star), drawn on both maps, and the stars go dim. Outside it, every `escapeSeconds` takes a star; hiding inside works too but takes four times as long (`hidingShare`). At none they go home. Dying, leaving or a new round also clears the record.
+
+**Arrest (44.4).** Below `shootFromStars` (two) officers never shoot. Standing still, or lying on the road, within reach of one for `arrestSeconds` is an arrest: the police keep your guns and `arrestCashShare` of the cash you carry, an open question is over, and you start again at the hospital. Walking off breaks it. It is milder than dying, where all of the cash is dropped.
+
+**The top levels (44.5).** From `roadblockFromStars` officers block the street ahead; from `spikesFromStars` a strip of spikes lies before them: a car that drives over it goes on with flat tyres, at half the speed and grip. It leaves room at the kerb. From `helicopterFromStars` a helicopter searches with a light (two over the city at most): a roof hides you from it, and a car outruns it.
+
+Tutorial and duel rooms have no police. All numbers are settings.
+
+## The street (Phase 43)
+
+About 300 passers-by walk the sidewalks (`atmosphere.crowd`). They run from shots and explosions, jump out of the way of cars, and go down to a bumper, a bullet or a fist; they always get up and run. Nobody dies. Each client makes its own crowd, so they are no part of the match: nothing about them is sent, and they cannot be used to hide from or win against anybody. You can see the driver of every moving car, and taking one throws its driver onto the road. Lamps, trees, benches, stalls, awnings and signs differ by district. A car sends them flying; they are for the eye only, so they never stop a car or a bullet.
 
 ## Weather (Phase 29.5)
 

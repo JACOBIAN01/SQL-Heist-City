@@ -60,8 +60,8 @@
 | 41 | GTA feel: Cars | 🟨 |
 | 42 | GTA feel: Gunfights | 🟨 |
 | 43 | GTA feel: A living street | 🟨 |
-| 44 | GTA feel: Wanted level | 🟦 |
-| 45 | GTA feel: SQL as your phone | ⬜ |
+| 44 | GTA feel: Wanted level | 🟨 |
+| 45 | GTA feel: SQL as your phone | 🟦 |
 | 46 | GTA feel: Heists and opening | ⬜ |
 | 47 | GTA feel: Bigger world | ⬜ |
 
@@ -760,19 +760,19 @@ The city reacts to you.
 | 43.4 | Street lights, trees, signs, benches and shopfronts | each district reads as a place | ✅ lamps that light the road at night, trees, benches, bins, hydrants, crates, stalls, newspaper boxes, awnings and lit signs, chosen by district from the city's seed; one draw call per kind; cars knock them over and they stand again when nobody is near |
 
 ---
-## Phase 44 — Wanted level  🟦
+## Phase 44 — Wanted level  🟨 (done, not yet played by a group)
 Escaping the police is a chase.
 
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 44.1 | Police cars with lights and sirens | officers arrive driving | ⬜ |
-| 44.2 | Search area: break the line of sight, then stay out of the circle | the circle shows on the minimap | ⬜ |
-| 44.3 | Witnesses call crimes in | an unseen crime earns no star | ⬜ |
-| 44.4 | Arrests | a stopped player can be busted | ⬜ |
-| 44.5 | Spike strips and a helicopter at five stars | both can be escaped | ⬜ |
+| 44.1 | Police cars with lights and sirens | officers arrive driving | ✅ officers come in police cars that drive themselves over the street grid with the same commands and physics as a player's car, pull up and get out; in a car chase they follow and the one beside the driver shoots. Their cars can be taken |
+| 44.2 | Search area: break the line of sight, then stay out of the circle | the circle shows on the minimap | ✅ the police go by where they last saw you, shown as a circle on both maps; outside it and unseen a star goes every 15 s, hiding inside takes four times as long |
+| 44.3 | Witnesses call crimes in | an unseen crime earns no star | ✅ guards and officers report at once, anybody else needs 4 s to call and can be stopped; in the open street somebody always sees, inside a block only who can really see you. Taking a car counts only in front of an officer or guard |
+| 44.4 | Arrests | a stopped player can be busted | ✅ standing still (or lying) next to an officer for 2.5 s: guns and half the cash are gone, you start again at the hospital; at one star officers never shoot |
+| 44.5 | Spike strips and a helicopter at five stars | both can be escaped | ✅ spikes before the roadblock flatten tyres (half the speed, half the grip) and leave room at the kerb; the helicopter searches with a light, loses you under a roof and is slower than a car |
 
 ---
-## Phase 45 — SQL as your phone  ⬜
+## Phase 45 — SQL as your phone  🟦
 A query feels like a hack, not a form.
 
 | # | Subphase | Done when | Status |
