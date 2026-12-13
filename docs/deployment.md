@@ -56,7 +56,8 @@ argument (`server/src/allInOne/main.ts`) the image:
 - imports `content/` (existing questions are kept), then starts the game server and the admin on
   loopback ports 18080/18081, and on `PORT` serves the game page itself and passes `/ws`, `/at`,
   `/class`, `/lobby`, `/client-error` to the game server and `/auth`, `/api`, `/admin` to the admin,
-  as the ingress would, keeping the Host and adding `X-Forwarded-For`/`-Proto`. `/health` answers
+  as the ingress would, keeping the Host and adding `X-Forwarded-For`/`-Proto` (always https on a public name, since some
+  platforms end https at a CDN and pass requests on as http). `/health` answers
   200 once both parts do. If either part stops, the container stops so the platform restarts it;
 - on a start that finds no staff account, creates the first admin, **`admin@heist.local`** with a
   generated password printed once in the container log under "First admin account" (or

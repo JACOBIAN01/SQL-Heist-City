@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
-import { createOneAddressProxy } from './OneAddressProxy';
+import { createOneAddressProxy, visitorScheme } from './OneAddressProxy';
 import { partFor } from './routes';
 
 describe('partFor', () => {
@@ -21,6 +21,18 @@ describe('partFor', () => {
     expect(partFor('/wsx')).toBe('web');
     expect(partFor('/administrator')).toBe('web');
     expect(partFor('/legal/privacy.html')).toBe('web');
+  });
+});
+
+describe('visitorScheme', () => {
+  it('is https on a public name, even when the platform in front says http', () => {
+    expect(visitorScheme('heist.school.org', 'http', false)).toBe('https');
+    expect(visitorScheme('heist.school.org:443', undefined, false)).toBe('https');
+  });
+  it('is what it was on this computer or a bare address', () => {
+    for (const host of ['localhost:8095', 'heist.localhost', '127.0.0.1:8080', '[::1]:8080'])
+      expect(visitorScheme(host, undefined, false)).toBe('http');
+    expect(visitorScheme('localhost', 'https', false)).toBe('https');
   });
 });
 

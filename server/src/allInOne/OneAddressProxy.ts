@@ -19,13 +19,34 @@ export interface OneAddressProxyOptions {
   readonly health: () => Promise<boolean>;
 }
 
+/** A name on this computer, or a bare IP address: the hosts that are used over plain http. */
+const LOCAL_HOST = /^(localhost|.*\.localhost|\d+(\.\d+){3}|\[[0-9a-f:.]+\])(:\d+)?$/i;
+
+/**
+ * The scheme the visitor used. On a public name it is always https, whatever the proxies in front
+ * say: the page only works over https there, and a platform whose CDN ends https and passes the
+ * request on as http would otherwise give Google an http redirect address, which it refuses.
+ */
+export function visitorScheme(
+  host: string | undefined,
+  forwarded: string | undefined,
+  encrypted: boolean,
+): string {
+  if (host && !LOCAL_HOST.test(host)) return 'https';
+  return forwarded ?? (encrypted ? 'https' : 'http');
+}
+
 /** The headers a part sees: the original Host stays, so same-origin checks and redirects work. */
 function forwardedHeaders(req: IncomingMessage): IncomingHttpHeaders {
   const socket = req.socket as Socket & { encrypted?: boolean };
   return {
     ...req.headers,
     'x-forwarded-for': req.headers['x-forwarded-for'] ?? socket.remoteAddress ?? '',
-    'x-forwarded-proto': req.headers['x-forwarded-proto'] ?? (socket.encrypted ? 'https' : 'http'),
+    'x-forwarded-proto': visitorScheme(
+      req.headers.host,
+      req.headers['x-forwarded-proto']?.toString(),
+      socket.encrypted === true,
+    ),
   };
 }
 
