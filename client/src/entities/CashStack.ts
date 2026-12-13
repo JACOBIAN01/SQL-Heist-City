@@ -1,15 +1,9 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
+import { BoxGeometry, BufferAttribute, Color, Group, Mesh, MeshStandardMaterial } from 'three';
+import type { BufferGeometry } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// Shared by every pile: notes, the paper band round each bundle.
-const NOTES = new MeshStandardMaterial({
-  color: 0x7e9a6a,
-  roughness: 0.8,
-  emissive: 0x7e9a6a,
-  emissiveIntensity: 0.25,
-});
-const BAND = new MeshStandardMaterial({ color: 0xe8e2c8, roughness: 0.7 });
-const BUNDLE = new BoxGeometry(0.16, 0.035, 0.07);
-const STRAP = new BoxGeometry(0.03, 0.037, 0.072);
+const NOTES = new Color(0x7e9a6a);
+const BAND = new Color(0xe8e2c8);
 
 /** Where the bundles of a pile lie (x, layer, z, turn): two side by side, one on top, a little askew. */
 const LAYOUT: readonly (readonly [number, number, number, number])[] = [
@@ -17,6 +11,29 @@ const LAYOUT: readonly (readonly [number, number, number, number])[] = [
   [0.06, 0, 0.01, -0.12],
   [0, 1, 0.005, 0.3],
 ];
+
+function coloured(geometry: BufferGeometry, color: Color): BufferGeometry {
+  const n = geometry.getAttribute('position').count;
+  const colors = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) color.toArray(colors, i * 3);
+  return geometry.setAttribute('color', new BufferAttribute(colors, 3));
+}
+
+/** A whole pile as one shape: there are dozens in the banks, and each used to be six draw calls. */
+const PILE = mergeGeometries(
+  LAYOUT.flatMap(([x, layer, z, turn]) =>
+    [
+      coloured(new BoxGeometry(0.16, 0.035, 0.07), NOTES),
+      coloured(new BoxGeometry(0.03, 0.037, 0.072), BAND),
+    ].map((g) => g.rotateY(turn).translate(x, 0.0175 + layer * 0.035, z)),
+  ),
+);
+const MATERIAL = new MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.8,
+  emissive: NOTES,
+  emissiveIntensity: 0.2,
+});
 
 /**
  * Loose office cash (12.1): a few banded bundles of notes lying on a desk.
@@ -26,13 +43,6 @@ const LAYOUT: readonly (readonly [number, number, number, number])[] = [
 export function createCashStack(): Group {
   const pile = new Group();
   pile.name = 'cash-stack';
-  for (const [x, layer, z, turn] of LAYOUT) {
-    const bundle = new Mesh(BUNDLE, NOTES);
-    bundle.position.set(x, 0.0175 + layer * 0.035, z);
-    bundle.rotation.y = turn;
-    const strap = new Mesh(STRAP, BAND);
-    bundle.add(strap);
-    pile.add(bundle);
-  }
+  pile.add(new Mesh(PILE, MATERIAL));
   return pile;
 }

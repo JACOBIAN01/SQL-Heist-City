@@ -727,7 +727,11 @@
   gap: 6px;
   padding: 8px 18px;
   background: var(--gx-panel);
+  color: #fff;
+  font-family: var(--gx-display);
+  font-size: 1.2rem;
   text-align: center;
+  text-transform: uppercase;
   transform: translateX(-50%);
   pointer-events: none;
 }
