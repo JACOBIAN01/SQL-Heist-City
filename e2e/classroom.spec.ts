@@ -63,16 +63,18 @@ test('a student joins with the code, waits, and is let in when the teacher start
     page.getByRole('button', { name: /Vault lock/ }).or(page.getByText('Vault lock')),
   ).toBeVisible();
 
-  // Progress: the skill tree (J) and the wardrobe (U) are there for a signed-in student, and the
+  // Progress: the skill tree and the wardrobe are on the phone (P) for a signed-in student, and the
   // free outfit can be worn while the earned ones are locked with what they need.
   await page.keyboard.press('Escape');
-  await page.keyboard.press('KeyJ');
+  await page.keyboard.press('KeyP');
+  await page.locator('[data-app="skills"]').click();
   const tree = page.locator('[data-role="skills"]');
   await expect(tree).toBeVisible();
   await expect(tree.locator('[data-skill="select"]')).toContainText('Open');
   await expect(tree.locator('[data-skill="joins"]')).toContainText('Locked');
   await page.keyboard.press('Escape');
-  await page.keyboard.press('KeyU');
+  await page.keyboard.press('KeyP');
+  await page.locator('[data-app="wardrobe"]').click();
   const wardrobe = page.locator('[data-role="wardrobe"]');
   await expect(wardrobe).toBeVisible();
   await expect(wardrobe.locator('[data-cosmetic="outfit-gold"]')).toContainText(
@@ -83,7 +85,8 @@ test('a student joins with the code, waits, and is let in when the teacher start
   await page.keyboard.press('Escape');
 
   // Squads (Phase 27): the student picks one and takes a role; the server checks both.
-  await page.keyboard.press('KeyG');
+  await page.keyboard.press('KeyP');
+  await page.locator('[data-app="squad"]').click();
   const squad = page.locator('[data-role="squad"]');
   await expect(squad).toBeVisible();
   await expect(squad).toContainText('You are not in a squad.');

@@ -3,7 +3,8 @@ import { z } from 'zod';
 /**
  * How a kind of vehicle drives. Defaults only (admin-overridable like the
  * rest of the settings); server and client must use the same numbers or
- * prediction drifts. Arcade-realistic: grippy, readable, no drifting physics.
+ * prediction drifts. Arcade-realistic: grippy until you ask too much of the tyres or pull the
+ * handbrake, then it slides (41.1).
  */
 export const vehicleSpecSchema = z.object({
   /** Top speed forward / in reverse, m/s (20 m/s = 72 km/h, brisk for a city). */
@@ -27,11 +28,21 @@ export const vehicleSpecSchema = z.object({
   bounce: z.number().min(0).max(1),
   /** Car mass, kg: a heavier car hurts more at the same speed (run-over damage). */
   mass: z.number().positive(),
+  /** Sideways grip, m/s²: ask for more than this in a turn and the car slides. */
+  grip: z.number().positive().default(34),
+  /** The same with the handbrake on: far less, so the back steps out. */
+  slideGrip: z.number().positive().default(9),
+  /** Hit points of the car itself; at 0 it catches fire. */
+  hp: z.number().positive().default(100),
+  /** People it carries, the driver included. */
+  seats: z.number().int().min(1).max(4).default(4),
+  /** A hit harder than this (m/s lost) throws the rider off; 0 for anything with doors. */
+  throwsRiderAt: z.number().min(0).default(0),
 });
 
 export type VehicleSpec = z.infer<typeof vehicleSpecSchema>;
 
-export const VEHICLE_KINDS = ['sedan', 'sports', 'suv'] as const;
+export const VEHICLE_KINDS = ['sedan', 'sports', 'suv', 'motorbike'] as const;
 export type VehicleKind = (typeof VEHICLE_KINDS)[number];
 
 /** What a moving car does to a person it hits. Damage comes from speed and mass; a nudge does nothing. */
@@ -56,9 +67,11 @@ export type RunOverSettings = z.infer<typeof runOverSchema>;
  */
 export const trafficSettingsSchema = z.object({
   /** Cars on the roads; 0 switches traffic off. */
-  count: z.number().int().min(0).max(200).default(24),
+  count: z.number().int().min(0).max(200).default(32),
   /** Speed on an open road (m/s; 8 is about 30 km/h). */
   cruiseSpeed: z.number().positive().max(25).default(8),
+  /** Speed on the highway round the city (m/s). */
+  highwaySpeed: z.number().positive().max(30).default(15),
   /** How hard they brake for lights and cars ahead (m/s²). */
   comfortBrake: z.number().positive().max(20).default(5),
   /** Seconds each direction of a junction has a green light, and the pause between them with all red. */
@@ -71,17 +84,74 @@ export const trafficSettingsSchema = z.object({
 });
 export type TrafficSettings = z.infer<typeof trafficSettingsSchema>;
 
+/** What hurts a car and what it does when it has had enough (41.4). The server decides all of it. */
+export const carDamageSchema = z.object({
+  /** Losing less speed than this (m/s) in a knock does nothing. */
+  safeImpact: z.number().min(0).default(5),
+  /** Car hit points per m/s lost beyond that. */
+  perImpact: z.number().min(0).default(3.2),
+  /** Share of a bullet's damage a car takes, and the share that reaches somebody sitting in it. */
+  bulletShare: z.number().min(0).default(0.45),
+  occupantShare: z.number().min(0).max(1).default(0.6),
+  /** From catching fire to blowing up (s): time to get out. */
+  burnSeconds: z.number().positive().default(5),
+  /** The explosion: how far it reaches (m), what it does at the centre, and how hard it throws people. */
+  blastRadius: z.number().positive().default(8),
+  blastDamage: z.number().min(0).default(95),
+  blastThrow: z.number().min(0).default(10),
+  /** A wreck is replaced by a fresh car at its parking spot after this long (s). */
+  wreckSeconds: z.number().positive().default(40),
+});
+export type CarDamageSettings = z.infer<typeof carDamageSchema>;
+
+const MOTORBIKE: VehicleSpec = vehicleSpecSchema.parse({
+  maxSpeed: 29,
+  reverseSpeed: 3,
+  accel: 12,
+  brake: 20,
+  coast: 2.5,
+  maxSteer: 0.6,
+  steerSpeed: 3.6,
+  highSpeedSteer: 0.3,
+  wheelBase: 1.5,
+  length: 2.1,
+  width: 0.8,
+  bounce: 0.2,
+  mass: 250,
+  grip: 30,
+  slideGrip: 11,
+  hp: 45,
+  seats: 2,
+  throwsRiderAt: 9,
+});
+
 export const vehicleSettingsSchema = z.object({
+  /** Crashes, bullets, fire and explosions (41.4). */
+  damage: carDamageSchema.default(() => carDamageSchema.parse({})),
+  /** Guns that can be fired from a car (41.6): what fits out of a window. */
+  driveBy: z.array(z.string()).default(['pistol', 'smg']),
+  /** How much wider shots go from a moving car. */
+  driveBySpread: z.number().min(1).default(1.6),
+  /** Jumping out above `exitMaxSpeed` hurts by this much per m/s over it (41.7). */
+  bailDamage: z.number().min(0).default(2.5),
+  /** The fastest (m/s) a car somebody is driving may go for them to be pulled out of it. */
+  jackMaxSpeed: z.number().min(0).default(5),
   /** Cars that drive themselves along the streets (29.2). */
   traffic: trafficSettingsSchema.default(() => trafficSettingsSchema.parse({})),
   /** Run-over damage (12.3). */
   runOver: runOverSchema.default(() => runOverSchema.parse({})),
   /** How close to a car's side (m, from its footprint) a player must stand to get in. */
   enterRange: z.number().positive().default(1.6),
-  /** Fastest a car may be going (m/s) for its driver to get out. */
+  /** Above this speed (m/s) getting out is jumping out: you are thrown and hurt. */
   exitMaxSpeed: z.number().positive().default(4),
   kinds: z
-    .object({ sedan: vehicleSpecSchema, sports: vehicleSpecSchema, suv: vehicleSpecSchema })
+    .object({
+      sedan: vehicleSpecSchema,
+      sports: vehicleSpecSchema,
+      suv: vehicleSpecSchema,
+      // Added later (41.8): settings stored before it keep working.
+      motorbike: vehicleSpecSchema.default(MOTORBIKE),
+    })
     .default({
       sedan: {
         maxSpeed: 20,
@@ -97,6 +167,11 @@ export const vehicleSettingsSchema = z.object({
         width: 1.8,
         bounce: 0.25,
         mass: 1400,
+        grip: 34,
+        slideGrip: 9,
+        hp: 100,
+        seats: 4,
+        throwsRiderAt: 0,
       },
       sports: {
         maxSpeed: 26,
@@ -112,6 +187,11 @@ export const vehicleSettingsSchema = z.object({
         width: 1.85,
         bounce: 0.25,
         mass: 1200,
+        grip: 36,
+        slideGrip: 10,
+        hp: 85,
+        seats: 2,
+        throwsRiderAt: 0,
       },
       suv: {
         maxSpeed: 17,
@@ -127,7 +207,13 @@ export const vehicleSettingsSchema = z.object({
         width: 2.1,
         bounce: 0.2,
         mass: 2000,
+        grip: 32,
+        slideGrip: 9,
+        hp: 140,
+        seats: 4,
+        throwsRiderAt: 0,
       },
+      motorbike: MOTORBIKE,
     }),
 });
 

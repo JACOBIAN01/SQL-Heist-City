@@ -36,11 +36,16 @@ const wire = (over: Partial<VehicleWire> = {}): VehicleWire => ({
   kind: 'sedan',
   variant: 2,
   x: 0,
+  y: 0,
   z: 0,
+  vy: 0,
   yaw: 0,
   steer: 0,
   speed: 0,
   driver: 0,
+  slide: 0,
+  hp: 100,
+  flags: 0,
   ...over,
 });
 const open: GameMap = { id: 'open', halfSize: 300, boxes: [], spawns: [] };
@@ -101,9 +106,10 @@ describe('RemoteVehicles', () => {
     const v = new RemoteVehicles(new Scene(), DEFAULT_VEHICLE_SETTINGS);
     v.onSnapshot(0, [wire({ id: 1, driver: 7 }), wire({ id: 2, x: 10 })], []);
     expect([...v.drivers(new Set())]).toEqual([7]);
-    expect(v.freeCarNear(0.5, 0)).toBeUndefined(); // car 1 is taken
-    expect(v.freeCarNear(11.8, 0)?.id).toBe(2);
-    expect(v.freeCarNear(14, 0)).toBeUndefined();
+    expect(v.carNear(0.5, 0)).toMatchObject({ how: 'steal', car: { id: 1 } }); // somebody drives it
+    expect(v.carNear(0.5, 0, (id) => id === 7)).toMatchObject({ how: 'along' });
+    expect(v.carNear(11.8, 0)).toMatchObject({ how: 'in', car: { id: 2 } });
+    expect(v.carNear(14, 0)).toBeUndefined();
   });
 
   it('hides cars beyond draw distance', () => {
@@ -168,21 +174,21 @@ describe('VehicleControls', () => {
     controls.update(10, 0, false, true, false);
     expect(view.setPrompt).not.toHaveBeenCalled();
     controls.update(1.5, 0, false, true, false);
-    expect(view.setPrompt).toHaveBeenLastCalledWith('F — get in');
+    expect(view.setPrompt).toHaveBeenLastCalledWith('get in');
     void controls.use();
     expect(sent[0]).toMatchObject({ t: 'vehicle', action: 'enter', vehicle: 3 });
   });
 
-  it('offers to get out while driving, and shows why the server said no', async () => {
+  it('gets out with the same key, quietly, and shows why the server said no', async () => {
     const { sent, view, controls } = setup();
     controls.update(0, 0, true, true, false);
-    expect(view.setPrompt).toHaveBeenLastCalledWith('F — get out');
+    expect(view.setPrompt).not.toHaveBeenCalled();
     const pending = controls.use();
     const request = sent[0] as Extract<JsonClientMessage, { t: 'vehicle' }>;
     expect(request.action).toBe('exit');
     controls.handle({ t: 'vehicle_result', ref: request.ref, ok: false, reason: 'too_fast' });
     await pending;
-    expect(view.toast).toHaveBeenCalledWith('Slow down to get out');
+    expect(view.toast).toHaveBeenCalledWith('It is going too fast');
   });
 
   it('steps aside while a bank anchor owns the prompt, then comes back', () => {
@@ -190,6 +196,6 @@ describe('VehicleControls', () => {
     controls.update(1.5, 0, false, true, true);
     expect(view.setPrompt).not.toHaveBeenCalled();
     controls.update(1.5, 0, false, true, false);
-    expect(view.setPrompt).toHaveBeenLastCalledWith('F — get in');
+    expect(view.setPrompt).toHaveBeenLastCalledWith('get in');
   });
 });

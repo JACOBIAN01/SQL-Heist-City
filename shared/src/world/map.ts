@@ -1,5 +1,6 @@
 import type { VehicleKind } from '../config/vehicles';
 import type { CityLayout } from './city/CityLayout';
+import type { Ground } from './ground';
 
 /**
  * Static world geometry shared by server (collisions, line of sight) and
@@ -19,10 +20,20 @@ export interface Aabb {
  * Drives the client's material only; the server treats every kind the same.
  * `shell` (a city building) and `kerb` (a sidewalk) are drawn with kit
  * pieces once the city kit has loaded; until then, or without it, as boxes.
- * `furniture` is a solid bank fitting, drawn with the interior kit the same way.
+ * `furniture` is a solid bank fitting, drawn with the interior kit the same way. `ramp` is the
+ * inside of a ramp: never drawn, its surface is (see world/ground.ts).
  */
 export type MapBoxKind =
-  'wall' | 'building' | 'interior' | 'crate' | 'step' | 'cover' | 'shell' | 'kerb' | 'furniture';
+  | 'wall'
+  | 'building'
+  | 'interior'
+  | 'crate'
+  | 'step'
+  | 'cover'
+  | 'shell'
+  | 'kerb'
+  | 'furniture'
+  | 'ramp';
 
 export interface MapBox extends Aabb {
   readonly kind: MapBoxKind;
@@ -110,18 +121,24 @@ export interface PlacedBank {
 
 export interface GameMap {
   readonly id: string;
-  /** The ground plane (y = 0) spans [-halfSize, halfSize] on x and z. */
+  /** The ground spans [-halfSize, halfSize] on x and z: flat at y = 0, but for what `ground` says. */
   readonly halfSize: number;
+  /** Hills and ramps (Phase 47); a map without any is flat. Ask `groundAt`. */
+  readonly ground?: Ground;
   readonly boxes: readonly MapBox[];
   readonly spawns: readonly SpawnPoint[];
   /** Where the dead come back (the hospital). Without it they respawn at `spawns` like new players. */
   readonly respawns?: readonly SpawnPoint[];
+  /** Where police cars may appear; `spawns` without it. */
+  readonly patrolSpots?: readonly SpawnPoint[];
   /** Where sandbox target dummies stand (optional). */
   readonly dummies?: readonly SpawnPoint[];
   /** Usable spots (elevators, vault consoles, safehouses). */
   readonly anchors?: readonly MapAnchor[];
   /** Players start with no gun and earn them (heist maps); otherwise everyone holds the sandbox rifle. */
   readonly unarmedStart?: boolean;
+  /** No starter pistol either: the tutorial teaches how the first gun is earned. */
+  readonly noStarterGun?: boolean;
   readonly doors?: readonly MapDoor[];
   readonly vaults?: readonly MapVault[];
   /** Loose cash in bank offices (12.1). */

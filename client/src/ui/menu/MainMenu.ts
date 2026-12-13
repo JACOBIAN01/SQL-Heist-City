@@ -2,6 +2,7 @@ import type { AccountApi, AccountPlayer, WhoAmI } from '../../net/account';
 import type { RoomStatus } from '../../net/classRoom';
 import { defaultI18n, type I18n } from '../../i18n/I18n';
 import type { MessageKey } from '../../i18n/en';
+import type { ComputerVerdict } from '../../render/computerCheck';
 import { clear, h } from '../dom';
 import './menu.css';
 
@@ -31,6 +32,8 @@ export interface MenuOptions {
   readonly devSignInUrl?: (name: string, returnTo: string) => string;
   /** Why the last sign-in failed (`?signin_error=`), if it did. */
   readonly signInError?: string | null;
+  /** How this computer is likely to run the 3D match; anything but `ok` shows a note. */
+  readonly computer?: ComputerVerdict;
   /** Interface language; English when absent. */
   readonly i18n?: I18n;
   /** Opens the settings panel (Phase 22); the button stays off without it. */
@@ -38,6 +41,12 @@ export interface MenuOptions {
   /** Opens the student's profile page (Phase 26.9); the button is left out without it. */
   readonly openProfile?: () => void;
 }
+
+const COMPUTER_NOTES: Readonly<Record<Exclude<ComputerVerdict, 'ok'>, MessageKey>> = {
+  slow: 'menu.computerSlow',
+  'no-graphics': 'menu.computerNoGraphics',
+  cannot: 'menu.computerCannot',
+};
 
 const ERRORS: Readonly<Record<string, MessageKey>> = {
   cancelled: 'signin.cancelled',
@@ -383,6 +392,15 @@ export class MainMenu {
         text: this.t('menu.tutorial'),
         on: { click: () => this.options.go('tutorial') },
       }),
+      ...(this.options.computer && this.options.computer !== 'ok'
+        ? [
+            h('p', {
+              class: 'menu-note',
+              text: this.t(COMPUTER_NOTES[this.options.computer]),
+              attrs: { role: 'note', 'data-role': 'computer-note' },
+            }),
+          ]
+        : []),
       h('button', {
         text: this.t('menu.practice'),
         attrs: { title: this.t('menu.practiceHint') },

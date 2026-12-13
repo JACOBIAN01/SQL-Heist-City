@@ -30,6 +30,10 @@ export const Button = {
   Fire: 8,
   /** Right mouse: aim down the sights (tighter spread; the shooter's view zooms). */
   Aim: 16,
+  /** Wants to be in cover: takes it at the next wall or car in reach, keeps it until let go. */
+  Cover: 32,
+  /** Change the magazine. */
+  Reload: 64,
 } as const;
 
 export const hasButton = (buttons: number, button: number): boolean => (buttons & button) !== 0;

@@ -4,12 +4,14 @@ import {
   DEFAULT_COMBAT_SETTINGS,
   DEFAULT_HEIST_SETTINGS,
   DEFAULT_MATCH_SETTINGS,
+  Flag,
   HEIST_MAP,
   PROTOCOL_VERSION,
   TEST_MAP,
   weaponToWire,
   type InputCommand,
 } from '@heist/shared';
+import { TUTORIAL_MAP } from '@heist/shared';
 import { Match } from '../game/Match';
 import { FakeConnection } from '../game/testing';
 import { ScriptedGateway, correctAnswer } from './testing';
@@ -68,11 +70,29 @@ function pullTrigger(match: Match, id: number, ticks: number): void {
 const shots = (c: FakeConnection) => c.of('event').filter((e) => e.event.e === 'shot').length;
 
 describe('starting gear', () => {
-  it('is empty hands on a heist map', () => {
-    const { join } = setup();
+  it('is a holstered pistol with one magazine on a heist map (40.13)', () => {
+    const { match, join } = setup();
     const a = join('A');
     expect(a.player.weaponId).toBe('');
-    expect(a.player.arsenal.size).toBe(0);
+    expect([...a.player.arsenal]).toEqual([['pistol', 12]]);
+    a.send({ t: 'equip', weapon: 'pistol' });
+    pullTrigger(match, a.player.id, 200);
+    expect(shots(a.connection)).toBe(12);
+    expect(a.player.ammo).toBe(0);
+  });
+
+  it('is nothing at all where the map teaches how to earn the first gun', () => {
+    const { join } = setup(TUTORIAL_MAP);
+    expect(join('A').player.arsenal.size).toBe(0);
+  });
+
+  it('can be put away again for fists', () => {
+    const { join } = setup();
+    const a = join('A');
+    a.send({ t: 'equip', weapon: 'pistol' });
+    a.send({ t: 'equip', weapon: '' });
+    expect(a.player.weaponId).toBe('');
+    expect(a.player.arsenal.has('pistol')).toBe(true);
   });
 
   it('is the endless sandbox rifle elsewhere', () => {
@@ -147,7 +167,7 @@ describe('unlocking guns', () => {
     expect(a.player.weaponId).toBe('pistol');
   });
 
-  it('takes the guns away on death, and a new life starts unarmed', async () => {
+  it('takes the guns away on death, and a new life starts with the holstered pistol', async () => {
     const { match, join } = setup();
     const a = join('A');
     const b = join('B', { x: 40, y: 0, z: 40 });
@@ -156,20 +176,62 @@ describe('unlocking guns', () => {
     for (let i = 0; i < 200 && !a.player.alive; i++) match.step();
     expect(a.player.alive).toBe(true);
     expect(a.player.weaponId).toBe('');
-    expect(a.player.arsenal.size).toBe(0);
-    expect(a.connection.jsonOf('arms').at(-1)).toEqual({ t: 'arms', owned: [], current: '' });
+    expect([...a.player.arsenal]).toEqual([['pistol', 12]]);
+    expect(a.connection.jsonOf('arms').at(-1)).toEqual({
+      t: 'arms',
+      owned: ['pistol'],
+      current: '',
+    });
   });
 });
 
 describe('ammo', () => {
-  it('runs out: a 12-round pistol fires 12 shots and then clicks', async () => {
+  it('changes the magazine when it is empty, and clicks when there is no other (42.5)', async () => {
     const { match, join } = setup();
     const a = join('A');
     await a.solve('gun:pistol');
+    expect(a.player.spareRounds).toBe(12); // an earned gun brings one spare magazine
     a.connection.clear();
-    pullTrigger(match, a.player.id, 80); // plenty of time at 300 rpm
+    pullTrigger(match, a.player.id, 52); // 12 shots at 300 rpm take 48 ticks
     expect(shots(a.connection)).toBe(12);
+    expect((a.lastSelf()?.flags ?? 0) & Flag.Reloading).toBeTruthy();
+    pullTrigger(match, a.player.id, 200);
+    expect(shots(a.connection)).toBe(24);
     expect(a.player.ammo).toBe(0);
+    expect(a.player.spareRounds).toBe(0);
+  });
+
+  it('reloads on request, keeping the rounds that were left', async () => {
+    const { match, join } = setup();
+    const a = join('A');
+    await a.solve('gun:pistol');
+    pullTrigger(match, a.player.id, 4); // one shot every 4 ticks
+    const left = a.player.ammo;
+    expect(left).toBeLessThan(12);
+    match.receiveInput(a.player.id, [{ ...fire(200), buttons: Button.Reload }]);
+    match.step();
+    expect(a.player.reloadLeft).toBeGreaterThan(0);
+    for (let i = 0; i < 30; i++) {
+      match.receiveInput(
+        a.player.id,
+        [1, 2, 3].map((n) => ({ ...fire(200 + i * 3 + n), buttons: 0 })),
+      );
+      match.step();
+    }
+    expect(a.player.ammo).toBe(12);
+    expect(a.player.spareRounds).toBe(left);
+  });
+
+  it('loses a half-done change when the gun is put away', async () => {
+    const { match, join } = setup();
+    const a = join('A');
+    await a.solve('gun:pistol');
+    pullTrigger(match, a.player.id, 4);
+    match.receiveInput(a.player.id, [{ ...fire(200), buttons: Button.Reload }]);
+    match.step();
+    a.send({ t: 'equip', weapon: '' });
+    expect(a.player.reloadLeft).toBe(0);
+    expect(a.player.ammo).toBe(0); // fists
   });
 
   it('a shotgun blast spends one round for all its pellets', async () => {

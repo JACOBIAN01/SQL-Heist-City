@@ -3,7 +3,7 @@ import { DEFAULT_MOVEMENT_SETTINGS as cfg } from '../config/movement';
 import { box, type GameMap } from '../world/map';
 import { TEST_MAP } from '../world/testMap';
 import { Button, SIM_DT, type InputCommand } from './input';
-import { createBody, idleCommand, stepBody, type BodyState } from './movement';
+import { createBody, idleCommand, knockDown, stepBody, type BodyState } from './movement';
 
 const flat: GameMap = { id: 't', halfSize: 50, boxes: [], spawns: [] };
 const cmd = (over: Partial<InputCommand> = {}): InputCommand => ({ ...idleCommand(0), ...over });
@@ -62,6 +62,15 @@ describe('stepBody: walking', () => {
     run(crouch, forward({ buttons: Button.Crouch }), 90);
     expect(-sprint.z).toBeGreaterThan(-walk.z);
     expect(-crouch.z).toBeLessThan(-walk.z);
+  });
+
+  it('sprints in any direction, but not with the gun up', () => {
+    const back = createBody(0, 0, 0);
+    const aimed = createBody(0, 0, 0);
+    run(back, cmd({ moveY: -127, buttons: Button.Sprint }), 90);
+    run(aimed, cmd({ moveY: -127, buttons: Button.Sprint | Button.Aim }), 90);
+    expect(Math.hypot(back.vx, back.vz)).toBeCloseTo(cfg.sprintSpeed, 1);
+    expect(Math.hypot(aimed.vx, aimed.vz)).toBeCloseTo(cfg.walkSpeed, 1);
   });
 
   it('is deterministic: same inputs give identical state', () => {
@@ -175,5 +184,75 @@ describe('stepBody: crouching', () => {
     stepBody(b, cmd({ buttons: Button.Crouch }), SIM_DT, map, cfg);
     stepBody(b, cmd(), SIM_DT, map, cfg);
     expect(b.crouching).toBe(true);
+  });
+});
+
+describe('stepBody: vaulting (40.9)', () => {
+  const wallOf = (height: number, thick = 0.4): GameMap => ({
+    ...flat,
+    boxes: [box('wall', 0, -3, 6, height, thick)],
+  });
+  /** Runs at the wall, jumping all the way. */
+  const jumpAt = (map: GameMap) => {
+    const b = createBody(0, 0, 0);
+    run(b, forward({ buttons: Button.Jump | Button.Sprint }), 90, map);
+    return b;
+  };
+
+  it('carries a jump over a chest-high wall', () => {
+    expect(jumpAt(wallOf(1.4)).z).toBeLessThan(-3.5);
+  });
+
+  it('lands you on top of a crate that is low enough', () => {
+    const b = createBody(0, 0, 0);
+    const map = wallOf(1.5, 4);
+    run(b, forward({ buttons: Button.Jump }), 60, map);
+    run(b, cmd(), 60, map);
+    expect(b.y).toBeCloseTo(1.5);
+  });
+
+  it('does not help over a tall wall, nor where there is no room to stand', () => {
+    expect(jumpAt(wallOf(2)).z).toBeGreaterThan(-3);
+    const shelf: GameMap = {
+      ...flat,
+      boxes: [box('wall', 0, -3, 6, 1.4, 0.4), box('wall', 0, -3, 6, 1, 0.4, 2)],
+    };
+    expect(jumpAt(shelf).z).toBeGreaterThan(-3);
+  });
+
+  it('is an ordinary jump in the open', () => {
+    const b = createBody(0, 0, 0);
+    stepBody(b, forward({ buttons: Button.Jump }), SIM_DT, flat, cfg);
+    expect(b.vy).toBeCloseTo(cfg.jumpSpeed - cfg.gravity * SIM_DT);
+  });
+});
+
+describe('stepBody: off your feet (40.11)', () => {
+  it('slides to a stop, ignores the keys, and gets up after downSeconds', () => {
+    const b = createBody(0, 0, 0);
+    knockDown(b, 4, 2, 0, cfg);
+    run(b, forward(), 60);
+    expect(b.z).toBe(0);
+    expect(b.x).toBeGreaterThan(0.5);
+    const steps = Math.round(cfg.downSeconds / SIM_DT);
+    run(b, forward(), steps - 60);
+    expect(b.down).toBe(0);
+    expect(b.vx).toBe(0);
+    run(b, forward(), 30);
+    expect(b.z).toBeLessThan(-0.5);
+  });
+
+  it('leaves you down after a fall of a storey and a half, not after a jump', () => {
+    const jump = createBody(0, 0, 0);
+    run(jump, cmd({ buttons: Button.Jump }), 1);
+    run(jump, cmd(), 60);
+    expect(jump.down).toBe(0);
+    const fall = { ...createBody(0, 6, 0), onGround: false };
+    let wasDown = false;
+    for (let i = 0; i < 90; i++) {
+      run(fall, cmd(), 1);
+      wasDown ||= fall.down > 0;
+    }
+    expect(wasDown).toBe(true);
   });
 });

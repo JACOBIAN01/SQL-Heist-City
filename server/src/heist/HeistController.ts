@@ -15,6 +15,7 @@ import {
   type SetLookMessage,
   type SkillAdjust,
   type RejectReason,
+  type SolvedMessage,
 } from '@heist/shared';
 import type { Player } from '../game/Player';
 import { AmmoRule, GunRule, type ArmsControl } from './ArmsRules';
@@ -43,6 +44,9 @@ import { StorySystem } from './StorySystem';
 import { CameraGrid } from './CameraGrid';
 import { CopsRobbers } from './CopsRobbers';
 import { GhostSystem } from './GhostSystem';
+import { CrewHeist } from './CrewHeist';
+import { Opening } from './Opening';
+import { StuntSystem } from './StuntSystem';
 import { CheatLedger } from './CheatLedger';
 import { RoundRecorder } from './RoundRecorder';
 import { KillCam } from './KillCam';
@@ -63,6 +67,13 @@ import type { Vault } from './Vault';
 import { VaultLockRule } from './VaultLockRule';
 import { VaultRegistry } from './VaultRegistry';
 import type { MatchApi } from './MatchApi';
+
+/** Rewards the street can see being delivered. */
+const SHOWN_AS: Readonly<Record<string, SolvedMessage['what']>> = {
+  gun: 'supplies',
+  ammo: 'supplies',
+  heal: 'health',
+};
 
 /**
  * The heist rules of a match, behind the JSON messages. The match calls in;
@@ -96,6 +107,8 @@ export class HeistController implements ArmsControl {
     private readonly now: () => number = Date.now,
     private readonly taskOptions?: (rewardKey: string) => IssueOptions | undefined,
     closedTiers: ReadonlySet<number> = new Set(),
+    /** A tutorial room: no police, jobs, caches or story there, and nothing pays. */
+    private readonly tutorial = false,
   ) {
     // Our own copy: `refreshSettings` rewrites it in place, and every rule holding it sees the change.
     this.settings = { ...initial };
@@ -128,7 +141,7 @@ export class HeistController implements ArmsControl {
       () => this.settings.caches,
       new SeededRng(`caches:${match.classInfo?.classId ?? 0}`),
       (player, amount) => this.setCash(player, player.cash + amount),
-      () => !this.taskOptions && !this.duels.enabled,
+      () => !this.tutorial && !this.duels.enabled,
       (p) => this.upgrades.intelRange(p),
     );
     // Collectible chips: the same places in every round of this city.
@@ -137,17 +150,17 @@ export class HeistController implements ArmsControl {
       () => this.settings.collectibles,
       () => new SeededRng(`chips:${match.map.city?.settings.seed ?? 'none'}`),
       (player, amount) => this.setCash(player, player.cash + amount),
-      () => !this.taskOptions && !this.duels.enabled,
+      () => !this.tutorial && !this.duels.enabled,
       (p) => this.upgrades.intelRange(p),
     );
-    this.discovery = new DiscoverySystem(match, () => !this.taskOptions && !this.duels.enabled);
+    this.discovery = new DiscoverySystem(match, () => !this.tutorial && !this.duels.enabled);
     // Side jobs: deliveries and street races from the districts' boards.
     this.jobs = new JobSystem(
       match,
       () => this.settings.jobs,
       new SeededRng(`jobs:${match.classInfo?.classId ?? 0}`),
       (player, amount) => this.setCash(player, player.cash + amount),
-      () => !this.taskOptions && !this.duels.enabled,
+      () => !this.tutorial && !this.duels.enabled,
       {
         grantIntel: (player, bank) => this.acts.grantIntel(player, bank),
         blind: (bank, seconds) => this.guards.blind(bank, seconds),
@@ -167,14 +180,14 @@ export class HeistController implements ArmsControl {
         calmGuards: (bank) => this.guards.calm(bank),
         pay: (player, amount) => this.setCash(player, player.cash + amount),
       },
-      () => !this.taskOptions && !this.duels.enabled && !this.roundOver,
+      () => !this.tutorial && !this.duels.enabled && !this.roundOver,
     );
     // Cops and robbers: some players are the police, and cops query a log of the robbers' trail.
     this.cops = new CopsRobbers(
       match,
       () => this.settings.copsRobbers,
       this.events,
-      () => !this.taskOptions && !this.duels.enabled,
+      () => !this.tutorial && !this.duels.enabled,
     );
     // The city database: live tables students query for intel, camera hacks and door control.
     this.cameras = new CameraGrid(match);
@@ -219,7 +232,7 @@ export class HeistController implements ArmsControl {
         },
         unlockNext: (player, bank) => this.unlockNext(player, bank),
       },
-      () => !this.taskOptions && !this.duels.enabled && !this.roundOver,
+      () => !this.tutorial && !this.duels.enabled && !this.roundOver,
       (p) => this.cops.teamOf(p),
     );
     // Co-op split queries: three squad-mates write one query between them.
@@ -231,19 +244,48 @@ export class HeistController implements ArmsControl {
         unlockNext: (player, bank) => this.unlockNext(player, bank),
         pay: (player, amount) => this.setCash(player, player.cash + amount),
       },
-      () => !this.taskOptions && !this.duels.enabled && !this.roundOver,
+      () => !this.tutorial && !this.duels.enabled && !this.roundOver,
     );
     // Who passed a question with the cheat code: nothing that rewards learning pays them.
     this.cheats = new CheatLedger(this.events);
     // The round, recorded for the teacher to replay.
     this.recorder = new RoundRecorder(match, this.events);
+    // The first minute of somebody new, and a squad's heist as one job with parts.
+    this.stunts = new StuntSystem(
+      match,
+      () => this.settings.stunts,
+      (player, cash) => this.setCash(player, player.cash + cash),
+      () => !this.tutorial && !this.duels.enabled && !this.roundOver,
+    );
+    this.opening = new Opening(
+      match,
+      () => this.settings.opening,
+      {
+        give: (player, cash) => this.setCash(player, player.cash + cash),
+        wanted: (player) => this.police.crime(player, 'theft'),
+        adopt: (carId) => this.police.adopt(carId),
+      },
+      () => !this.tutorial && !this.duels.enabled && !this.roundOver,
+    );
+    this.crew = new CrewHeist(
+      match,
+      () => this.settings.crew,
+      this.events,
+      (squad) => this.squads.members(squad),
+      (player) => this.acts.runOf(player)?.act === 'getaway',
+      (driver, amount) => {
+        driver.banked += amount;
+        this.sendPurse(driver);
+      },
+      () => !this.tutorial && !this.duels.enabled && !this.roundOver,
+    );
     // The kill-cam: who put you down, and how long their last answer took.
     this.killcam = new KillCam(match, this.events);
     // Ghost heists: your fastest run on a bank, to race.
     this.ghosts = new GhostSystem(
       match,
       this.events,
-      () => !this.taskOptions && !this.duels.enabled && !this.roundOver,
+      () => !this.tutorial && !this.duels.enabled && !this.roundOver,
       (p) => this.cheats.has(p),
     );
     // The story: a chain of steps for each bank, following what the match already does.
@@ -251,7 +293,7 @@ export class HeistController implements ArmsControl {
       match,
       this.events,
       (player, amount) => this.setCash(player, player.cash + amount),
-      () => !this.taskOptions && !this.duels.enabled,
+      () => !this.tutorial && !this.duels.enabled,
     );
     // What the fixers say: scenes at the start and end of a chain, and a line at moments in a heist.
     this.voice = new StoryVoice(
@@ -263,7 +305,7 @@ export class HeistController implements ArmsControl {
         stepsOf: (p, bank) => this.story.stepsOf(p, bank),
       },
       new SeededRng(`story:${match.classInfo?.classId ?? 0}`),
-      () => !this.taskOptions && !this.duels.enabled,
+      () => !this.tutorial && !this.duels.enabled,
     );
     this.story.onLoaded = (player) => this.voice.introFor(player);
     this.story.onChainDone = (player, chain) => {
@@ -286,7 +328,7 @@ export class HeistController implements ArmsControl {
           .all()
           .filter((g) => this.guards.bankOf(g) === bank)
           .map((g) => ({ x: g.body.x, z: g.body.z })),
-      () => !this.taskOptions && !this.duels.enabled,
+      () => !this.tutorial && !this.duels.enabled,
     );
     // No police in the tutorial (its questions are fixed) or in a duel room.
     this.police = new PoliceSystem(
@@ -294,7 +336,7 @@ export class HeistController implements ArmsControl {
       () => this.settings.police,
       this.events,
       new SeededRng(`police:${match.classInfo?.classId ?? 0}`),
-      () => !this.taskOptions && !this.duels.enabled,
+      () => !this.tutorial && !this.duels.enabled,
       {
         levelOf: (p) => {
           const run = this.acts.runOf(p);
@@ -305,6 +347,7 @@ export class HeistController implements ArmsControl {
           this.acts.runOf(p)?.act === 'getaway' ? this.nearestSafehouse(p) : undefined,
       },
     );
+    this.police.onArrest = (player) => this.arrested(player);
     this.duels = new DuelManager(
       match,
       () => (match.classInfo?.mode.kind === 'duel' ? match.classInfo.mode.duel : undefined),
@@ -444,6 +487,8 @@ export class HeistController implements ArmsControl {
   /** A new round: vaults shut, bags gone, scores and players reset. */
   private resetWorld(): void {
     this.squads.reset();
+    this.crew.reset();
+    this.stunts.reset();
     this.duels.reset();
     this.guards.reset();
     this.police.reset();
@@ -502,6 +547,7 @@ export class HeistController implements ArmsControl {
     this.sendPurse(player);
     this.sendArms(player);
     this.bounties.post(player);
+    this.police.onJoin(player);
     this.sendCheatInfo(player);
     this.round?.onJoin(player);
   }
@@ -511,7 +557,7 @@ export class HeistController implements ArmsControl {
     if (player.isGuard || player.isPolice || player.isVip || player.isDummy) return;
     const info = this.challenges?.cheatInfo?.({
       classId: this.match.classInfo?.classId,
-      tutorial: !!this.taskOptions,
+      tutorial: this.tutorial,
       round: this.round?.number,
     });
     if (info) this.match.sendJson(player, { t: 'cheat_info', combo: info.combo });
@@ -521,6 +567,8 @@ export class HeistController implements ArmsControl {
   onTick(): void {
     this.round?.onTick();
     this.squads.onTick();
+    this.crew.onTick();
+    this.stunts.onTick();
     this.duels.onTick();
     this.guards.onTick();
     this.police.onTick();
@@ -560,10 +608,34 @@ export class HeistController implements ArmsControl {
     }
   }
 
+  /** A player took a car somebody was using. */
+  onCarStolen(player: Player): void {
+    this.police.carStolen(player);
+  }
+
+  /**
+   * The police got them (44.4): part of the cash and every gun is gone, what they were doing is
+   * over, and they start again at the hospital. Milder than dying, where all of the cash is lost.
+   */
+  private arrested(player: Player): void {
+    this.setTask(player, undefined);
+    this.banking.cancel(player, 'died');
+    this.challenges?.playerDied?.(player.key);
+    this.police.clear(player);
+    this.jobs.fail(player);
+    this.ghosts.drop(player);
+    this.acts.died(player);
+    const lost = Math.floor(player.cash * this.settings.police.arrestCashShare);
+    this.setCash(player, player.cash - lost);
+    this.match.startOver(player);
+    this.match.sendJson(player, { t: 'arrest', state: 'arrested', lost });
+    this.events.publish({ type: 'arrested', player });
+  }
+
   /** A player died: what they carried drops where they fell. */
   onDeath(victim: Player, killer?: Player): void {
     this.streaks.broke(victim.key);
-    this.openTasks.delete(victim.key);
+    this.setTask(victim, undefined);
     this.banking.cancel(victim, 'died');
     this.police.clear(victim); // dying clears the record
     this.jobs.fail(victim);
@@ -580,8 +652,8 @@ export class HeistController implements ArmsControl {
     }
     // A guard brought down pays whoever did it, and drops nothing.
     if (victim.isGuard) {
-      if (killer) this.police.crime(killer, 'guard');
-      if (killer && !killer.isDummy && killer.alive)
+      if (killer) this.police.report(killer, 'guard');
+      if (killer && killer !== victim && !killer.isDummy && killer.alive)
         this.setCash(killer, killer.cash + this.settings.guards.killBonus);
       return;
     }
@@ -657,14 +729,13 @@ export class HeistController implements ArmsControl {
   giveWeapon(player: Player, id: string): void {
     const spec = this.match.weaponSpec(id);
     if (!spec) return;
-    player.giveWeapon(id, spec.magSize);
+    player.giveWeapon(id, spec.magSize, spec.magSize * this.match.spareMagazines);
     this.sendArms(player);
   }
 
   refillAmmo(player: Player): void {
     const spec = this.match.weaponSpec(player.weaponId);
-    if (spec && player.arsenal.has(player.weaponId))
-      player.arsenal.set(player.weaponId, spec.magSize);
+    if (spec) player.refill(spec.magSize, this.match.spareMagazines);
   }
 
   private sendArms(player: Player): void {
@@ -830,6 +901,10 @@ export class HeistController implements ArmsControl {
       this.jobs.take(player, message.board, message.kind);
       return;
     }
+    if (message.t === 'opening') {
+      this.opening.start(player);
+      return;
+    }
     if (message.t === 'approach') {
       this.setApproach(player, message.mode);
       return;
@@ -869,7 +944,7 @@ export class HeistController implements ArmsControl {
 
   /** A player left: their challenge state goes with them. */
   onLeave(player: Player): void {
-    this.openTasks.delete(player.key);
+    this.setTask(player, undefined);
     this.duels.onLeave(player);
     this.police.clear(player);
     this.caches.forget(player);
@@ -883,6 +958,8 @@ export class HeistController implements ArmsControl {
     this.cops.forget(player);
     this.ghosts.drop(player);
     this.killcam.forget(player);
+    this.crew.forget(player);
+    this.stunts.forget(player);
     this.inside.forget(player);
     this.splits.forget(player);
     this.voice.forget(player);
@@ -906,6 +983,7 @@ export class HeistController implements ArmsControl {
       message.t === 'shop_buy' ||
       message.t === 'upgrade_buy' ||
       message.t === 'approach' ||
+      message.t === 'opening' ||
       message.t === 'job_take' ||
       message.t === 'city_query' ||
       message.t === 'split_submit' ||
@@ -972,15 +1050,15 @@ export class HeistController implements ArmsControl {
           this.chargeHint(player, reply.result.hint.cost, reply.result.hint.costMode);
         if (reply.t === 'challenge' && reply.result.ok) {
           this.issuedAt.set(player.key, reply.now);
-          this.openTasks.set(player.key, reply.result.challenge.rewardKey);
+          this.setTask(player, reply.result.challenge.rewardKey);
         }
-        if (reply.t === 'challenge_abandoned') this.openTasks.delete(player.key);
+        if (reply.t === 'challenge_abandoned') this.setTask(player, undefined);
         if (reply.t === 'challenge_result' && reply.result.status === 'wrong')
           this.streaks.broke(player.key);
         if (reply.t === 'challenge_result' && reply.result.status === 'correct') {
           const { rewardKey, target } = reply.result;
-          this.tasks.find(rewardKey)?.grant(player, rewardKey, target);
-          this.openTasks.delete(player.key);
+          this.reward(player, rewardKey, target);
+          this.setTask(player, undefined);
           if (!rewardKey.startsWith('duel:')) this.payStreak(player);
           const issued = this.issuedAt.get(player.key);
           this.issuedAt.delete(player.key);
@@ -1015,7 +1093,7 @@ export class HeistController implements ArmsControl {
     try {
       const out = await this.challenges.cheat(player.key, message, {
         classId: this.match.classInfo?.classId,
-        tutorial: !!this.taskOptions,
+        tutorial: this.tutorial,
         round: this.round?.number,
       });
       if (out.reply.t === 'challenge_cheat' && !out.reply.result.ok) {
@@ -1024,10 +1102,9 @@ export class HeistController implements ArmsControl {
           this.match.reportAnomaly(player, 'bad_cheat_code');
       }
       const passed = out.passed;
-      if (passed && out.payReward !== false)
-        this.tasks.find(passed.rewardKey)?.grant(player, passed.rewardKey, passed.target);
+      if (passed && out.payReward !== false) this.reward(player, passed.rewardKey, passed.target);
       if (passed) {
-        this.openTasks.delete(player.key);
+        this.setTask(player, undefined);
         this.issuedAt.delete(player.key);
         this.events.publish({ type: 'task_cheated', player, rewardKey: passed.rewardKey });
       }
@@ -1058,11 +1135,30 @@ export class HeistController implements ArmsControl {
   private readonly stealth = new Set<Player>();
   readonly shop: ShopService;
   readonly upgrades: UpgradeSystem;
+  /** Gives what the question was for, and lets everybody see it arrive (45.3). */
+  private reward(player: Player, rewardKey: string, target: string | null): void {
+    this.tasks.find(rewardKey)?.grant(player, rewardKey, target);
+    const what = SHOWN_AS[rewardKey.split(':')[0] ?? ''];
+    if (what) this.match.broadcastJson({ t: 'solved', id: player.id, what });
+  }
+
+  /** Which question a player has open, if any: their squad reads it, and everybody sees the phone. */
+  private setTask(player: Player, rewardKey: string | undefined): void {
+    if (rewardKey) this.openTasks.set(player.key, rewardKey);
+    else this.openTasks.delete(player.key);
+    player.onPhone = rewardKey !== undefined;
+  }
+
   private readonly streaks = new StreakKeeper();
   /** The reward each player has open in the SQL pop-up (shown to their squad). */
   private readonly openTasks = new Map<string, string>();
   /** Squads of a class room (Phase 27). */
   readonly squads: Squads;
+  /** A new player's first minute, and a squad's heist (Phase 46). */
+  readonly opening: Opening;
+  /** Jumps off the ramps (Phase 47.3). */
+  readonly stunts: StuntSystem;
+  readonly crew: CrewHeist;
   /** Bank guards (Phase 29.3). */
   readonly guards: GuardSystem;
   /** The police (Phase 29.4). */
@@ -1075,7 +1171,7 @@ export class HeistController implements ArmsControl {
    * bonus from the minimum on; one that took wrong tries ends it. The tutorial pays nothing.
    */
   private payStreak(player: Player): void {
-    if (this.taskOptions) return;
+    if (this.tutorial) return;
     const run = this.streaks.solved(player.key);
     const bonus = streakBonus(run, this.settings);
     if (bonus <= 0) return;

@@ -10,6 +10,8 @@ import {
   Object3D,
   MeshStandardMaterial,
   NumberKeyframeTrack,
+  Quaternion,
+  QuaternionKeyframeTrack,
   Texture,
   Vector3,
 } from 'three';
@@ -336,5 +338,102 @@ describe('character files', () => {
       expect(lods.length).toBe(2);
       expect(lods.every((n) => n.skin !== undefined)).toBe(true);
     }
+  });
+});
+
+describe('GltfCharacter: body language', () => {
+  /** pelvis → spine_01 → Head, with clips that hold every bone still. */
+  function skeleton() {
+    const root = new Group();
+    const bone = (name: string, parent: Object3D) => {
+      const b = new Object3D();
+      b.name = name;
+      parent.add(b);
+      return b;
+    };
+    bone('Head', bone('spine_01', bone('pelvis', root)));
+    const hold = (name: string) =>
+      new AnimationClip(
+        name,
+        1,
+        ['pelvis', 'spine_01', 'Head'].map(
+          (b) => new QuaternionKeyframeTrack(`${b}.quaternion`, [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+        ),
+      );
+    const names = [...Object.values(CLIP_FOR), 'Death01', 'Hit_Chest', 'Jump_Land'];
+    return new GltfCharacter(root, new Map(names.map((n) => [n, hold(n)])), look, thresholds);
+  }
+  /** Which way a bone points round the upright axis, in the character's own space. */
+  const turnOf = (c: GltfCharacter, name: string) => {
+    c.object.updateWorldMatrix(true, true);
+    const at = new Vector3(0, 0, 1).applyQuaternion(
+      (c.object.getObjectByName(name) as Object3D).getWorldQuaternion(new Quaternion()),
+    );
+    return Math.atan2(at.x, at.z);
+  };
+  const wrapped = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+
+  it('carries the legs sideways while the chest keeps facing ahead, without creeping round', () => {
+    const c = skeleton();
+    const chest = turnOf(c, 'Head');
+    for (let i = 0; i < 300; i++)
+      c.update({ speed: 4, crouching: false, onGround: true, heading: Math.PI / 2 }, 1 / 60);
+    expect(wrapped(turnOf(c, 'pelvis') - chest - Math.PI / 2)).toBeLessThan(0.02);
+    expect(wrapped(turnOf(c, 'Head') - chest)).toBeLessThan(0.02);
+  });
+
+  it('leans into a turn', () => {
+    const c = skeleton();
+    c.update({ speed: 6, crouching: false, onGround: true, lean: 0.2 }, 1 / 60);
+    expect(c.object.rotation.z).toBeCloseTo(0.2);
+  });
+
+  it('falls, stays down whatever the motion says, and stands again when told', () => {
+    const c = skeleton();
+    c.update(still, 1 / 60);
+    c.collapse();
+    c.update({ speed: 6, crouching: false, onGround: true }, 1);
+    expect(c.isDown).toBe(true);
+    expect(c.animation).toBe('idle');
+    c.stand();
+    c.update({ speed: 6, crouching: false, onGround: true }, 1 / 60);
+    expect(c.isDown).toBe(false);
+    expect(c.animation).toBe('sprint');
+  });
+
+  it('gets up after a knockdown, in the time given', () => {
+    const c = skeleton();
+    c.update(still, 1 / 60);
+    c.collapse(true);
+    for (let i = 0; i < 60; i++) c.update(still, 1 / 60);
+    expect(c.isDown).toBe(true);
+    c.rise(0.5);
+    for (let i = 0; i < 20; i++) c.update(still, 1 / 60);
+    expect(c.isDown).toBe(true);
+    for (let i = 0; i < 12; i++) c.update(still, 1 / 60);
+    expect(c.isDown).toBe(false);
+  });
+});
+
+describe('GltfCharacter: phone', () => {
+  it('is in the hands while it is out, and gives way to a gun coming up', () => {
+    const c = new GltfCharacter(template().root, clips, look, thresholds);
+    const phone = () => c.object.getObjectByName('phone');
+    c.update(still, 0.1);
+    expect(phone()).toBeUndefined();
+    c.phone(true);
+    for (let i = 0; i < 40; i++) c.update(still, 0.1);
+    expect(phone()?.visible).toBe(true);
+    expect(c.isAiming).toBe(true);
+    c.holdItem(new Object3D());
+    c.fired();
+    for (let i = 0; i < 5; i++) c.update(still, 0.1);
+    expect(phone()?.visible).toBe(false);
+    for (let i = 0; i < 40; i++) c.update(still, 0.1);
+    expect(phone()?.visible).toBe(true);
+    c.phone(false);
+    for (let i = 0; i < 5; i++) c.update(still, 0.1);
+    expect(phone()?.visible).toBe(false);
+    expect(c.isAiming).toBe(false);
   });
 });

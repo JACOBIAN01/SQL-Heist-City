@@ -20,6 +20,8 @@ export const weaponSpecSchema = z.object({
   aimSpread: z.number().min(0).max(1).default(1),
   /** How much the view zooms in while aiming (1 = not at all, 4 = a scope). Seen by the shooter only. */
   aimZoom: z.number().min(1).max(8).default(1),
+  /** Seconds to change the magazine (42.5). */
+  reloadSec: z.number().min(0).max(10).default(1.6),
   /** How far the view kicks up per shot, radians. Seen by the shooter only: they pull it back down. */
   recoil: z.number().min(0).max(0.3).default(0),
 });
@@ -41,6 +43,7 @@ export const DEFAULT_WEAPONS: Readonly<Record<string, WeaponSpec>> = {
     rpm: 300,
     range: 40,
     magSize: 12,
+    reloadSec: 1.2,
     spread: 0.012,
     falloffStart: 20,
     falloffMin: 0.6,
@@ -54,6 +57,7 @@ export const DEFAULT_WEAPONS: Readonly<Record<string, WeaponSpec>> = {
     rpm: 750,
     range: 35,
     magSize: 30,
+    reloadSec: 1.6,
     spread: 0.03,
     falloffStart: 12,
     falloffMin: 0.5,
@@ -67,6 +71,7 @@ export const DEFAULT_WEAPONS: Readonly<Record<string, WeaponSpec>> = {
     rpm: 70,
     range: 15,
     magSize: 6,
+    reloadSec: 2.4,
     pellets: 8,
     spread: 0.06,
     falloffStart: 6,
@@ -81,6 +86,7 @@ export const DEFAULT_WEAPONS: Readonly<Record<string, WeaponSpec>> = {
     rpm: 450,
     range: 80,
     magSize: 25,
+    reloadSec: 2,
     spread: 0.02,
     falloffStart: 45,
     falloffMin: 0.7,
@@ -94,6 +100,7 @@ export const DEFAULT_WEAPONS: Readonly<Record<string, WeaponSpec>> = {
     rpm: 40,
     range: 200,
     magSize: 5,
+    reloadSec: 2.8,
     spread: 0.03,
     moveSpread: 0.12,
     aimSpread: 0.03,
@@ -142,6 +149,31 @@ export const combatSettingsSchema = z.object({
    * unarmed and earn guns through SQL, so this goes away.
    */
   sandboxWeapon: z.string().default('rifle'),
+  /** Gun everyone starts a life with on heist maps, holstered, one magazine (40.13); empty for none. */
+  starterWeapon: z.string().default('pistol'),
+  /** Spare magazines a gun you earn comes with, and that an ammo refill fills up to (42.5). */
+  spareMagazines: z.number().int().min(0).max(8).default(1),
+  /** Fists (40.12): free of SQL, judged by the server like every other hit. */
+  melee: z
+    .object({
+      damage: z.number().min(0).default(14),
+      /** From the middle of one body to the middle of the other, m. */
+      reach: z.number().positive().default(1.8),
+      /** Full width of the swing, degrees. */
+      arcDegrees: z.number().positive().max(360).default(90),
+      cooldownSec: z.number().positive().default(0.45),
+      /** Running at least this fast (m/s), a punch knocks the other person down. */
+      knockFromSpeed: z.number().positive().default(5.5),
+      knockSpeed: z.number().min(0).default(5),
+    })
+    .default({
+      damage: 14,
+      reach: 1.8,
+      arcDegrees: 90,
+      cooldownSec: 0.45,
+      knockFromSpeed: 5.5,
+      knockSpeed: 5,
+    }),
   /** Hit-box: an upright cylinder of this radius (m); the top `headHeight` metres is the head. */
   bodyRadius: z.number().positive().default(0.4),
   headHeight: z.number().positive().default(0.2),

@@ -53,7 +53,20 @@ Plain functions: binary codec, RNG helpers, result comparator, math.
 | **Command (Phase 5)** | `InputCommand` in `shared/src/sim/input.ts` | One value type is sequenced, validated, queued, rate-limited and replayed for prediction | New button bit |
 | **Command list (Phase 38)** | `ShutdownStep[]` in `server/src/lifecycle/GracefulShutdown.ts`, handed over by the game server and the admin | The stop order, the timeout and the "keep going after a failed step" rule live in one tested place instead of two entry points | New `{ name, run }` step in a service's list |
 | **Adapter / Decorator (Phase 5)** | `GameTransport` (+ `WebSocketGameTransport`, `DelayedTransport`), `PlayerConnection` over `ws`, `InputSampler` over DOM events | Game code sees bytes and commands, not sockets or DOM; latency can be simulated by wrapping | Wrap another transport |
-| **Object Pool (Phase 5)** | `Tracers` | Fixed set of line objects reused for bullet trails; no allocation mid-fight | — |
+| **Object Pool (Phase 5)** | `Tracers`, `FallenBodies` (40.10) | Fixed set of objects reused for bullet trails and for people who were put down; no allocation mid-fight | — |
+| **Object Pool (Phases 41–42)** | `Particles`, `GroundMarks`, `BulletMarks`, `Casings` | Smoke, sparks, tyre marks, bullet holes and brass: one draw call each, a fixed worst case | — |
+| **Facade (Phases 41–42)** | `StreetEffects`, `Gunfire` | Cars, guns and explosions say what happened; which pools show it stays inside | — |
+| **Decorator (Phase 42)** | `AimAssist` around the gamepad and touch target | Help for thumbs is wrapped round `look`; the adapters and the mouse do not know it exists | — |
+| **Interface segregation (Phase 41)** | `CarSystem` with a narrow `CarHost` | Cars are tested against a small fake instead of a whole Match | — |
+| **Command (Phase 45)** | `PhoneView`, `Hotkeys` | An app is the name of an action, so a key, a pad button, a touch and the phone end in one handler | One more line in `PHONE_APPS` |
+| **Facade (Phases 43–45)** | `StreetLife`, `PoliceScene`, `HackScene` | The game loop passes on events, messages and a frame; which of the crowd, drivers, street furniture, sirens, spikes and stars cares stays inside | — |
+| **Flyweight (Phase 43)** | `PedestrianMesh`, `StreetProps` | A hundred people share one body and one texture of poses; a thousand lamps and trees share nine shapes | New `PROP_KINDS` entry with its shape |
+| **Interface segregation (Phase 44)** | `Garage` in `MatchApi` | The police need a car and a seat in it, not the whole car system | — |
+| **Facade (Phases 46–47)** | `Moments`, `Outskirts` | The message loop need not know which messages make a big moment, nor the game how many meshes a countryside is | One more case; one more shape |
+| **Observer (Phase 46)** | `CrewHeist` on the heist events | Locks, bags and banking know nothing of crews; it follows what a squad does and tells each their part | — |
+| **One source of truth (Phase 47)** | `groundAt` in `shared/src/world/ground.ts` | Walking, driving, shooting, the camera and the drawn land all ask the same function, so what you see is what you drive on | New term in `hillAt`, or a `Ramp` |
+| **Facade (Phase 40)** | `OwnBody` | The game loop says what happened to you; the rig, facing and camera that show it stay behind one class | — |
+| **Command queue (Phase 40)** | `BackgroundLoads` | Assets the game can start without load one at a time after joining, and are retried | `later.add(name, load)` |
 | **Singleton (avoided)** | — | Use DI + composition root instead; singletons hide dependencies and break tests | n/a |
 
 ## 5. Anti-patterns to avoid

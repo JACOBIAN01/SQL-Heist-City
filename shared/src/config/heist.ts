@@ -247,8 +247,9 @@ export const heistSettingsSchema = z.object({
     }),
   /**
    * The police (Phase 29.4): crimes earn a wanted level (stars). Officers come for anyone who has
-   * stars, on foot, from beyond sight; at the higher levels some set up a roadblock ahead. Break
-   * away for long enough and a star goes; at no stars the officers leave. Dying clears it.
+   * stars, in patrol cars, from beyond sight, and search where you were last seen; at the higher
+   * levels some set up a roadblock ahead, then spikes and a helicopter (Phase 44). Stay out of the
+   * search area for long enough and a star goes; at no stars they leave. Dying or arrest clears it.
    */
   police: z
     .object({
@@ -269,8 +270,10 @@ export const heistSettingsSchema = z.object({
           kill: z.number().int().min(0).max(5).default(1),
           /** Killing an officer. */
           officer: z.number().int().min(0).max(5).default(1),
+          /** Taking a car from somebody in front of an officer or a guard. */
+          theft: z.number().int().min(0).max(5).default(1),
         })
-        .default({ lock: 1, guard: 1, kill: 1, officer: 1 }),
+        .default({ lock: 1, guard: 1, kill: 1, officer: 1, theft: 1 }),
       /** Walking pace as a share of a player's (they can catch a walker, not a sprinter). */
       speed: z.number().min(0.1).max(1).default(0.85),
       sightRange: z.number().positive().max(100).default(30),
@@ -278,8 +281,33 @@ export const heistSettingsSchema = z.object({
       /** Officers appear this far (m) from you, out of sight where they can. */
       spawnMin: z.number().positive().max(300).default(45),
       spawnMax: z.number().positive().max(400).default(85),
-      /** Out of every officer's sight for this long (s) and you lose a star. */
-      escapeSeconds: z.number().positive().max(300).default(25),
+      /** Unseen and outside the search area for this long (s) and you lose a star. */
+      escapeSeconds: z.number().positive().max(300).default(15),
+      /** The search area: this far (m) round where you were last seen, and more for each star. */
+      searchRadius: z.number().positive().max(200).default(35),
+      searchRadiusPerStar: z.number().min(0).max(50).default(7),
+      /** Hiding inside the search area, the escape clock runs at this share of its pace. */
+      hidingShare: z.number().min(0).max(1).default(0.25),
+      /** How far (m) somebody can witness a crime, and how long (s) the call to the police takes. */
+      witnessRange: z.number().positive().max(200).default(40),
+      callSeconds: z.number().min(0).max(60).default(4),
+      /** Below this many stars officers come to arrest you and keep their guns down. */
+      shootFromStars: z.number().int().min(1).max(6).default(2),
+      /** Standing still this close (m) to an officer for this long (s) is an arrest. */
+      arrestRange: z.number().positive().max(10).default(2.6),
+      arrestSeconds: z.number().positive().max(30).default(2.5),
+      /** Share of the cash carried that the police keep when they arrest you. */
+      arrestCashShare: z.number().min(0).max(1).default(0.5),
+      /** Officers to a patrol car, and how fast it drives in a chase (m/s). */
+      officersPerCar: z.number().int().min(1).max(4).default(2),
+      patrolSpeed: z.number().positive().max(40).default(18),
+      /** From this many stars the roadblock has a strip of spikes before it. */
+      spikesFromStars: z.number().int().min(1).max(6).default(5),
+      /** From this many stars a helicopter looks for you: its speed (m/s), height and sight (m). */
+      helicopterFromStars: z.number().int().min(1).max(6).default(5),
+      helicopterSpeed: z.number().positive().max(60).default(16),
+      helicopterHeight: z.number().min(25).max(120).default(38),
+      helicopterSight: z.number().positive().max(150).default(32),
       /** From this many stars, two officers hold a roadblock ahead of you. */
       roadblockFromStars: z.number().int().min(1).max(6).default(4),
       /** With this much intel on the bank you robbed, you are told where the roadblocks are (Phase 31.3). */
@@ -294,13 +322,29 @@ export const heistSettingsSchema = z.object({
       weapon: 'pistol',
       perStar: 1,
       maxStars: 5,
-      crimeStars: { lock: 1, guard: 1, kill: 1, officer: 1 },
+      crimeStars: { lock: 1, guard: 1, kill: 1, officer: 1, theft: 1 },
       speed: 0.85,
       sightRange: 30,
       aimErrorDegrees: 7,
       spawnMin: 45,
       spawnMax: 85,
-      escapeSeconds: 25,
+      escapeSeconds: 15,
+      searchRadius: 35,
+      searchRadiusPerStar: 7,
+      hidingShare: 0.25,
+      witnessRange: 40,
+      callSeconds: 4,
+      shootFromStars: 2,
+      arrestRange: 2.6,
+      arrestSeconds: 2.5,
+      arrestCashShare: 0.5,
+      officersPerCar: 2,
+      patrolSpeed: 18,
+      spikesFromStars: 5,
+      helicopterFromStars: 5,
+      helicopterSpeed: 16,
+      helicopterHeight: 38,
+      helicopterSight: 32,
       roadblockFromStars: 4,
       intelRevealLevel: 1,
       intelThinLevel: 3,
@@ -327,6 +371,45 @@ export const heistSettingsSchema = z.object({
       enforcerDamageScale: 0.85,
       lookoutRadarMetres: 60,
     }),
+  /**
+   * A squad's heist as one job (Phase 46.3): everybody is told their part, and whoever drives the
+   * crew away is paid `driverCut` of the take on top of it.
+   */
+  crew: z
+    .object({
+      enabled: z.boolean().default(true),
+      driverCut: z.number().min(0).max(1).default(0.15),
+      /** The take must be banked this soon (s) after the ride for it to count. */
+      rideSeconds: z.number().positive().max(600).default(90),
+      /** A car this close (m) to the pick-up spot is waiting at the door. */
+      doorRange: z.number().positive().max(80).default(22),
+    })
+    .default({ enabled: true, driverCut: 0.15, rideSeconds: 90, doorRange: 22 }),
+  /**
+   * The opening (Phase 46.1): somebody new starts at the wheel of a moving car with a little cash
+   * and the police behind, instead of standing at a spawn point.
+   */
+  opening: z
+    .object({
+      enabled: z.boolean().default(true),
+      cash: z.number().int().min(0).default(1_500),
+      /** How fast the car already goes (m/s). */
+      speed: z.number().min(0).max(30).default(12),
+      /** How many can be under way at once, and for how long (s) each takes a place. */
+      slots: z.number().int().min(0).max(50).default(5),
+      seconds: z.number().positive().max(300).default(45),
+    })
+    .default({ enabled: true, cash: 1_500, speed: 12, slots: 5, seconds: 45 }),
+  /** Ramps round the city (Phase 47.3): landing each one pays once a round, all of them more. */
+  stunts: z
+    .object({
+      enabled: z.boolean().default(true),
+      /** A shorter jump (m) is a bump. */
+      minMetres: z.number().min(1).max(100).default(8),
+      cash: z.number().int().min(0).default(400),
+      allBonus: z.number().int().min(0).default(2_500),
+    })
+    .default({ enabled: true, minMetres: 8, cash: 400, allBonus: 2_500 }),
   /** Squad names (Phase 27), by squad number: the first for squad 1, and so on. */
   squadNames: z
     .array(z.string().min(1).max(20))

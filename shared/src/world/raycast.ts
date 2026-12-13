@@ -1,10 +1,11 @@
 import { colliderGridFor } from './ColliderGrid';
+import { rayGround } from './ground';
 import type { GameMap } from './map';
 import { rayAabb } from './rayAabb';
 
 export { rayAabb };
 
-/** Nearest world hit (any box, or the ground plane) along a unit-direction ray, up to `maxDist`. */
+/** Nearest world hit (any box, or the ground) along a unit-direction ray, up to `maxDist`. */
 export function raycastMap(
   map: GameMap,
   ox: number,
@@ -20,5 +21,6 @@ export function raycastMap(
     const t = -oy / dy;
     if (t <= maxDist && (best === undefined || t < best)) best = t;
   }
-  return best;
+  const slope = rayGround(map, ox, oy, oz, dx, dy, dz, best ?? maxDist);
+  return slope ?? best;
 }

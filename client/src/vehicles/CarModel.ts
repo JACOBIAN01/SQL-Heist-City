@@ -1,16 +1,31 @@
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MeshStandardMaterial } from 'three';
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Object3D } from 'three';
-import type { VehicleState } from '@heist/shared';
+import {
+  groundAt,
+  inTheAir,
+  type GameMap,
+  type VehicleSpec,
+  type VehicleState,
+} from '@heist/shared';
 import { createBakedColourMaterial } from '../render/bakedColourMaterial';
 
 /** Wheel nodes in the car file are `<car>_<part>` (tools/city/build-cars.mjs); their origins are the axles. */
 const FRONT = ['wheel_fl', 'wheel_fr'] as const;
 const WHEELS = [...FRONT, 'wheels_back'] as const;
 
+/** The windows' colour in the car file. */
+const GLASS = 0.028;
+
 /** One material for every car (see createBakedColourMaterial). */
 export function createCarMaterial(nightGlow: { value: number }): MeshStandardMaterial {
-  return createBakedColourMaterial({ name: 'car', nightGlow, roughness: 0.55, metalness: 0.1 });
+  return createBakedColourMaterial({
+    name: 'car',
+    nightGlow,
+    roughness: 0.55,
+    metalness: 0.1,
+    glass: GLASS,
+  });
 }
 
 /**
@@ -30,6 +45,52 @@ function plain(source: BufferGeometry): BufferGeometry {
   }
   if (source.index) out.setIndex(Array.from(source.index.array as ArrayLike<number>));
   return out;
+}
+
+/** How much of the way to the ground's slope a car leans in one frame. */
+const SPRING = 0.3;
+
+/** A motorbike leans into a turn at most this far (rad); a car's body rolls out of it at most that. */
+const MAX_LEAN = 0.65;
+const MAX_ROLL = 0.045;
+
+/** How far a car is tipped to the side (rad, positive to its left) by the turn it is in. */
+export function rollOf(
+  state: Pick<VehicleState, 'speed' | 'steer' | 'slide'>,
+  spec: Pick<VehicleSpec, 'wheelBase' | 'throwsRiderAt'>,
+): number {
+  // Sideways pull of the turn, in g; positive in a left turn.
+  const pull = (state.speed * Math.abs(state.speed) * Math.tan(state.steer)) / spec.wheelBase / 9.8;
+  if (spec.throwsRiderAt > 0) return Math.max(-MAX_LEAN, Math.min(MAX_LEAN, Math.atan(pull * 0.5)));
+  return -Math.max(-MAX_ROLL, Math.min(MAX_ROLL, pull * 0.02));
+}
+
+/** How a car leans: its nose up (rad), and to the side (positive to its left). */
+export interface Lean {
+  readonly pitch: number;
+  readonly roll: number;
+}
+const LEVEL: Lean = { pitch: 0, roll: 0 };
+
+/** The lean of the ground under a car, or of its flight; level on the flat, where nearly all are. */
+export function leanOf(
+  state: Pick<VehicleState, 'x' | 'y' | 'z' | 'yaw' | 'speed' | 'vy'>,
+  spec: Pick<VehicleSpec, 'wheelBase' | 'width'>,
+  map: GameMap | undefined,
+): Lean {
+  if (!map?.ground) return LEVEL;
+  if (inTheAir(state as VehicleState, map))
+    return { pitch: Math.atan2(state.vy, Math.max(4, Math.abs(state.speed))), roll: 0 };
+  const fx = -Math.sin(state.yaw);
+  const fz = -Math.cos(state.yaw);
+  const along = spec.wheelBase / 2;
+  const across = spec.width / 2;
+  const at = (a: number, b: number) =>
+    groundAt(map, state.x + fx * a - fz * b, state.z + fz * a + fx * b);
+  return {
+    pitch: Math.atan2(at(along, 0) - at(-along, 0), 2 * along),
+    roll: Math.atan2(at(0, across) - at(0, -across), 2 * across),
+  };
 }
 
 /** One merged geometry per car model (body and wheels together), shared by every parked copy. */
@@ -68,6 +129,8 @@ export class CarModel {
   private readonly body: Mesh[] = [];
   private readonly base: MeshStandardMaterial;
   private painted: MeshStandardMaterial | undefined;
+  private pitch = 0;
+  private tilt = 0;
 
   constructor(template: Object3D, material: MeshStandardMaterial, wheelRadius = 0.27) {
     const car = template.clone();
@@ -111,12 +174,17 @@ export class CarModel {
 
   /** Places the car and its wheels; `distance` is how far it moved since the last pose (m, signed). */
   pose(
-    state: Pick<VehicleState, 'x' | 'z' | 'yaw' | 'steer'>,
+    state: Pick<VehicleState, 'x' | 'y' | 'z' | 'yaw' | 'steer'>,
     distance: number,
     moving = distance !== 0,
+    roll = 0,
+    lean: Lean = LEVEL,
   ): void {
-    this.object.position.set(state.x, 0, state.z);
-    this.object.rotation.y = state.yaw;
+    // The springs: it takes a few frames to follow the ground (or to level out after a landing).
+    this.pitch += (lean.pitch - this.pitch) * SPRING;
+    this.tilt += (lean.roll - this.tilt) * SPRING;
+    this.object.position.set(state.x, state.y, state.z);
+    this.object.rotation.set(this.pitch, state.yaw, roll + this.tilt, 'YXZ');
     this.jointed.visible = moving;
     this.still.visible = !moving;
     if (!moving) return;

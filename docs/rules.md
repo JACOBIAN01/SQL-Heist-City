@@ -30,7 +30,7 @@
 - TypeScript strict; ESM; no default exports except config files.
 - Small modules, pure functions for game logic where possible (easier to test and to run in bots).
 - No allocations in hot loops (tick, render); pool vectors/buffers.
-- Client budgets: first load <8 MB, draw calls <200, triangles <400k on screen.
+- Client budgets (Phases 40–47, minimum machine: a 2020+ laptop with 8 GB): start within 8 MB and stream at most ~50 MB more, draw calls <500, triangles <1.5M on screen, 30 fps floor. Provisional until measured (40.1).
 - Server budgets: tick <15 ms at 100 players; <4 KB/s/client average downstream.
 - Dependencies: justify each; prefer zero-dep or tiny libs.
 

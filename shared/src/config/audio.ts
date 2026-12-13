@@ -17,6 +17,7 @@ export const audioSettingsSchema = z.object({
    */
   refDistance: z.number().positive().default(3),
   shotReach: z.number().positive().default(18),
+  blastReach: z.number().positive().default(30),
   engineReach: z.number().positive().default(6),
   crashReach: z.number().positive().default(10),
   alarmReach: z.number().positive().default(14),

@@ -3,7 +3,7 @@ import type { BankLayout, CityLayout, Rect } from '@heist/shared';
 import type { CityKit } from './CityKit';
 import { buildChunkGeometry, buildImpostorGeometry, buildShadowGeometry } from './chunkGeometry';
 import type { ChunkPlan } from './plan';
-import { planCity, planOutskirts } from './planCity';
+import { planCity, planCityEdge } from './planCity';
 
 export interface StreamSettings {
   /** A chunk this close to the camera (m, to its nearest edge) is drawn in full kit detail. */
@@ -176,5 +176,5 @@ export function createCityArt(
   bankLayouts: ReadonlyMap<number, BankLayout>,
   settings: StreamSettings = DEFAULT_STREAM,
 ): CityStreamer {
-  return new CityStreamer(kit, [...planCity(city, bankLayouts), ...planOutskirts(city)], settings);
+  return new CityStreamer(kit, [...planCity(city, bankLayouts), ...planCityEdge(city)], settings);
 }

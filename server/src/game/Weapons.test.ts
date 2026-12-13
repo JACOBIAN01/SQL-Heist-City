@@ -139,3 +139,17 @@ describe('Weapons: the numbers clients get', () => {
     expect(connection.jsonOf('weapons').at(-1)?.weapons.rifle?.damage).toBe(40);
   });
 });
+
+describe('Weapons: the stance others see', () => {
+  it('is up after a shot or while aiming, and comes down again', () => {
+    const { match, join } = range({});
+    const shooter = join('Ana', 0, 0).player;
+    const up = () => match.tick < shooter.aimingUntilTick;
+    expect(up()).toBe(false);
+    match.receiveInput(shooter.id, [shot()]);
+    match.step();
+    expect(up()).toBe(true);
+    for (let i = 0; i < 25; i++) match.step();
+    expect(up()).toBe(false);
+  });
+});

@@ -15,6 +15,9 @@ export function runOverDamage(speed: number, spec: VehicleSpec, rule: RunOverSet
   return over * rule.damagePerSpeed * (spec.mass / 1000);
 }
 
+/** A car flying higher than this (m) over somebody's feet passes over their head. */
+const PERSON_HEIGHT = 1.8;
+
 /** A person on foot, as the rule sees them. */
 export interface Pedestrian {
   readonly id: number;
@@ -44,7 +47,8 @@ export class RunOverRule {
 
   /** Damage dealt to `person` by the car this tick, 0 if it misses, is too slow, or hit them a moment ago. */
   hit(tick: number, car: CarFootprint, person: Pedestrian): number {
-    if (person.y >= this.aboveCars) return 0;
+    const over = person.y - car.state.y;
+    if (over >= this.aboveCars || over <= -PERSON_HEIGHT) return 0; // it flies over them, or they over it
     if ((this.nextHit.get(person.id) ?? 0) > tick) return 0;
     const damage = runOverDamage(car.state.speed, car.spec, this.rule);
     if (damage <= 0) return 0;

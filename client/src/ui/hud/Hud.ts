@@ -17,11 +17,11 @@ export interface HudView {
   setProgress(progress: { label: string; fraction: number } | undefined): void;
   /** The guns owned and the one in hand. */
   setArms(owned: readonly string[], current: string): void;
-  /** Rounds left in the magazine. */
-  setAmmo(rounds: number): void;
+  /** Rounds in the magazine, rounds in reserve, and whether the magazine is being changed. */
+  setAmmo(rounds: number, spare?: number, reloading?: boolean): void;
   /** Cash on you and cash that is safe. */
   setPurse(carried: number, banked: number): void;
-  /** The "F — …" hint for whatever is in reach (undefined hides it). */
+  /** What the use key does here (undefined: nothing in reach). */
   setPrompt(text: string | undefined): void;
   /** A short message in the middle of the screen. */
   toast(text: string): void;
@@ -60,7 +60,11 @@ export class Hud implements HudView {
   private markerTimer: ReturnType<typeof setTimeout> | undefined;
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(host: HTMLElement) {
+  /** `useKey` is what the player's "use" key is called now. */
+  constructor(
+    host: HTMLElement,
+    private readonly useKey: () => string = () => 'F',
+  ) {
     this.fill = h('div', { class: 'hud-health-fill' });
     this.hpText = h('span');
     this.shield = h('div', { class: 'hud-shield', text: 'Spawn protection' });
@@ -69,7 +73,7 @@ export class Hud implements HudView {
     this.flash = h('div', { class: 'hud-flash' });
     this.feed = h('div', { class: 'hud-feed', attrs: { 'aria-live': 'polite' } });
     this.deadSub = h('div');
-    this.dead = h('div', { class: 'hud-dead' }, h('h1', { text: 'YOU DIED' }), this.deadSub);
+    this.dead = h('div', { class: 'hud-dead' }, h('h1', { text: 'OUT COLD' }), this.deadSub);
     this.dead.hidden = true;
     this.carriedText = h('b', { text: '$0' });
     this.bankedText = h('b', { text: '$0' });
@@ -190,8 +194,8 @@ export class Hud implements HudView {
     this.weapons.setArms(owned, current);
   }
 
-  setAmmo(rounds: number): void {
-    this.weapons.setAmmo(rounds);
+  setAmmo(rounds: number, spare = 0, reloading = false): void {
+    this.weapons.setAmmo(rounds, spare, reloading);
   }
 
   setPurse(carried: number, banked: number): void {
@@ -201,7 +205,9 @@ export class Hud implements HudView {
 
   setPrompt(text: string | undefined): void {
     this.prompt.hidden = text === undefined;
-    this.prompt.textContent = text ?? '';
+    this.prompt.replaceChildren(
+      ...(text === undefined ? [] : [h('kbd', { text: this.useKey() }), h('span', { text })]),
+    );
   }
 
   toast(text: string): void {

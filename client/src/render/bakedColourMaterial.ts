@@ -1,4 +1,5 @@
 import { MeshStandardMaterial, type WebGLProgramParametersWithUniforms } from 'three';
+import { obeyBlackout } from './blackout';
 
 export interface BakedColourOptions {
   readonly name: string;
@@ -8,6 +9,8 @@ export interface BakedColourOptions {
   readonly metalness: number;
   /** Lights the colours a little by themselves (indoor pieces the sun never reaches). */
   readonly selfLight?: number;
+  /** Vertices of exactly this grey are glass: half of their pixels are left out, so you see in (43.3). */
+  readonly glass?: number;
 }
 
 /**
@@ -35,6 +38,16 @@ export function createBakedColourMaterial(o: BakedColourOptions): MeshStandardMa
         '#include <common>\nattribute float _glow;\nvarying float vGlow;',
       )
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = _glow;');
+    if (o.glass !== undefined) {
+      const grey = o.glass.toFixed(4);
+      // Every other pixel: see-through without sorting, a second material or another draw call.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        if (abs(vColor.r - ${grey}) + abs(vColor.b - ${grey}) < 0.004
+          && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;`,
+      );
+    }
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -46,5 +59,5 @@ export function createBakedColourMaterial(o: BakedColourOptions): MeshStandardMa
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * (vGlow * (0.2 + 2.5 * uNightGlow) + uSelfLight);',
       );
   };
-  return material;
+  return obeyBlackout(material);
 }

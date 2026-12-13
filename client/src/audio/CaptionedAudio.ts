@@ -13,6 +13,8 @@ export const CAPTION_TEXT: Readonly<Partial<Record<SoundName, string>>> = {
   hurt: 'You are hit',
   hit: 'You hit someone',
   crash: 'Car crash',
+  explosion: 'Explosion',
+  shout: 'Somebody shouts',
   cash: 'Cash',
   bank: 'Cash banked',
   engine: 'Car engine',

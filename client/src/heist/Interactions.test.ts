@@ -26,7 +26,7 @@ describe('Interactions', () => {
     interactions.update(9.5, 0, 5, true);
     interactions.update(9.4, 0, 5, true); // same anchor: no flicker
     interactions.update(-30, 0, -30, true);
-    expect(prompts).toEqual(['F — Take the lift', undefined]);
+    expect(prompts).toEqual(['Take the lift', undefined]);
   });
 
   it('offers nothing while the player cannot act (dead, typing a query)', () => {

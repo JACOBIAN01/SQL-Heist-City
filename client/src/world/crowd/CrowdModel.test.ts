@@ -112,4 +112,66 @@ describe('CrowdModel', () => {
     expect(near.length).toBeLessThan(300);
     for (const p of near) expect(Math.hypot(p.x, p.z)).toBeLessThanOrEqual(60);
   });
+
+  const quiet = () => new CrowdModel(city, settings({ count: 80 }), 'x');
+  const still = { yaw: 0, length: 4.2, width: 1.8 };
+
+  it('jumps out of the way of a car that comes at them, and gets up again', () => {
+    const crowd = quiet();
+    const someone = all(crowd)[0];
+    if (!someone) throw new Error('nobody there');
+    const shouted: number[] = [];
+    crowd.onShout = (x) => shouted.push(x);
+    // Seven metres away, coming straight at them.
+    crowd.update(0.001, [{ ...still, x: someone.x, z: someone.z + 7, vx: 0, vz: -12 }]);
+    const at = (c: CrowdModel) => all(c)[someone.id];
+    expect(at(crowd)?.act).toBe('down');
+    expect(shouted).toHaveLength(1);
+    for (let i = 0; i < 20; i++) crowd.update(0.05);
+    expect(Math.abs((at(crowd)?.x ?? 0) - someone.x)).toBeGreaterThan(0.8);
+    for (let i = 0; i < 20; i++) crowd.update(0.05);
+    expect(at(crowd)?.act).toBe('run');
+    for (let i = 0; i < 400; i++) crowd.update(0.05);
+    expect(['walk', 'idle']).toContain(at(crowd)?.act);
+  });
+
+  it('is thrown by a car it could not avoid, and never dies', () => {
+    const crowd = quiet();
+    const someone = all(crowd)[0];
+    if (!someone) throw new Error('nobody there');
+    crowd.update(0.001, [{ ...still, x: someone.x, z: someone.z + 1, vx: 0, vz: -12 }]);
+    expect(all(crowd)[someone.id]?.downLeft).toBeGreaterThan(3);
+    for (let i = 0; i < 80; i++) crowd.update(0.05);
+    expect(all(crowd)[someone.id]?.act).toBe('run');
+    expect(crowd.size).toBe(80);
+  });
+
+  it('does not mind a car that crawls or goes by in its lane', () => {
+    const crowd = quiet();
+    const someone = all(crowd)[0];
+    if (!someone) throw new Error('nobody there');
+    crowd.update(0.001, [
+      { ...still, x: someone.x, z: someone.z + 3, vx: 0, vz: -2 },
+      { ...still, x: someone.x + 4, z: someone.z + 3, vx: 0, vz: -15 },
+    ]);
+    expect(all(crowd)[someone.id]?.act).not.toBe('down');
+  });
+
+  it('goes down to a fist in reach and to a bullet that would have found them', () => {
+    const crowd = quiet();
+    const [a, b] = all(crowd);
+    if (!a || !b) throw new Error('nobody there');
+    expect(crowd.punch(a.x, a.z + 1.2, Math.PI)).toBe(false); // facing away
+    expect(crowd.punch(a.x, a.z + 1.2, 0)).toBe(true);
+    crowd.bullet({ x: b.x - 10, y: 1.5, z: b.z }, { x: b.x + 10, y: 1.5, z: b.z });
+    expect(all(crowd)[b.id]?.act).toBe('down');
+  });
+
+  it('puts the driver of a taken car on the road without adding anybody', () => {
+    const crowd = quiet();
+    crowd.throwOut(0, 33, 2, 0);
+    const [landed] = [...crowd.near({ x: 0, z: 33 }, 0.5)];
+    expect(landed?.act).toBe('down');
+    expect(crowd.size).toBe(80);
+  });
 });

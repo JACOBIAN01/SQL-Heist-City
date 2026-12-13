@@ -20,6 +20,8 @@ export class Hotkeys {
   /** Which action each held key started, so the right one is let go. */
   private readonly heldBy = new Map<string, Action>();
 
+  private watcher: ((action: Action) => void) | undefined;
+
   private readonly holds = new Map<string, (down: boolean) => void>();
   private readonly held = new Set<string>();
 
@@ -49,8 +51,15 @@ export class Hotkeys {
     return this;
   }
 
+  /** Told of every action done here, whatever did it (the coach stops explaining it). */
+  watch(watcher: (action: Action) => void): this {
+    this.watcher = watcher;
+    return this;
+  }
+
   /** Does the action now, as a gamepad button or a touch control does. */
   trigger(action: Action): void {
+    this.watcher?.(action);
     this.actionHandlers.get(action)?.('');
   }
 
@@ -103,6 +112,7 @@ export class Hotkeys {
     const action = this.actionOn(event.code, this.actionHandlers);
     if (action) {
       event.preventDefault();
+      this.watcher?.(action);
       this.actionHandlers.get(action)?.(event.code);
       return;
     }

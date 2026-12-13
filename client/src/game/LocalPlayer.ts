@@ -41,7 +41,7 @@ export class LocalPlayer {
 
   apply(command: InputCommand): void {
     copyBody(this.body, this.previous);
-    stepBody(this.body, command, SIM_DT, this.map, this.settings, this.speedScale);
+    stepBody(this.body, command, SIM_DT, this.map, this.settings, this.speedScale, this.cars);
     pushBodyOutOfCars(this.body, this.settings, this.cars, this.map);
   }
 

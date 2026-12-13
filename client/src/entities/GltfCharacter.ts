@@ -1,6 +1,7 @@
 import type { AnimationAction } from 'three';
 import {
   AnimationMixer,
+  LoopOnce,
   Vector3,
   Quaternion,
   Color,
@@ -15,13 +16,15 @@ import {
 } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
+  legsFor,
   selectAnimation,
   type AnimationName,
   type AnimationThresholds,
   type MotionState,
 } from './animation';
-import { splitClip } from './aimLayers';
+import { armClip, splitClip } from './aimLayers';
 import { CarriedBag } from './CarriedBag';
+import { createPhone } from './PhoneModel';
 import { GunHandling } from './GunHandling';
 import type { LookView } from '@heist/shared';
 import { createMask } from './masks';
@@ -63,6 +66,18 @@ const NOMINAL_SPEED: Partial<Record<AnimationName, number>> = {
 const MIN_SCALE = 0.6;
 const MAX_SCALE = 1.6;
 const CROSSFADE_SECONDS = 0.15;
+/** How fast the legs swing round to a new direction (1/s). */
+const LEG_TURN_RATE = 12;
+/** One-off moves laid over the running ones: how fast they blend in and out (s). */
+const OVERLAY_FADE_SECONDS = 0.08;
+/** Falls at least this long (s) end in a visible landing; a step off a kerb does not. */
+const LANDING_AFTER_SECONDS = 0.35;
+const UP = new Vector3(0, 1, 0);
+/** A knockdown falls faster than a death (the clip was made for the latter). */
+const KNOCKDOWN_RATE = 2.4;
+/** A punch: how long the arm is out (s), in and back included. */
+const PUNCH_SECONDS = 0.26;
+const PUNCH_WEIGHT = 8;
 
 /** How long a soldier stays at the ready after the last shot before lowering the gun. */
 const AIM_HOLD_SECONDS = 2;
@@ -100,6 +115,21 @@ export class GltfCharacter implements CharacterRig {
   private readonly mixer: AnimationMixer;
   private current: AnimationAction | undefined;
   private started = false;
+  private readonly model: Object3D;
+  private legTurn = 0;
+  private airTime = 0;
+  private down: AnimationAction | undefined;
+  private rising = false;
+  private riseLeft = 0;
+  private punchSide: 'l' | 'r' = 'l';
+  private punching: { readonly action: AnimationAction; left: number } | undefined;
+  private readonly overlays = new Map<string, AnimationAction>();
+  /** The spine as the animation left it. The mixer skips bones whose value did not change, so the twist must be undone by hand. */
+  private readonly spineRest = new Quaternion();
+  private twisted = false;
+  private readonly twist = new Quaternion();
+  private readonly parentTurn = new Quaternion();
+  private readonly rootTurn = new Quaternion();
   private readonly actions = new Map<string, AnimationAction>();
   private readonly splits = new Map<string, ReturnType<typeof splitClip>>();
 
@@ -111,6 +141,7 @@ export class GltfCharacter implements CharacterRig {
   ) {
     // The model faces +z; the game's "forward" at yaw 0 is −z.
     const model = clone(template);
+    this.model = model;
     model.rotation.y = Math.PI;
     this.object.add(model);
     this.object.add(this.bag.object);
@@ -145,6 +176,9 @@ export class GltfCharacter implements CharacterRig {
   private readonly bones = new Map<string, Object3D>();
   private aimIdle: AnimationAction | undefined;
   private aiming = false;
+  private riding = false;
+  private texting = false;
+  private phoneModel: Object3D | undefined;
   private aimTimer = 0;
   private readonly gun = new GunHandling();
   private flashLeft = 0;
@@ -168,7 +202,7 @@ export class GltfCharacter implements CharacterRig {
     this.held?.removeFromParent();
     this.held = item;
     if (!item) {
-      if (this.aiming) this.setAiming(false);
+      if (this.aiming) this.setAiming(this.riding || this.texting);
       return;
     }
     // The gun is placed in character space every frame (see GunHandling), not parented to a bone.
@@ -219,6 +253,26 @@ export class GltfCharacter implements CharacterRig {
     if (!this.aiming) this.setAiming(true);
   }
 
+  reload(changing: boolean): void {
+    this.gun.changing = changing && this.held !== undefined;
+    if (changing) this.raise();
+  }
+
+  ride(on: boolean): void {
+    if (on === this.riding) return;
+    this.riding = on;
+    // The two-handed aim, without a gun, is just how arms reach a handlebar.
+    this.setAiming(on || this.texting || this.aimTimer > 0);
+  }
+
+  phone(out: boolean): void {
+    if (out === this.texting) return;
+    this.texting = out;
+    if (out && !this.phoneModel) this.object.add((this.phoneModel = createPhone()));
+    // Two hands held out in front is also how a phone is held; a gun that is up keeps the hands.
+    this.setAiming(out || this.riding || this.aimTimer > 0);
+  }
+
   private setAiming(on: boolean): void {
     if (on === this.aiming) return;
     this.aiming = on;
@@ -232,7 +286,9 @@ export class GltfCharacter implements CharacterRig {
   /** Puts the gun where GunHandling says, using where the upper back and right hand are this frame. */
   private poseGun(): void {
     const item = this.held;
-    if (!item && !this.bag.visible) return;
+    const phone = this.phoneModel;
+    if (phone) phone.visible = this.texting && !this.riding && !this.down && !this.gun.drawn;
+    if (!item && !this.bag.visible && !phone?.visible) return;
     const spine = this.bones.get('spine_03');
     const hand = this.bones.get('hand_r');
     const leftHand = this.bones.get('hand_l');
@@ -250,6 +306,7 @@ export class GltfCharacter implements CharacterRig {
       this.hipAt.copy(FALLBACK_HIP);
     }
     if (item) this.gun.pose(item, this.backAt, this.handAt);
+    if (phone?.visible) phone.position.lerpVectors(this.handAt, this.leftHandAt, 0.4).y += 0.06;
     // Hands on the gun: the bag goes onto its strap; otherwise it swings from the left hand.
     if (this.bag.visible)
       this.bag.pose(this.leftHandAt, this.hipAt, this.backAt, item ? this.gun.blend * 2 : 0);
@@ -267,26 +324,149 @@ export class GltfCharacter implements CharacterRig {
     return pair;
   }
 
+  flinch(): void {
+    if (!this.down) this.overlay('Hit_Chest', 'upper');
+  }
+
+  punch(): void {
+    if (this.down || this.aiming) return;
+    const clip = this.clips.get('Pistol_Idle_Loop');
+    if (!clip) return;
+    // Left, right, left…
+    this.punchSide = this.punchSide === 'r' ? 'l' : 'r';
+    const key = `punch:${this.punchSide}`;
+    let action = this.overlays.get(key);
+    if (!action) {
+      action = this.mixer.clipAction(armClip(clip, this.punchSide));
+      this.overlays.set(key, action);
+    }
+    // Weighs far more than the running arm it is laid over, so the fist really goes out.
+    action.reset().setEffectiveWeight(PUNCH_WEIGHT).fadeIn(OVERLAY_FADE_SECONDS).play();
+    this.punching = { action, left: PUNCH_SECONDS };
+  }
+
+  private endPunch(dtSeconds: number): void {
+    if (!this.punching) return;
+    this.punching.left -= dtSeconds;
+    if (this.punching.left > 0) return;
+    this.punching.action.fadeOut(PUNCH_SECONDS / 2);
+    this.punching = undefined;
+  }
+
+  rise(seconds: number): void {
+    if (!this.down || this.rising) return;
+    // The fall, played backwards.
+    this.rising = true;
+    this.down.paused = false;
+    this.down.setEffectiveTimeScale(-Math.max(0.1, this.down.time) / Math.max(0.1, seconds));
+    this.riseLeft = seconds;
+  }
+
+  collapse(quick = false): void {
+    const clip = this.clips.get('Death01');
+    if (this.rising) this.stand();
+    if (this.down || !clip) return;
+    if (this.aiming) this.setAiming(false);
+    this.down = this.mixer.clipAction(clip);
+    this.down.setLoop(LoopOnce, 1);
+    this.down.clampWhenFinished = true;
+    this.down.reset().setEffectiveTimeScale(quick ? KNOCKDOWN_RATE : 1);
+    this.down.fadeIn(OVERLAY_FADE_SECONDS).play();
+    this.current?.fadeOut(OVERLAY_FADE_SECONDS);
+    for (const action of this.overlays.values()) action.stop();
+  }
+
+  stand(): void {
+    if (!this.down) return;
+    this.down.stop();
+    this.down = undefined;
+    this.rising = false;
+    this.started = false;
+  }
+
+  /** True while the body lies on the ground (for tests and debugging). */
+  get isDown(): boolean {
+    return this.down !== undefined;
+  }
+
+  /** Plays one part of a clip once on top of whatever the body is doing. */
+  private overlay(clipName: string, part: 'upper' | 'lower'): void {
+    const clip = this.clips.get(clipName);
+    if (!clip) return;
+    const key = `${clipName}:${part}`;
+    let action = this.overlays.get(key);
+    if (!action) {
+      action = this.mixer.clipAction(this.splitOf(clip)[part]);
+      action.setLoop(LoopOnce, 1);
+      this.overlays.set(key, action);
+    }
+    action.reset().fadeIn(OVERLAY_FADE_SECONDS).play();
+  }
+
+  /** Advances the animation from an untwisted spine. */
+  private animate(dtSeconds: number): void {
+    if (this.twisted) this.bones.get('spine_01')?.quaternion.copy(this.spineRest);
+    this.twisted = false;
+    this.mixer.update(dtSeconds);
+  }
+
+  /** Legs toward the way the body travels, chest and arms still where it faces. */
+  private turnLegs(target: number, lean: number, dtSeconds: number): void {
+    this.legTurn += (target - this.legTurn) * (1 - Math.exp(-LEG_TURN_RATE * dtSeconds));
+    if (Math.abs(this.legTurn) < 1e-4) this.legTurn = 0;
+    this.model.rotation.y = Math.PI + this.legTurn;
+    // Positive leans left (toward −x), the inside of a left turn.
+    this.object.rotation.z = lean;
+    const spine = this.bones.get('spine_01');
+    if (this.legTurn === 0 || !spine?.parent) return;
+    this.spineRest.copy(spine.quaternion);
+    this.twisted = true;
+    // Turn the spine back about the body's upright axis, whatever way the rig's own axes point.
+    this.object.updateWorldMatrix(true, true);
+    this.object.getWorldQuaternion(this.rootTurn).invert();
+    spine.parent.getWorldQuaternion(this.parentTurn).premultiply(this.rootTurn);
+    this.twist.setFromAxisAngle(UP, -this.legTurn).multiply(this.parentTurn);
+    spine.quaternion.premultiply(this.twist.premultiply(this.parentTurn.invert()));
+  }
+
   update(motion: MotionState, dtSeconds: number): void {
+    if (this.rising) {
+      this.riseLeft -= dtSeconds;
+      if (this.riseLeft <= 0) this.stand();
+    }
+    if (this.down) {
+      this.animate(dtSeconds);
+      this.turnLegs(0, 0, dtSeconds);
+      this.poseGun();
+      return;
+    }
+    this.endPunch(dtSeconds);
+    if (motion.onGround) {
+      if (this.airTime >= LANDING_AFTER_SECONDS) this.overlay('Jump_Land', 'lower');
+      this.airTime = 0;
+    } else this.airTime += dtSeconds;
+    const legs = legsFor(motion.heading ?? 0);
     const next = selectAnimation(motion, this.thresholds);
     if (next !== this.animation || !this.started) this.play(next);
     this.animation = next;
     const nominal = NOMINAL_SPEED[next];
     if (this.current && nominal) {
       this.current.setEffectiveTimeScale(
-        Math.min(MAX_SCALE, Math.max(MIN_SCALE, motion.speed / nominal)),
+        Math.min(MAX_SCALE, Math.max(MIN_SCALE, motion.speed / nominal)) *
+          (legs.backwards ? -1 : 1),
       );
     }
     if (this.aiming) {
       this.aimTimer -= dtSeconds;
-      if (this.aimTimer <= 0) this.setAiming(false);
+      if (this.aimTimer <= 0 && !this.riding && !this.texting) this.setAiming(false);
     }
-    this.gun.update(dtSeconds, this.aiming);
+    this.gun.update(dtSeconds, this.aiming && this.aimTimer > 0);
     this.flashLeft = Math.max(0, this.flashLeft - dtSeconds);
     const flash = this.held?.getObjectByName('muzzle-flash');
     // Only once the gun is up: a flash from the sling would be wrong.
     if (flash) flash.visible = this.flashLeft > 0 && this.gun.drawn;
-    this.mixer.update(dtSeconds);
+    this.animate(dtSeconds);
+    this.turnLegs(legs.turn, motion.lean ?? 0, dtSeconds);
     this.poseGun();
   }
 

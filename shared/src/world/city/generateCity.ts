@@ -15,6 +15,7 @@ import type {
   SafehouseSite,
 } from './CityLayout';
 import { DEFAULT_DISTRICTS, districtOf } from './districts';
+import { planOutskirts } from './outskirts';
 
 /** Width × depth a bank of a tier needs; the generator leaves room for it. */
 export type BankFootprint = (tier: number) => { readonly width: number; readonly depth: number };
@@ -113,6 +114,7 @@ export function generateCity(settings: CitySettings, bankFootprint: BankFootprin
   const { blocks: withLandmarks, districts } = placeDistricts(blocks, s);
 
   if (!hospital) throw new Error('city: no hospital site');
+  const outskirts = planOutskirts(s, halfSize, lines);
   return {
     settings,
     halfSize,
@@ -124,7 +126,11 @@ export function generateCity(settings: CitySettings, bankFootprint: BankFootprin
     safehouses: safehouses.sort((a, b) => a.id.localeCompare(b.id)),
     hospital,
     spawns: streetSpawns(lines),
-    parkedCars: parkedCars(lines, s, rng.fork('parking')),
+    parkedCars: withMotorbikes(
+      parkedCars(lines, s, rng.fork('parking')),
+      new SeededRng(`bikes:${s.seed ?? ''}`),
+    ),
+    ...(outskirts ? { outskirts } : {}),
   };
 }
 
@@ -435,6 +441,19 @@ function parkedCars(lines: readonly number[], s: CitySettings, rng: Rng): Parked
       }
     }
   return out;
+}
+
+/** One parking space in this many has a motorbike in it instead (41.8). */
+const BIKE_EVERY = 7;
+
+/**
+ * Swaps some parked cars for motorbikes. From a stream of its own, so the same seed still gives the
+ * same streets, buildings and other cars as before there were any.
+ */
+function withMotorbikes(cars: readonly ParkedCar[], rng: Rng): ParkedCar[] {
+  return cars.map((car) =>
+    rng.int(1, BIKE_EVERY) === 1 ? { ...car, kind: 'motorbike' as const } : car,
+  );
 }
 
 function shrink(r: Rect, by: number): Rect {

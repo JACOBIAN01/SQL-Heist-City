@@ -1,5 +1,5 @@
 /** Bumped whenever the client/server wire protocol changes incompatibly. */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 9;
 
 export * from './questions/analytics';
 export * from './questions/coverage';
@@ -22,6 +22,7 @@ export * from './text/inlineMarkdown';
 export * from './net/challengeMessages';
 export * from './net/heistMessages';
 export * from './world/map';
+export * from './world/ground';
 export * from './world/testMap';
 export * from './world/bank/BankLayout';
 export * from './world/bank/compileBank';
@@ -46,12 +47,14 @@ export * from './world/bank/banks';
 export * from './world/city/CityLayout';
 export * from './world/city/districts';
 export * from './world/city/caches';
+export * from './world/city/outskirts';
 export * from './world/city/generateCity';
 export * from './world/city/compileCity';
 export * from './world/city/cityMaps';
 export * from './config/movement';
 export * from './sim/input';
 export * from './sim/movement';
+export * from './sim/cover';
 export * from './config/names';
 export * from './config/rewardIcons';
 export * from './config/vehicles';

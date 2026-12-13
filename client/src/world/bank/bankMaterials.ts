@@ -6,6 +6,7 @@ import {
   SRGBColorSpace,
   type Texture,
 } from 'three';
+import { obeyBlackout } from '../../render/blackout';
 import { SeededRng } from '@heist/shared';
 
 /** Every surface a bank interior or shell is drawn with. */
@@ -422,7 +423,7 @@ export function createBankMaterials(): BankMaterials {
       ...(map ? { map, emissiveMap: map } : {}),
       emissive: new Color(map ? 0xffffff : s.base).multiplyScalar(s.selfLight),
     });
-    out[key] = material;
+    out[key] = s.selfLight > 0 ? obeyBlackout(material) : material;
   }
   return out;
 }

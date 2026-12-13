@@ -65,7 +65,7 @@ export interface WelcomeMessage {
   readonly mapId: string;
 }
 
-/** State flags packed in one byte. */
+/** State flags packed in two bytes. */
 export const Flag = {
   Crouching: 1,
   OnGround: 2,
@@ -74,6 +74,14 @@ export const Flag = {
   Protected: 16,
   /** Carrying cash: others see a bag on the back. */
   Carrying: 32,
+  /** Aiming or just fired: the body faces the crosshair instead of where it runs (40.7). */
+  Aiming: 256,
+  /** Knocked off their feet and not getting up yet (40.11). */
+  Down: 512,
+  /** Changing a magazine (42.5). */
+  Reloading: 1024,
+  /** On the phone: working on a question (45.2). Others see it, and that it is a good moment. */
+  Phone: 2048,
 } as const;
 
 /** Spare flag bits that carry which gun a player holds (0 = none, 1–5 = WEAPON_IDS order) so others can draw it. */
@@ -111,6 +119,13 @@ export interface SelfState {
   readonly ammo: number;
   /** The vehicle this player is driving, 0 when on foot. */
   readonly vehicle: number;
+  /** Simulation steps left on the ground after a knockdown (0, the default: on your feet). */
+  readonly down?: number;
+  /** Rounds in reserve for the gun in hand (42.5). */
+  readonly spare?: number;
+  /** In cover and leaning (42.2), as in `BodyState`. */
+  readonly cover?: number;
+  readonly lean?: number;
 }
 
 export interface EntityState {
@@ -134,7 +149,11 @@ export interface VehicleWire {
   /** Which look within the kind (the client maps it to a model). */
   readonly variant: number;
   readonly x: number;
+  /** Height of its wheels, m; 0 on the flat. */
+  readonly y: number;
   readonly z: number;
+  /** Climbing or falling, m/s; 0 on the flat. */
+  readonly vy: number;
   readonly yaw: number;
   /** Front-wheel angle, rad. */
   readonly steer: number;
@@ -142,7 +161,27 @@ export interface VehicleWire {
   readonly speed: number;
   /** Player driving it, 0 when empty. */
   readonly driver: number;
+  /** m/s to the car's right: it is sliding (0 or absent while the tyres hold). */
+  readonly slide: number;
+  /** Health in percent (41.4); at 0 it burns, then it is a wreck. */
+  readonly hp: number;
+  /** {@link VehicleFlag} bits. */
+  readonly flags: number;
+  /** Player ids in the other seats, 0 for an empty one; absent when nobody is. */
+  readonly passengers?: readonly number[];
 }
+
+/** What else is true of a car. The codec keeps bits 32, 64 and 128 for itself. */
+export const VehicleFlag = {
+  /** Somebody of the city's own is at the wheel. */
+  Traffic: 1,
+  /** Lights and siren on. */
+  Siren: 2,
+  Burning: 4,
+  Wreck: 8,
+  /** Drove over spikes: slow and slippery (44.5). */
+  Flat: 16,
+} as const;
 
 export interface SnapshotMessage {
   readonly t: 'snapshot';
@@ -184,6 +223,22 @@ export interface KillEvent {
   readonly victim: number;
 }
 
+/** Somebody swung a fist (40.12). */
+export interface PunchEvent {
+  readonly e: 'punch';
+  readonly by: number;
+  /** Player id hit, or 0 when it met only air. */
+  readonly target: number;
+}
+
+/** Something blew up (41.4). */
+export interface BlastEvent {
+  readonly e: 'blast';
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
 export interface PlayerJoinedEvent {
   readonly e: 'joined';
   readonly id: number;
@@ -195,7 +250,8 @@ export interface PlayerLeftEvent {
   readonly id: number;
 }
 
-export type GameEvent = ShotEvent | KillEvent | PlayerJoinedEvent | PlayerLeftEvent;
+export type GameEvent =
+  ShotEvent | KillEvent | PunchEvent | BlastEvent | PlayerJoinedEvent | PlayerLeftEvent;
 
 export interface EventMessage {
   readonly t: 'event';

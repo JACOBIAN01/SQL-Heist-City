@@ -1,0 +1,76 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { InstancedMesh } from 'three';
+import { Matrix4, Scene, Vector3 } from 'three';
+import { mapById, type CityLayout } from '@heist/shared';
+import { planStreet } from './planStreet';
+import { StreetProps } from './StreetProps';
+
+const city = mapById('city')?.city as CityLayout;
+const lamp = planStreet(city).props.find((p) => p.kind === 'lamp') as { x: number; z: number };
+const car = { x: lamp.x, z: lamp.z + 1, yaw: 0, length: 4.2, width: 1.8 };
+
+beforeAll(() => {
+  // The signs paint their names on a canvas; here only that something was drawn on matters.
+  if (typeof document === 'undefined')
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
+});
+
+describe('StreetProps', () => {
+  const setup = () => {
+    const scene = new Scene();
+    const props = new StreetProps(scene, city);
+    const knocked: string[] = [];
+    props.onKnock = (_x, _z, kind) => knocked.push(kind);
+    props.update(lamp, 0.016, []);
+    const lamps = scene.children.find((c) => c.name === 'street-lamp') as InstancedMesh;
+    /** How upright the lamp in question is: 1 standing, 0 flat. */
+    const upright = (): number => {
+      const m = new Matrix4();
+      for (let i = 0; i < lamps.count; i++) {
+        lamps.getMatrixAt(i, m);
+        const at = new Vector3().setFromMatrixPosition(m);
+        if (Math.hypot(at.x - lamp.x, at.z - lamp.z) < 0.01)
+          return new Vector3(0, 1, 0).transformDirection(m).y;
+      }
+      throw new Error('lamp not drawn');
+    };
+    const wait = (seconds: number, viewer = lamp) => {
+      for (let t = 0; t < seconds; t += 0.1) props.update(viewer, 0.1, []);
+    };
+    return { scene, props, knocked, upright, wait };
+  };
+
+  it('draws what is near with one mesh per kind', () => {
+    const { scene } = setup();
+    expect(scene.children.length).toBeLessThan(15);
+    const drawn = scene.children.reduce((n, c) => n + (c as InstancedMesh).count, 0);
+    expect(drawn).toBeGreaterThan(20);
+    expect(drawn).toBeLessThan(planStreet(city).props.length);
+  });
+
+  it('goes over when a car drives into it, once, the way the car went', () => {
+    const { props, knocked, upright, wait } = setup();
+    expect(upright()).toBeCloseTo(1);
+    props.update(lamp, 0.016, [{ ...car, vx: 0, vz: -10 }]);
+    props.update(lamp, 0.016, [{ ...car, vx: 0, vz: -10 }]);
+    expect(knocked.filter((k) => k === 'lamp')).toHaveLength(1);
+    wait(1);
+    expect(upright()).toBeLessThan(0.2);
+  });
+
+  it('stands again later, but not while somebody watches', () => {
+    const { props, upright, wait } = setup();
+    props.update(lamp, 0.016, [{ ...car, vx: 0, vz: -10 }]);
+    wait(60);
+    expect(upright()).toBeLessThan(0.2);
+    wait(1, { x: lamp.x + 60, z: lamp.z });
+    wait(0.2);
+    expect(upright()).toBeCloseTo(1);
+  });
+
+  it('does not mind a car that is only parking', () => {
+    const { props, knocked } = setup();
+    props.update(lamp, 0.016, [{ ...car, vx: 0, vz: -1 }]);
+    expect(knocked).toEqual([]);
+  });
+});

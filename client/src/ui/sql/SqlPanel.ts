@@ -129,6 +129,11 @@ export class SqlPanel {
     this.render();
   }
 
+  /** How much of the window it covers from the right (px). */
+  get width(): number {
+    return this.root.offsetWidth;
+  }
+
   get state(): PanelState {
     return this.current;
   }

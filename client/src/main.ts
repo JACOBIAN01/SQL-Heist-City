@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import {
+  keyLabel,
   DEFAULT_AUDIO_SETTINGS,
   DEFAULT_COMBAT_SETTINGS,
   DEFAULT_MOVEMENT_SETTINGS,
@@ -13,6 +14,8 @@ import {
   nearestAnchor,
   WEAPON_IDS,
   Flag,
+  aimOrigin,
+  raycastMap,
   type ProfileMessage,
   type SelfState,
   type WantedView,
@@ -31,7 +34,7 @@ import { LeagueView } from './ui/profile/LeagueView';
 import { ShareCardView } from './ui/share/ShareCardView';
 import { SquadView } from './ui/hud/SquadView';
 import { CollectionView } from './ui/hud/CollectionView';
-import { PoliceStars } from './ui/hud/PoliceStars';
+import { PoliceScene } from './police/PoliceScene';
 import { ActsView } from './ui/hud/ActsView';
 import { StoryView } from './ui/hud/StoryView';
 import { GhostRenderer } from './heist/GhostRenderer';
@@ -48,25 +51,39 @@ import { ApproachBadge } from './ui/hud/ApproachBadge';
 import { JobView } from './ui/hud/JobView';
 import { ShopView } from './ui/hud/ShopView';
 import { DuelView } from './ui/hud/DuelView';
-import { CrowdModel } from './world/crowd/CrowdModel';
-import { CrowdRenderer } from './world/crowd/CrowdRenderer';
+import { StreetLife } from './world/crowd/StreetLife';
+import { bakePedestrian } from './world/crowd/bakePedestrian';
 import { foeMarkers, mateMarkers } from './ui/minimap/minimapModel';
 import type { ProgressMessage, ReviewMessage, RoundMessage } from '@heist/shared';
 import type { LookView } from '@heist/shared';
 import { SettingsPanel } from './ui/settings/SettingsPanel';
 import { startSettings } from './settings/bootstrap';
-import { controlsHint } from './settings/controlsHint';
+import { Coach } from './ui/hud/Coach';
+import { PhoneView } from './ui/phone/PhoneView';
+import { theme } from './theme/theme';
+import { Screens } from './ui/screens';
+import { CrewPlan } from './ui/moments/CrewPlan';
+import { Moments } from './ui/moments/Moments';
+import { OpeningRun } from './ui/moments/OpeningRun';
 import { bindingsFrom } from './input/Bindings';
 import { GamepadAdapter } from './input/GamepadAdapter';
+import { AimAssist, type AimTarget } from './input/AimAssist';
+import { Gunfire } from './render/Gunfire';
+import { JoinPause } from './render/JoinPause';
+import { WeaponHand } from './game/WeaponHand';
+import { WeaponWheel } from './ui/hud/WeaponWheel';
 import { TouchControls } from './ui/touch/TouchControls';
 import { prepareSounds } from './audio/synth';
 import { CharacterModel, PALETTES } from './entities/CharacterModel';
+import { FallenBodies } from './entities/FallenBodies';
 import { RemotePlayers } from './entities/RemotePlayers';
 import { loadCharacterAssets, gltfCharacterFactory } from './entities/characterAssets';
 import type { CharacterFactory } from './entities/CharacterRig';
+import { BackgroundLoads } from './net/BackgroundLoads';
 import { SnapshotClock } from './net/SnapshotClock';
 import { thresholdsFor } from './entities/animation';
 import { FixedStepLoop } from './game/FixedStepLoop';
+import { OwnBody } from './game/OwnBody';
 import { LocalPlayer } from './game/LocalPlayer';
 import { PredictedPlayer } from './game/PredictedPlayer';
 import { GameClient } from './net/GameClient';
@@ -82,7 +99,7 @@ import { LiveWorld } from './net/liveWorld';
 import { setRewardIcons } from './ui/icons/icons';
 import { chooseGameUrl, tutorialUrl } from './net/lobby';
 import { buildTaskOptions } from './heist/taskOptions';
-import { Hotkeys } from './input/Hotkeys';
+import { Hotkeys, isTyping } from './input/Hotkeys';
 import { InputSampler } from './input/InputSampler';
 import { PointerLock } from './input/PointerLock';
 import { CombatFeedback } from './game/CombatFeedback';
@@ -98,6 +115,8 @@ import { HitboxDebug } from './entities/HitboxDebug';
 import { Tracers } from './render/Tracers';
 import { Hud } from './ui/hud/Hud';
 import { CameraRig } from './render/CameraRig';
+import { CameraFeel } from './render/CameraFeel';
+import { reducedMotion } from './settings/accessibility';
 import { FrameStats } from './render/FrameStats';
 import { AimView } from './render/AimView';
 import { WeaponTable } from './game/WeaponTable';
@@ -119,8 +138,11 @@ import {
 import { feedText } from './heist/feedText';
 import { MinimapView } from './ui/minimap/MinimapView';
 import { loadCarAssets, type CarAssets } from './vehicles/carAssets';
-import { followAngle, PredictedVehicle } from './vehicles/PredictedVehicle';
-import { RemoteVehicles } from './vehicles/RemoteVehicles';
+import { CarEffects } from './vehicles/CarEffects';
+import { CHASE_RIG, ChaseCamera } from './vehicles/ChaseCamera';
+import { OwnCar } from './vehicles/OwnCar';
+import { RemoteVehicles, type RiderPose } from './vehicles/RemoteVehicles';
+import { StreetEffects } from './render/StreetEffects';
 import { VehicleControls } from './vehicles/VehicleControls';
 import { FrameBudget, PostFx } from './render/PostFx';
 import { QUALITY_PRESETS, QualityLadder, type QualityRung } from './render/quality';
@@ -152,7 +174,10 @@ import { loadInteriorKit, type InteriorKit } from './world/bank/InteriorKit';
 import { loadCityKit, type CityKit } from './world/city/CityKit';
 import { setNightGlow } from './world/city/kitMaterials';
 import { skyAt } from './render/dayNight';
+import { Outskirts } from './world/outskirts/Outskirts';
 import { createCityArt, type CityStreamer } from './world/city/CityRenderer';
+import { HackScene } from './hacks/HackScene';
+import { ViewAside } from './render/ViewAside';
 import { followServerMap } from './world/followServerMap';
 
 // Composition root for the client.
@@ -181,6 +206,7 @@ const MAP = mapById(tutorial ? 'tutorial' : (classMap ?? params.get('map') ?? 'c
 const INTERP_DELAY_MS = 100;
 const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
+renderer.domElement.classList.add('game-view');
 document.body.appendChild(renderer.domElement);
 
 const scene = new Scene();
@@ -188,9 +214,11 @@ const lighting = addLighting(scene);
 const weatherFx = new WeatherFx(scene, lighting, DEFAULT_ATMOSPHERE_SETTINGS.weather);
 /** Re-light the scene when the hour has moved this much (~10 s of a 30-minute day). */
 const SKY_STEP_HOURS = 0.005;
+/** A crash that takes this much speed (m/s) off your car shakes the view as hard as it gets. */
+const CRASH_JOLT = 22;
+/** An explosion is felt this far away (m). */
+const BLAST_FELT = 45;
 /** How quickly the chase camera turns after the car (1/s), and how far it looks down (rad). */
-const CHASE_RATE = 5;
-const CHASE_PITCH = -0.18;
 const hourParam = params.get('hour');
 const fixedHour = hourParam !== null && hourParam !== '' ? Number(hourParam) : undefined;
 // Banks are dressed (floors, walls, ceilings, stone) instead of drawn as plain boxes.
@@ -240,6 +268,8 @@ const chipBeacons = new CacheBeacons(scene, 'chip');
 /** Field of view (deg) when not aiming; aiming narrows it by the gun's zoom. */
 const BASE_FOV = settings.current.look.fov;
 const camera = new PerspectiveCamera(BASE_FOV, 1, 0.1, 220);
+// With a question open the street is centred in what is left of the window (45.2).
+const viewAside = new ViewAside(camera, document.documentElement);
 const aimView = new AimView(BASE_FOV);
 // Bloom + FXAA. ?fx=high|fxaa|off pins a level; otherwise it starts high and, while frames stay
 // over budget, steps down the quality ladder (effects first, then resolution), so slow laptops
@@ -276,6 +306,12 @@ const player = new LocalPlayer(MAP, DEFAULT_MOVEMENT_SETTINGS, spawn);
 let cityArt: CityStreamer | undefined;
 let cityKit: CityKit | undefined;
 const city = MAP.city;
+/** The country round the city: hills, the highway, the sea (Phase 47). */
+const outskirts = city?.outskirts && new Outskirts(city, city.outskirts);
+if (outskirts) {
+  outskirts.setNight(lighting.state.night);
+  scene.add(outskirts.root);
+}
 if (city)
   loadCityKit()
     .then((kit) => {
@@ -290,17 +326,18 @@ if (city)
 // Bank furniture, drawn with the interior kit once it arrives (solid pieces collide either way;
 // until then they show as plain boxes).
 let interiorKit: InteriorKit | undefined;
+/** Everything the game can start without; downloads begin once you are in the match. */
+const later = new BackgroundLoads();
 if (MAP.banks?.length)
-  loadInteriorKit()
-    .then((kit) => {
-      interiorKit = kit;
-      kit.nightGlow.value = lighting.state.night;
-      const furniture = buildBankFurniture(kit, MAP);
-      scene.add(furniture);
-      bankLod.add(furniture);
-      hideFurnitureBoxes(mapObject);
-    })
-    .catch((error: unknown) => console.warn('bank furniture unavailable', error));
+  later.add('bank furniture', async () => {
+    const kit = await loadInteriorKit();
+    interiorKit = kit;
+    kit.nightGlow.value = lighting.state.night;
+    const furniture = buildBankFurniture(kit, MAP);
+    scene.add(furniture);
+    bankLod.add(furniture);
+    hideFurnitureBoxes(mapObject);
+  });
 const predicted = new PredictedPlayer(player);
 const input = new InputSampler(window, undefined, bindings);
 input.setLook(spawn.yaw);
@@ -312,9 +349,8 @@ if (atParam && atParam.length >= 2 && atParam.every(Number.isFinite)) {
   if (yaw !== undefined) input.setLook(yaw);
 }
 const hint = document.createElement('div');
-hint.textContent = controlsHint(settings.current, i18n.t);
-hint.style.cssText =
-  'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);font:14px system-ui;color:#fff;background:#000a;padding:8px 14px;border-radius:6px;pointer-events:none';
+hint.className = 'click-to-play';
+hint.textContent = i18n.t('game.hint');
 document.body.appendChild(hint);
 /** Browser storage, when the browser allows it (private windows may not). */
 const storage = (() => {
@@ -332,9 +368,8 @@ const pointer = new PointerLock(renderer.domElement, input, (locked) => {
 });
 const rig = new CameraRig(camera, MAP);
 // Behind and above a car, centred (no shoulder), pulled in by walls like the on-foot camera.
-const carRig = new CameraRig(camera, MAP, { distance: 7.5, shoulder: 0, pivotHeight: 1.7 });
-/** Chase-camera heading: follows the car's with a short lag (rad). */
-let chaseYaw: number | undefined;
+const carRig = new CameraRig(camera, MAP, CHASE_RIG);
+const chase = new ChaseCamera(carRig, input);
 
 // Network: ?server=<port> (default 8080) or a full address, ?name=, ?lag=<one-way ms> to simulate latency.
 const lag = Number(params.get('lag') ?? 0);
@@ -370,7 +405,13 @@ const remotes = new RemotePlayers(scene, createRig);
 const liveWorld = new LiveWorld();
 const vehicles = new RemoteVehicles(scene, liveWorld.vehicles);
 player.cars = vehicles.footprints();
-let myCar: PredictedVehicle | undefined;
+const myCar = new OwnCar(
+  vehicles,
+  liveWorld.vehicles,
+  MAP,
+  () => client.playerId,
+  (lost) => cameraFeel.jolt(lost / CRASH_JOLT),
+);
 let carAssets: CarAssets | undefined;
 // A driver's car wears their paint, for everyone to see.
 vehicles.paintOf = (driver) => {
@@ -378,9 +419,8 @@ vehicles.paintOf = (driver) => {
     ?.paint;
   return paint === undefined ? undefined : carAssets?.painted(paint);
 };
-/** What movement collides with right now (vault doors change it); the driven car uses it too. */
-let collisionMap = MAP;
 const driverIds = new Set<number>();
+const riders = new Map<number, RiderPose>();
 if (MAP.parkedCars?.length)
   loadCarAssets()
     .then((cars) => {
@@ -390,7 +430,10 @@ if (MAP.parkedCars?.length)
     })
     .catch((error: unknown) => console.warn('car models unavailable', error));
 const serverClock = new SnapshotClock();
-const hud = new Hud(document.body);
+const hud = new Hud(document.body, () => {
+  const key = bindings.keys('use')[0];
+  return key ? keyLabel(key) : '–';
+});
 const rankView = new RankView(document.body);
 const skillTree = new SkillTreeView(i18n);
 document.body.appendChild(skillTree.root);
@@ -402,8 +445,11 @@ const contractsView = new ContractsView(i18n);
 document.body.appendChild(contractsView.root);
 const squadView = new SquadView(i18n, (m) => client.sendJson(m));
 document.body.append(squadView.hud, squadView.panel);
-const policeStars = new PoliceStars(i18n);
-document.body.append(policeStars.root);
+const police = new PoliceScene(scene, i18n, {
+  toast: (text) => hud.toast(text),
+  rotor: (at) => audio.rotor(at),
+});
+document.body.append(police.stars.root, police.arrest.root);
 const collectionView = new CollectionView(i18n);
 document.body.append(collectionView.panel);
 const actsView = new ActsView(i18n);
@@ -430,6 +476,29 @@ let intelPins: readonly { id: number; x: number; z: number; label?: string }[] =
 const storyView = new StoryView(i18n);
 document.body.append(storyView.panel);
 const payoutView = new PayoutView(i18n);
+/** The payout table puts itself away after this long. */
+const PAYOUT_MS = 9_000;
+let payoutTimer: ReturnType<typeof setTimeout> | undefined;
+// The few big moments, and your part in the squad's heist (Phase 46).
+const moments = new Moments(i18n, (amount) => theme.money(amount));
+const crewPlan = new CrewPlan(i18n, () => squadView.role);
+document.body.append(moments.card.root, crewPlan.root);
+/** The player clicked into the game or pressed a key (some browsers refuse the mouse lock itself). */
+let engaged = false;
+renderer.domElement.addEventListener('click', () => (engaged = true), { once: true });
+window.addEventListener('keydown', () => (engaged = true), { once: true });
+/** Somebody new starts in the middle of a getaway, once (46.1); never where a test places you. */
+const opening = new OpeningRun({
+  storage,
+  allowed: !tutorial && !atParam,
+  ask: () => client.sendJson({ t: 'opening' }),
+  aim: (to) => {
+    objective = to && { x: to.x, y: 0, z: to.z };
+    jobBeacon.setTarget(objective);
+  },
+});
+/** You lie dead: the street goes grey until you are back. */
+let down = false;
 document.body.append(payoutView.panel);
 const boardView = new BoardView(i18n, (m) => client.sendJson(m));
 document.body.append(boardView.panel);
@@ -459,13 +528,32 @@ const duelView = new DuelView(i18n, {
   },
 });
 document.body.appendChild(duelView.root);
-// The street crowd (Phase 29.1): scenery on the sidewalks, who run from gunfire. Not part of the game.
+// The street crowd (Phases 29.1 and 43): scenery that runs, dives and gets knocked over. Not part of the game.
 const crowdSettings = () => liveWorld.atmosphere.crowd;
-const crowd =
-  MAP.city && crowdSettings().count > 0
-    ? new CrowdModel(MAP.city, crowdSettings, String(MAP.id ?? 'city'))
-    : undefined;
-const crowdArt = crowd ? new CrowdRenderer(scene, crowd, crowdSettings) : undefined;
+const streetLife = MAP.city
+  ? new StreetLife(
+      scene,
+      MAP.city,
+      {
+        settings: crowdSettings,
+        vehicles: liveWorld.vehicles,
+        cars: () => vehicles.drawn(),
+        playerAt: (id) => {
+          if (id === client.playerId) return { at: drawPos, yaw: input.currentYaw };
+          const at = remotes.positionOf(id);
+          return at && { at, yaw: remotes.facingOf(id) };
+        },
+        onShout: (x, z) => audio.shout(x, z),
+        onKnock: (x, z) => {
+          street.sparks(x, 0.6, z, 14, 5);
+          street.dust(x, 0.4, z);
+        },
+      },
+      String(MAP.id ?? 'city'),
+    )
+  : undefined;
+if (streetLife && assets)
+  streetLife.setBodies(assets.bodies.map((body) => bakePedestrian(body, assets.clips)));
 const leagueView = new LeagueView(i18n);
 document.body.appendChild(leagueView.root);
 /** How everyone looks, as the server last said (cosmetics). */
@@ -527,6 +615,30 @@ let wanted: readonly WantedView[] = [];
 const scoreboard = new ScoreboardView(document.body, () => client.playerId);
 const roundUi = new RoundUi(scoreboard);
 const tracers = new Tracers(scene);
+// Smoke, fire, sparks and tyre marks: made here from what happens, never sent.
+const street = new StreetEffects(scene);
+const carEffects = new CarEffects(street, liveWorld.vehicles, {
+  map: MAP,
+  loose: (x, z) => outskirts?.loose(x, z) ?? false,
+  onLand: (car, fall) => {
+    audio.landed(car, fall);
+    if (car.id === myCar.carId) cameraFeel.jolt(Math.min(0.6, fall * 0.05));
+  },
+});
+const drawPos = { x: 0, y: 0, z: 0 };
+const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
+/** ?turn=<radians> turns your body away from the camera, to inspect poses from the side or front. */
+const me = new OwnBody(scene, createRig(0), cameraFeel, spawn.yaw, Number(params.get('turn') ?? 0));
+const fallen = new FallenBodies(scene, createRig);
+/** Somebody was put down: they fall where they stood. Drivers are inside a car, so nothing falls. */
+function layDown(id: number): void {
+  if (id === client.playerId) {
+    if (!myCar.aboard) fallen.add(0, drawPos, me.yaw, looksTable[String(id)]);
+    return;
+  }
+  const at = remotes.positionOf(id);
+  if (at && !driverIds.has(id)) fallen.add(id, at, remotes.facingOf(id), remotes.lookOf(id));
+}
 // The tutorial's card and its "go here" beacon; the server says which step the player is on.
 const guide = tutorial
   ? new TutorialGuide(document.body, {
@@ -568,6 +680,23 @@ const audio = new GameAudio({
 });
 // The guns' numbers: the server sends its own on join (an admin may have retuned them).
 const weaponTable = new WeaponTable();
+/** What right answers do to the street (45.3). */
+const hacks = new HackScene({
+  scene,
+  map: MAP,
+  effects: street,
+  feel: cameraFeel,
+  placeOf: (id) => (id === client.playerId ? player.body : remotes.positionOf(id)),
+  me: () => player.body,
+  calm: () => reducedMotion(settings.current),
+});
+const gunfire = new Gunfire(
+  scene,
+  street,
+  MAP,
+  () => vehicles.footprints(),
+  () => camera.position,
+);
 const feedback = new CombatFeedback({
   hud,
   tracers,
@@ -576,12 +705,26 @@ const feedback = new CombatFeedback({
   combat: DEFAULT_COMBAT_SETTINGS,
   weapons: weaponTable,
   onLocalShot: (weapon) => {
-    model.fired();
     audio.localShot(weapon);
     // Recoil: the view jumps; pulling it back down is the player's job.
-    input.kick(weaponTable.get(weapon)?.recoil ?? 0);
+    const kick = weaponTable.get(weapon)?.recoil ?? 0;
+    input.kick(kick);
+    me.fired(kick);
+    if (!myCar.aboard)
+      gunfire.eject(
+        { x: drawPos.x, y: drawPos.y + 1.3, z: drawPos.z },
+        input.currentYaw,
+        drawPos.y,
+      );
   },
+  onLocalPunch: () => me.punched(),
   onDryFire: () => audio.dryFire(),
+  onReload: (changing) => {
+    audio.reload(changing);
+    me.reloading(changing);
+  },
+  onImpact: (end, person) => gunfire.impact(end, person),
+  cars: () => vehicles.footprints(),
   myId: () => client.playerId,
   myName: () => playerName,
   nameOf: (id) => remotes.nameOf(id),
@@ -612,17 +755,14 @@ client.subscribe({
     if (next) location.search = next;
   },
   snapshot: (snapshot) => {
+    me.health(snapshot.self.hp);
     latestSelf = snapshot.self;
-    if (snapshot.self.weapon !== heldWeapon) {
-      heldWeapon = snapshot.self.weapon;
-      const id = WEAPON_IDS[heldWeapon - 1];
-      model.holdItem(id ? createGun(id) : undefined);
-    }
+    me.hold(snapshot.self.weapon);
     const serverMs = (snapshot.tick * 1000) / client.tickRate;
     vehicles.onSnapshot(serverMs, snapshot.vehicles, snapshot.vehiclesRemoved);
-    syncOwnCar(snapshot.self.vehicle, snapshot.ackSeq);
+    myCar.sync(snapshot.self.vehicle, snapshot.ackSeq);
     // At the wheel the body just rides along; on foot it is predicted and reconciled.
-    if (myCar) predicted.follow(snapshot.self);
+    if (myCar.aboard) predicted.follow(snapshot.self);
     else predicted.reconcile(snapshot.self, snapshot.ackSeq);
     feedback.onSnapshot(snapshot.self, performance.now() / 1000, snapshot.ackSeq);
     audio.onHealth(snapshot.self.hp, (snapshot.self.flags & Flag.Alive) !== 0);
@@ -633,10 +773,16 @@ client.subscribe({
     remotes.onEvent(event);
     feedback.onEvent(event);
     audio.onEvent(event);
+    streetLife?.onEvent(event);
+    if (event.e === 'kill') layDown(event.victim);
+    if (event.e === 'blast') {
+      street.explosion(event.x, event.y, event.z);
+      const away = Math.hypot(event.x - drawPos.x, event.z - drawPos.z);
+      cameraFeel.jolt(1 - away / BLAST_FELT);
+    }
+    if (event.e === 'punch' && event.target === client.playerId) me.hit();
     if (event.e === 'shot') {
-      // Gunfire sends the crowd running: from the shooter, or from where you stand when it is you.
-      const from = event.shooter === client.playerId ? drawPos : remotes.positionOf(event.shooter);
-      if (from) crowd?.alarm(from.x, from.z);
+      if (event.hit !== 'miss' && event.target === client.playerId) me.hit();
     }
   },
   closed: (reason) => {
@@ -650,13 +796,16 @@ client.subscribe({
   },
   json: (message) => {
     if (challengeApi.handle(message) || interactions.handle(message)) return;
+    moments.handle(message);
     if (vehicleControls.handle(message)) return;
     if (message.t === 'vaults') {
       world.applyVaults(message.vaults);
       audio.onVaults(message.vaults);
       vaultAlerts.observe(message.vaults, performance.now() / 1000);
       vaultArt?.onVaults(message.vaults, performance.now() / 1000);
-    } else if (message.t === 'round') {
+      hacks.onVaults(message.vaults);
+    } else if (message.t === 'solved') hacks.onSolved(message);
+    else if (message.t === 'round') {
       if (message.phase === 'playing') {
         roundsSeen++;
         lastReview = undefined;
@@ -682,7 +831,7 @@ client.subscribe({
     } else if (message.t === 'scores') roundUi.onScores(message);
     else if (message.t === 'standing') roundUi.onStanding(message);
     else if (message.t === 'arms') {
-      ownedWeapons = message.owned;
+      weaponHand.owned = message.owned;
       hud.setArms(message.owned, message.current);
     } else if (message.t === 'weapons') weaponTable.set(message.weapons);
     else if (message.t === 'review') {
@@ -735,15 +884,19 @@ client.subscribe({
     } else if (message.t === 'intel_pins') {
       intelPins = message.pins;
     } else if (message.t === 'scene') {
-      sceneView.play(message);
+      opening.after(() => sceneView.play(message));
     } else if (message.t === 'bark') {
       barkView.show(message.speaker, message.text, performance.now());
     } else if (message.t === 'story') {
       storyView.update(message);
     } else if (message.t === 'payout') {
-      pointer.release();
+      // Beside the action, not in its way: the round goes on (46.2).
       payoutView.show(message);
-    } else if (message.t === 'roadblocks') {
+      clearTimeout(payoutTimer);
+      payoutTimer = setTimeout(() => (payoutView.hidden = true), PAYOUT_MS);
+    } else if (message.t === 'crew') crewPlan.update(message);
+    else if (message.t === 'opening') opening.started(message.to);
+    else if (message.t === 'roadblocks') {
       roadblocks = message.posts;
     } else if (message.t === 'intel_guards') {
       intelGuards = message.guards;
@@ -769,8 +922,8 @@ client.subscribe({
       if (card) hud.toast(`Data chip: ${card.title}`);
     } else if (message.t === 'shop') {
       shopView.update(message);
-    } else if (message.t === 'police') {
-      policeStars.update(message);
+    } else if (police.handle(message)) {
+      // Stars, searches, spikes, helicopters and arrests show themselves.
     } else if (message.t === 'squad') {
       squadView.update(message);
       scoreboard.mySquad = message.squad;
@@ -788,7 +941,7 @@ client.subscribe({
     } else if (message.t === 'looks') {
       looksTable = message.looks;
       remotes.setLooks(message.looks);
-      model.setLook?.(looksTable[String(client.playerId)] ?? {});
+      me.setLook(looksTable[String(client.playerId)] ?? {});
     } else if (message.t === 'skills') {
       skillTree.update(message.skills);
     } else if (message.t === 'progress') {
@@ -809,9 +962,11 @@ client.subscribe({
     else if (message.t === 'loot') loot.apply(message.add, message.remove);
     else if (message.t === 'purse') {
       hud.setPurse(message.carried, message.banked);
+      opening.carrying(message.carried);
+      carriedCash = message.carried;
       audio.onPurse(message.carried, message.banked);
       player.speedScale = message.speed;
-      model.setCarrying(message.carried > 0 || params.has('bag'));
+      me.setCarrying(message.carried > 0 || params.has('bag'));
     } else if (message.t === 'notice') hud.toast(message.text);
     else if (message.t === 'tutorial') {
       if (message.step > tutorialStep)
@@ -828,10 +983,13 @@ client.subscribe({
 // The SQL pop-up lives on the game connection: the server decides what each task is worth.
 const challengeApi = new ChannelChallengeApi({ send: (message) => client.sendJson(message) });
 const sqlPanel = new SqlPanel(document.body);
-let ownedWeapons: readonly string[] = [];
-let heldWeapon = 0;
+const weaponHand = new WeaponHand({
+  held: () => me.held,
+  equip: (weapon) => client.sendJson({ t: 'equip', weapon }),
+});
 // What the player can ask for depends on their situation; this is rebuilt each time the menu opens.
 let latestSelf: SelfState | undefined;
+let carriedCash = 0;
 const taskContext = () => {
   const self = latestSelf;
   const weapon = self ? weaponFromWire(self.weapon) : undefined;
@@ -845,10 +1003,11 @@ const taskContext = () => {
     alive: feedback.isAlive,
     hp: self?.hp ?? DEFAULT_COMBAT_SETTINGS.maxHp,
     maxHp: DEFAULT_COMBAT_SETTINGS.maxHp,
-    owned: ownedWeapons,
+    owned: weaponHand.owned,
     weapon,
-    ammo: self?.ammo ?? 0,
-    magSize: weaponTable.get(weapon)?.magSize ?? 0,
+    // The magazine and the spare ones together: a refill fills all of it.
+    ammo: (self?.ammo ?? 0) + (self?.spare ?? 0),
+    magSize: (weaponTable.get(weapon)?.magSize ?? 0) * (1 + DEFAULT_COMBAT_SETTINGS.spareMagazines),
     ...(view ? { vault: view } : {}),
   };
 };
@@ -869,12 +1028,13 @@ const cheatChord = new ChordWatcher([], () => {
 cheatChord.attach(window);
 // A vault door opening changes what everyone collides with.
 world.onChange((map, closedDoors) => {
-  collisionMap = map;
-  myCar?.setMap(map);
+  myCar.setMap(map);
+  vehicles.map = map;
   player.setMap(map);
   rig.setMap(map);
   carRig.setMap(map);
   feedback.setMap(map);
+  gunfire.setMap(map);
   setClosedDoors(mapObject, closedDoors);
 });
 // F uses whatever is in reach (lift, vault console…); the server decides if it works.
@@ -904,6 +1064,50 @@ const interactions = new Interactions({
 });
 // F uses what is in reach; the number keys hold a gun you own (the server confirms in the next snapshot).
 const settingsPanel = new SettingsPanel(settings, i18n);
+const screens = new Screens(() => pointer.release())
+  .add('review', reviewPanel, { mouse: false })
+  .add('profile', profilePanel, {
+    mouse: false,
+    shown: () => latestProfile && profileAll.update(latestProfile),
+  })
+  .add('skills', skillTree)
+  .add('squad', squadView)
+  .add('leaderboard', leaderboardView)
+  .add('citydb', cityDbView)
+  .add('story', storyView)
+  .add('collection', collectionView)
+  .add('league', leagueView)
+  .add('contracts', contractsView)
+  .add('wardrobe', wardrobeView)
+  .add('shop', shopView)
+  .also(boardView, payoutView);
+// Every screen behind one key (45.1). It is worked with the arrows, so you can walk and look meanwhile.
+const phone = new PhoneView(
+  i18n,
+  (action) => hotkeys.trigger(action),
+  (open) => {
+    document.body.classList.toggle('phone-out', open);
+    // One thing in your hands at a time: the question waits in its bar, its clock running.
+    if (open) sqlPanel.minimise();
+    showPhoneInHand();
+  },
+);
+document.body.append(phone.root);
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.repeat || isTyping(e.target) || !phone.key(e.code)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  },
+  true,
+);
+/** You hold the phone while you browse it or work on a question, and everybody can see you do. */
+const showPhoneInHand = (): void => me.setPhone(phone.isOpen || sqlPanel.state === 'open');
+sqlPanel.onStateChange(() => {
+  if (sqlPanel.state === 'open') phone.setOpen(false);
+  showPhoneInHand();
+});
 const hotkeys = new Hotkeys(window, bindings)
   .onAction('tasks', () => {
     pointer.release();
@@ -911,76 +1115,24 @@ const hotkeys = new Hotkeys(window, bindings)
   })
   .holdAction('scoreboard', (down) => scoreboard.setBoardVisible(down))
   .onAction('map', () => fullMap.toggle())
-  .onAction('review', () => {
-    reviewPanel.hidden = !reviewPanel.hidden;
-  })
-  .onAction('profile', () => {
-    profilePanel.hidden = !profilePanel.hidden;
-    if (latestProfile) profileAll.update(latestProfile);
-  })
-  .onAction('skills', () => {
-    pointer.release();
-    skillTree.hidden = !skillTree.hidden;
-  })
-  .onAction('squad', () => {
-    pointer.release();
-    squadView.hidden = !squadView.hidden;
-  })
   .onAction('approach', () =>
     client.sendJson({ t: 'approach', mode: stealthOn ? 'loud' : 'stealth' }),
   )
-  .onAction('leaderboard', () => {
-    pointer.release();
-    leaderboardView.hidden = !leaderboardView.hidden;
-  })
-  .onAction('citydb', () => {
-    pointer.release();
-    cityDbView.hidden = !cityDbView.hidden;
-  })
-  .onAction('story', () => {
-    pointer.release();
-    storyView.hidden = !storyView.hidden;
-  })
-  .onAction('collection', () => {
-    pointer.release();
-    collectionView.hidden = !collectionView.hidden;
-  })
-  .onAction('league', () => {
-    pointer.release();
-    leagueView.hidden = !leagueView.hidden;
-  })
-  .onAction('contracts', () => {
-    pointer.release();
-    contractsView.hidden = !contractsView.hidden;
-  })
-  .onAction('wardrobe', () => {
-    pointer.release();
-    wardrobeView.hidden = !wardrobeView.hidden;
-  })
   .onAction('settings', () => {
     pointer.release();
     settingsPanel.toggle();
   })
+  .onAction('phone', () => phone.toggle())
   .bind(['Escape'], () => {
     fullMap.setOpen(false);
-    profilePanel.hidden = true;
-    reviewPanel.hidden = true;
-    skillTree.hidden = true;
-    wardrobeView.hidden = true;
-    contractsView.hidden = true;
-    leagueView.hidden = true;
-    squadView.hidden = true;
-    shopView.hidden = true;
-    boardView.hidden = true;
-    payoutView.hidden = true;
-    storyView.hidden = true;
-    cityDbView.hidden = true;
-    leaderboardView.hidden = true;
+    phone.setOpen(false);
+    // Esc left the editor, or the panel never had the keyboard: the next one puts it away.
+    sqlPanel.minimise();
+    screens.closeAll();
     sceneView.skip();
-    collectionView.hidden = true;
   })
   .onAction('radio', () => {
-    if (!myCar) return;
+    if (!myCar.aboard) return;
     const n = audio.nextStation();
     hud.toast(
       n === 0 ? i18n.t('radio.off') : `♪ ${DEFAULT_AUDIO_SETTINGS.radioNames[n - 1] ?? ''}`,
@@ -993,35 +1145,78 @@ const hotkeys = new Hotkeys(window, bindings)
     if (vehicleControls.available && !interactions.hasTarget) void vehicleControls.use();
     else void interactions.use();
   });
+// One short tip when it helps, instead of a wall of keys (45.4).
+const coach = new Coach(i18n, (action) => bindings.keys(action), storage);
+document.body.append(coach.root);
+hotkeys.watch((action) => coach.did(action));
+let walked = false;
+let playedFor = 0;
+for (const action of screens.actions) hotkeys.onAction(action, () => screens.toggle(action));
 // The number keys hold a gun you own (the server confirms in the next snapshot).
 WEAPON_IDS.forEach((weapon, i) =>
   hotkeys.onAction(`weapon${i + 1}` as 'weapon1', () => {
-    if (ownedWeapons.includes(weapon)) client.sendJson({ t: 'equip', weapon });
+    weaponHand.toggle(weapon);
   }),
 );
+// Every gun behind one key (42.3): while it is held the mouse or the stick points at the wheel.
+const weaponWheel = new WeaponWheel(document.body, (weapon) => weaponHand.hold(weapon));
+const showWheel = (open: boolean): void => {
+  if (open && feedback.isAlive) weaponWheel.open(weaponHand.owned, weaponHand.current);
+  else weaponWheel.close(true);
+  input.setPointing(weaponWheel.isOpen ? (dx, dy) => weaponWheel.point(dx, dy) : undefined);
+};
+hotkeys
+  .holdAction('wheel', showWheel)
+  .onAction('wheel', (code) => {
+    // A tap on a touch screen: opens it, or shuts it again.
+    if (code === '') showWheel(!weaponWheel.isOpen);
+  })
+  .onAction('cover', () => input.cover.press());
+window.addEventListener(
+  'wheel',
+  (e) => {
+    if (pointer.locked && e.deltaY !== 0) weaponHand.cycle(e.deltaY > 0 ? 1 : -1);
+  },
+  { passive: true },
+);
+const aimAssist = new AimAssist(
+  input,
+  () => ({
+    eye: aimOrigin(player.body, input.currentYaw, DEFAULT_MOVEMENT_SETTINGS),
+    yaw: input.currentYaw,
+    pitch: input.currentPitch,
+    aiming: input.aiming && me.held > 0 && !myCar.aboard,
+    targets: aimTargets,
+  }),
+  () => settings.current.gamepad.aimAssist,
+);
+/** People a thumb may be helped to aim at: alive, seen from here, and not on your side. */
+function* aimTargets(): Iterable<AimTarget> {
+  const eye = aimOrigin(player.body, input.currentYaw, DEFAULT_MOVEMENT_SETTINGS);
+  for (const p of remotes.poses()) {
+    if ((p.flags & Flag.Alive) === 0 || driverIds.has(p.id)) continue;
+    if (squadView.members.some((m) => m.id === p.id)) continue;
+    const at = { x: p.x, y: p.y + 1.1, z: p.z };
+    const dx = at.x - eye.x;
+    const dy = at.y - eye.y;
+    const dz = at.z - eye.z;
+    const d = Math.hypot(dx, dy, dz) || 1;
+    if (raycastMap(MAP, eye.x, eye.y, eye.z, dx / d, dy / d, dz / d, d - 0.5) === undefined)
+      yield at;
+  }
+}
 // A connected controller plays through the same actions (Phase 22.4).
 const gamepad = new GamepadAdapter(
   () => (navigator.getGamepads ? [...navigator.getGamepads()] : []),
-  input,
+  aimAssist,
   { trigger: (a) => hotkeys.trigger(a), setHeld: (a, down) => hotkeys.setHeld(a, down) },
   () => settings.current.gamepad,
-  (step) => {
-    // The next gun you own, wrapping round.
-    for (let i = 1; i <= WEAPON_IDS.length; i++) {
-      const slot =
-        (((heldWeapon - 1 + step * i) % WEAPON_IDS.length) + WEAPON_IDS.length) % WEAPON_IDS.length;
-      const weapon = WEAPON_IDS[slot];
-      if (weapon && ownedWeapons.includes(weapon)) {
-        client.sendJson({ t: 'equip', weapon });
-        return;
-      }
-    }
-  },
+  (step) => weaponHand.cycle(step),
 );
 // On-screen controls for touch devices (Phase 22.5); shown by the settings and the device.
 const touch = new TouchControls(
   document.body,
-  input,
+  aimAssist,
   { trigger: (a) => hotkeys.trigger(a), setHeld: (a, down) => hotkeys.setHeld(a, down) },
   () => settings.current,
   i18n,
@@ -1034,7 +1229,7 @@ const applySettings = (): void => {
   sound.setChannelVolume('master', s.audio.master);
   sound.setChannelVolume('effects', s.audio.effects);
   sound.setChannelVolume('ambience', s.audio.ambience);
-  hint.textContent = controlsHint(s, i18n.t);
+  hint.textContent = i18n.t('game.hint');
   touch.refresh();
   if (!fxParam) {
     pinnedQuality = s.graphics.quality === 'auto' ? undefined : QUALITY_PRESETS[s.graphics.quality];
@@ -1047,42 +1242,26 @@ i18n.onChange(applySettings);
 applySettings();
 const batcher = new InputBatcher((commands) => client.sendInput(commands));
 
-/** Starts, keeps or stops predicting the car the server says you drive. */
-function syncOwnCar(id: number, ackSeq: number): void {
-  vehicles.ownId = id;
-  if (!id) {
-    myCar = undefined;
-    chaseYaw = undefined;
-    return;
-  }
-  const server = vehicles.latest(id);
-  const model = vehicles.modelOf(id);
-  if (!server || !model) return;
-  if (myCar?.id === id) myCar.reconcile(server, ackSeq);
-  else {
-    myCar = new PredictedVehicle(
-      id,
-      model,
-      collisionMap,
-      liveWorld.vehicles.kinds[server.kind],
-      server,
-    );
-    chaseYaw = server.yaw;
-  }
-}
-
 const vehicleControls = new VehicleControls({
   send: (message) => client.sendJson(message),
   view: hud,
   vehicles,
+  isMate: (id) => squadView.members.some((m) => m.id === id),
 });
 
 // Move now (prediction); the server confirms or corrects later. Offline play still works.
 const loop = new FixedStepLoop(SIM_DT, () => {
-  const command = input.sample();
-  if (myCar && feedback.isAlive) {
+  const command = input.sample(player.body.cover > 0);
+  const car = feedback.isAlive ? myCar.state : undefined;
+  if (car) {
     // At the wheel the stick drives the car, here at once and on the server from the same command.
     myCar.predict(command);
+    feedback.onLocalCommand(command, player.body, {
+      state: myCar.wire,
+      x: car.x,
+      z: car.z,
+      guns: liveWorld.vehicles.driveBy,
+    });
     batcher.push(command);
     return;
   }
@@ -1094,29 +1273,28 @@ const loop = new FixedStepLoop(SIM_DT, () => {
   batcher.push(command);
 });
 
-const model = createRig(0);
-scene.add(model.object);
 // ?bag previews the carried bag without carrying cash.
-if (params.has('bag')) model.setCarrying(true);
+if (params.has('bag')) me.setCarrying(true);
 // ?lowpoly: show your own player with the light body others see beyond 25 m, to judge the LOD.
-if (params.has('lowpoly')) model.setFar(true);
+if (params.has('lowpoly')) me.rig.setFar(true);
 
 // ?pose=back|aim previews the slung or drawn gun without a server (for checking how they look).
 const previewPose = params.get('pose');
 if (previewPose === 'back' || previewPose === 'aim')
-  model.holdItem(createGun(params.get('gun') ?? 'rifle'));
+  me.rig.holdItem(createGun(params.get('gun') ?? 'rifle'));
 if (previewPose === 'aim') {
-  model.fired();
-  for (let i = 0; i < 40; i++) model.update({ speed: 0, crouching: false, onGround: true }, 0.03);
-  setInterval(() => model.fired(), 400);
+  me.rig.fired();
+  for (let i = 0; i < 40; i++) me.rig.update({ speed: 0, crouching: false, onGround: true }, 0.03);
+  setInterval(() => me.rig.fired(), 400);
 }
-
-/** ?turn=<radians> turns the model away from the camera, to inspect poses from the side or front. */
-const debugTurn = Number(params.get('turn') ?? 0);
 
 // ?perf: `__budget()` in the console lists the triangles in view per part of the scene.
 if (params.has('perf'))
-  Object.assign(window, { __budget: () => sceneBudget(scene, camera), __renderer: renderer });
+  Object.assign(window, {
+    __budget: () => sceneBudget(scene, camera),
+    __renderer: renderer,
+    __game: { player, input, vehicles, myCar, street, client, streetLife, police },
+  });
 
 const stats = new FrameStats();
 const overlay = document.createElement('div');
@@ -1124,15 +1302,14 @@ overlay.style.cssText =
   'position:fixed;left:8px;top:8px;font:12px ui-monospace,monospace;color:#fff;background:#0008;padding:4px 8px;border-radius:4px;pointer-events:none';
 document.body.appendChild(overlay);
 
-const drawPos = { x: 0, y: 0, z: 0 };
 const earForward = new Vector3();
 const earUp = new Vector3();
 /** Cars as audio hears them: the one you drive where your prediction has it, the rest as last sent. */
 function* heardCars(): Iterable<HeardCar> {
   for (const car of vehicles.states()) {
-    if (myCar && car.id === myCar.id) {
-      const { x, z, speed } = myCar.state;
-      yield { ...car, x, z, speed };
+    if (car.id === myCar.carId && myCar.state) {
+      const { x, z, speed, slide } = myCar.state;
+      yield { ...car, x, z, speed, slide };
     } else yield car;
   }
 }
@@ -1141,6 +1318,7 @@ let lastOverlay = 0;
 /** Resolves once the first frame is drawn (its shaders compiled): the moment to connect. */
 let frameDrawn: () => void = () => {};
 const firstFrame = new Promise<void>((resolve) => (frameDrawn = resolve));
+const joinPause = new JoinPause();
 renderer.setAnimationLoop((now) => {
   const frameMs = now - last;
   last = now;
@@ -1153,12 +1331,14 @@ renderer.setAnimationLoop((now) => {
       `frames over budget: quality down to ${quality.current.fx} at ${quality.pixelRatio}× pixels`,
     );
   }
+  aimAssist.update(frameMs / 1000);
   gamepad.update(frameMs / 1000);
   input.setViewLag(client.rttMs / 2 + INTERP_DELAY_MS);
   loop.advance(frameMs / 1000);
   batcher.flush(now);
   predicted.smooth(frameMs / 1000);
   tracers.update(frameMs / 1000);
+  hacks.update(frameMs / 1000);
   loot.update(now / 1000);
   cacheBeacons.update(now / 1000);
   chipBeacons.update(now / 1000);
@@ -1167,6 +1347,14 @@ renderer.setAnimationLoop((now) => {
   jobView.frame(now);
   ghostArt.update(performance.now());
   actsView.frame(now);
+  if ((engaged || !touch.root.hidden) && client.status === 'playing') opening.begin();
+  opening.update(frameMs / 1000);
+  moments.card.update(frameMs / 1000);
+  if (feedback.isAlive === down) {
+    down = !down;
+    document.body.classList.toggle('is-down', down);
+    if (down) moments.died();
+  }
   barkView.frame(now);
   vaultArt?.update(now / 1000, frameMs / 1000, (id) => vaultAlerts.isAlert(id, now / 1000));
   bankingProgress.update(now);
@@ -1179,58 +1367,79 @@ renderer.setAnimationLoop((now) => {
       INTERP_DELAY_MS,
       camera.position,
       vehicles.drivers(driverIds),
+      vehicles.riders(riders),
     );
   if (serverClock.ready)
     vehicles.update(serverClock.serverTimeAt(now), INTERP_DELAY_MS, camera.position);
 
   predicted.drawPosition(loop.alpha, drawPos);
   cityArt?.update(camera.position.x, camera.position.z);
-  interactions.update(player.body.x, player.body.y, player.body.z, feedback.isAlive && !myCar);
+  interactions.update(
+    player.body.x,
+    player.body.y,
+    player.body.z,
+    feedback.isAlive && !myCar.aboard,
+  );
+  if (pointer.locked) playedFor += frameMs / 1000;
+  walked ||= Math.hypot(player.body.vx, player.body.vz) > 3;
+  // The tutorial has its own card for all of this.
+  if (pointer.locked && !tutorial)
+    coach.update(
+      {
+        alive: feedback.isAlive,
+        moved: walked,
+        driving: myCar.aboard,
+        armed: me.held > 0,
+        hurt: (latestSelf?.hp ?? 100) < 50,
+        wanted: police.wanted,
+        carrying: carriedCash > 0,
+        played: playedFor,
+      },
+      frameMs / 1000,
+    );
   vehicleControls.update(
     player.body.x,
     player.body.z,
-    !!myCar,
+    myCar.aboard,
     feedback.isAlive,
     interactions.hasTarget,
   );
   // Aiming: the view zooms to the held gun's zoom (a scope at 3× and more), and look slows with it.
-  const held = weaponTable.get(WEAPON_IDS[heldWeapon - 1]);
-  const aiming = input.aiming && feedback.isAlive && !myCar && held !== undefined;
-  if (aiming) model.raise();
-  const fov = aimView.update(aiming ? held.aimZoom : 1, frameMs / 1000);
-  if (Math.abs(camera.fov - fov) > 1e-3) {
+  const held = weaponTable.get(WEAPON_IDS[me.held - 1]);
+  const aiming = input.aiming && feedback.isAlive && !myCar.aboard && held !== undefined;
+  const fov = aimView.update(aiming ? held.aimZoom : 1, frameMs / 1000) * cameraFeel.fovScale;
+  const aside = viewAside.update(sqlPanel.state === 'open' ? sqlPanel.width : 0, frameMs / 1000);
+  if (aside || Math.abs(camera.fov - fov) > 1e-3) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
   }
   input.setLookScale(aimView.lookScale);
   hud.setScoped(aimView.scoped);
-  // Through a scope your own body would fill the view.
-  model.object.visible = feedback.isAlive && !myCar && !aimView.scoped;
-  const driven = myCar?.draw(loop.alpha, frameMs / 1000);
-  model.object.position.set(drawPos.x, drawPos.y, drawPos.z);
-  model.object.rotation.y = input.currentYaw + debugTurn;
-  model.setAimPitch(input.currentPitch);
-  model.update(
+  const driven = myCar.draw(loop.alpha, frameMs / 1000);
+  const carSpec = myCar.spec;
+  const seat = riders.get(client.playerId);
+  me.update(
     {
-      speed: Math.hypot(player.body.vx, player.body.vz),
-      crouching: player.body.crouching,
-      onGround: player.body.onGround,
+      body: player.body,
+      at: drawPos,
+      alive: feedback.isAlive,
+      // Through a scope your own body would fill the view.
+      hidden: (myCar.aboard && !seat) || aimView.scoped,
+      seat,
+      pace: driven && carSpec && Math.abs(driven.speed) / carSpec.maxSpeed,
+      aiming,
+      yaw: input.currentYaw,
+      pitch: input.currentPitch,
     },
     frameMs / 1000,
   );
+  fallen.update(frameMs / 1000);
 
   // Driving: a chase camera behind the car, swinging round after it as it turns.
-  if (driven) {
-    chaseYaw = followAngle(chaseYaw ?? driven.yaw, driven.yaw, frameMs / 1000, CHASE_RATE);
-    carRig.update(
-      driven.x,
-      0,
-      driven.z,
-      chaseYaw,
-      CHASE_PITCH + Math.min(0, input.currentPitch),
-      frameMs / 1000,
-    );
-  } else
+  if (driven && carSpec)
+    chase.update(driven, carSpec, input.isHeld('fire') || input.aiming, frameMs / 1000);
+  else {
+    chase.leave();
     rig.update(
       drawPos.x,
       drawPos.y,
@@ -1240,6 +1449,8 @@ renderer.setAnimationLoop((now) => {
       frameMs / 1000,
       player.body.crouching,
     );
+  }
+  cameraFeel.apply(camera, camera.rotation.y, camera.rotation.x);
   // The kill-cam: a few seconds from where the player who put you down stood.
   killCam.frame(now, feedback.isAlive);
   if (!feedback.isAlive && killCam.active(now)) {
@@ -1255,6 +1466,8 @@ renderer.setAnimationLoop((now) => {
     postFx.setNight(lighting.state.night);
     if (cityKit) setNightGlow(cityKit.materials, lighting.state.night);
     if (carAssets) carAssets.nightGlow.value = lighting.state.night;
+    streetLife?.props.setNight(lighting.state.night);
+    outskirts?.setNight(lighting.state.night);
     if (interiorKit) interiorKit.nightGlow.value = lighting.state.night;
     facades?.setNight(lighting.state.night);
     decor?.setNight(lighting.state.night);
@@ -1279,7 +1492,7 @@ renderer.setAnimationLoop((now) => {
       onGround: player.body.onGround,
       crouching: player.body.crouching,
       alive: feedback.isAlive,
-      driving: !!myCar,
+      driving: myCar.aboard,
     },
     others: remotes.poses(),
     drivers: driverIds,
@@ -1288,7 +1501,7 @@ renderer.setAnimationLoop((now) => {
   if (now - lastMinimap >= MINIMAP_EVERY_MS) {
     lastMinimap = now;
     // Turned the way the camera looks (behind the car when driving).
-    const me = { x: drawPos.x, z: drawPos.z, yaw: Math.atan2(-earForward.x, -earForward.z) };
+    const here = { x: drawPos.x, z: drawPos.z, yaw: Math.atan2(-earForward.x, -earForward.z) };
     const markers = [
       ...markersFor(
         MAP,
@@ -1335,17 +1548,27 @@ renderer.setAnimationLoop((now) => {
         z: r.z,
         pinned: true,
       })),
+      ...police.markers(),
+      ...(crewPlan.door ? [objectiveMarker(crewPlan.door)] : []),
       ...(objective ? [objectiveMarker(objective)] : []),
     ];
-    minimap.draw(me, markers, now / 1000);
-    if (fullMap.isOpen) fullMap.draw(me, hospital ? [...markers, hospital] : markers, now / 1000);
+    minimap.draw(here, markers, now / 1000);
+    if (fullMap.isOpen) fullMap.draw(here, hospital ? [...markers, hospital] : markers, now / 1000);
   }
-  crowdArt?.update(drawPos, frameMs / 1000);
+  streetLife?.update(drawPos, frameMs / 1000);
+  outskirts?.update(frameMs / 1000);
   lighting.frame(camera);
   weatherFx.frame(frameMs / 1000, camera);
-  lighting.follow(myCar ? myCar.model.object : model.object);
-  postFx.render(scene, camera);
-  frameDrawn();
+  police.update(vehicles.drawn(), camera.position, frameMs / 1000);
+  carEffects.update(vehicles.drawn(), camera.position, frameMs / 1000);
+  gunfire.update(frameMs / 1000);
+  street.update(frameMs / 1000, lighting.state.night, renderer.domElement.height);
+  lighting.follow((driven && vehicles.modelOf(myCar.carId)?.object) ?? me.rig.object);
+  const joining = client.status === 'connecting' || client.status === 'joining';
+  if (joinPause.draws(joining, now, frameMs)) {
+    postFx.render(scene, camera);
+    frameDrawn();
+  }
 
   if (now - lastOverlay > 500) {
     lastOverlay = now;
@@ -1359,3 +1582,4 @@ renderer.setAnimationLoop((now) => {
 // A hidden tab draws no frames, so it connects after a few seconds anyway.
 await Promise.race([firstFrame, new Promise((resolve) => setTimeout(resolve, 5000))]);
 void client.connect();
+later.start();

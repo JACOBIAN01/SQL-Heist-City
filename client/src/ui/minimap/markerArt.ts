@@ -8,6 +8,12 @@ export const MAP_COLOURS = {
   street: '#26252a',
   sidewalk: '#55525a',
   building: '#8f8a82',
+  land: '#3d4a30',
+  hill: '#5b5b41',
+  sand: '#9c8a62',
+  sea: '#1d4452',
+  pier: '#8a6844',
+  ramp: '#e0a23a',
   bankRing: '#ffa31a',
   alert: '#ff4d4d',
   safehouse: '#3ddc84',
@@ -18,11 +24,32 @@ export const MAP_COLOURS = {
   intel: '#4fc3f7',
   ghost: '#e8f4ff',
   wanted: '#ff6a00',
+  search: '#5c8dff',
   mate: '#3ec1d3',
   foe: '#ff4d4d',
   objective: '#ffd34d',
   player: '#ffffff',
 };
+
+/** The circle the police search (44.2): get out of it and stay out of sight. */
+export function drawSearchArea(
+  ctx: CanvasRenderingContext2D,
+  at: { readonly x: number; readonly y: number },
+  radius: number,
+  now: number,
+): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(at.x, at.y, radius, 0, Math.PI * 2);
+  ctx.globalAlpha = 0.16 + 0.07 * Math.sin(now * 5);
+  ctx.fillStyle = MAP_COLOURS.search;
+  ctx.fill();
+  ctx.globalAlpha = 0.85;
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = MAP_COLOURS.search;
+  ctx.stroke();
+  ctx.restore();
+}
 
 /**
  * Draws one marker's symbol centred on `at` (canvas pixels): banks with their

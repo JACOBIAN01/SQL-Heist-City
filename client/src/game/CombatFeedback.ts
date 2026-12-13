@@ -1,11 +1,14 @@
 import {
+  CAR_EYE_HEIGHT,
   Flag,
   SIM_DT,
   aimDirection,
   aimOrigin,
   hasButton,
   Button,
+  rayCar,
   raycastMap,
+  type CarFootprint,
   type CombatSettings,
   type GameEvent,
   type GameMap,
@@ -33,11 +36,19 @@ export interface CombatFeedbackDeps {
   readonly weapons?: { get(id: string | undefined): WeaponSpec | undefined };
   /** The local player fired a shot (to play the aim and recoil animation, and the bang). */
   readonly onLocalShot?: (weapon: string) => void;
+  /** The local player swung a fist (nothing in hand). */
+  readonly onLocalPunch?: () => void;
   /** The local player pulled the trigger on an empty gun. */
   readonly onDryFire?: () => void;
+  /** The magazine is being changed (true), or the new one is in (false). */
+  readonly onReload?: (changing: boolean) => void;
+  /** A bullet, anybody's, stopped here; `person` when it was somebody that stopped it. */
+  readonly onImpact?: (end: Vec3, person: boolean) => void;
   readonly myId: () => number;
   readonly myName: () => string;
   readonly nameOf: (id: number) => string;
+  /** Cars, which stop bullets. */
+  readonly cars?: () => Iterable<CarFootprint>;
   /** Last drawn position of another player, to start their trail from. */
   readonly positionOf: (id: number) => Vec3 | undefined;
 }
@@ -55,6 +66,8 @@ export class CombatFeedback {
   /** Gun in hand (from the server) and the fire commands the server has not acknowledged yet. */
   private weaponId: string | undefined;
   private ammo = 0;
+  private spare = 0;
+  private reloading = false;
   private inFlight: number[] = [];
 
   private map: GameMap;
@@ -80,7 +93,14 @@ export class CombatFeedback {
     this.weaponId = weaponFromWire(self.weapon);
     this.ammo = self.ammo;
     this.inFlight = this.inFlight.filter((seq) => seqNewer(seq, ackSeq));
-    hud.setAmmo(self.ammo);
+    this.spare = self.spare ?? 0;
+    const reloading = alive && (self.flags & Flag.Reloading) !== 0;
+    if (reloading !== this.reloading) {
+      this.reloading = reloading;
+      // Also ends when the gun is put away; only a filled magazine is worth hearing.
+      if (reloading || self.ammo > 0) this.deps.onReload?.(reloading);
+    }
+    hud.setAmmo(self.ammo, this.spare, reloading);
     hud.setProtected((self.flags & Flag.Protected) !== 0 && alive);
 
     if (!alive && this.alive) this.diedAt = nowSeconds;
@@ -91,7 +111,14 @@ export class CombatFeedback {
   /** Called for each command the player simulates: draws the player's own trail immediately. */
   onLocalCommand(
     command: InputCommand,
-    body: { x: number; y: number; z: number; crouching: boolean },
+    body: { x: number; y: number; z: number; crouching: boolean; down?: number },
+    /** Firing out of a car: its state, and the guns that fit through its window. */
+    car?: {
+      readonly state: unknown;
+      readonly x: number;
+      readonly z: number;
+      readonly guns: readonly string[];
+    },
   ): void {
     const id = this.weaponId;
     const weapon = this.deps.weapons
@@ -100,18 +127,28 @@ export class CombatFeedback {
         ? this.deps.combat.weapons[id]
         : undefined;
     this.cooldown = Math.max(0, this.cooldown - SIM_DT);
-    if (!weapon || !this.alive) return;
+    if (!this.alive || body.down) return;
     if (!hasButton(command.buttons, Button.Fire) || this.cooldown > 1e-9) return;
+    if (car && !car.guns.includes(id ?? '')) return;
+    if (!id) {
+      this.cooldown += this.deps.combat.melee.cooldownSec;
+      this.deps.onLocalPunch?.();
+      return;
+    }
+    if (!weapon || this.reloading) return;
     // Rounds the server will have left once the shots still on their way arrive: none, no trail.
     if (this.ammo - this.inFlight.length <= 0) {
-      this.deps.onDryFire?.();
+      // With a magazine in reserve the server is already changing it.
+      if (this.spare === 0) this.deps.onDryFire?.();
       return;
     }
     this.inFlight.push(command.seq);
     this.deps.onLocalShot?.(id ?? '');
     this.cooldown += 60 / weapon.rpm;
 
-    const origin = aimOrigin(body, command.yaw, this.deps.movement);
+    const origin = car
+      ? { x: car.x, y: CAR_EYE_HEIGHT, z: car.z }
+      : aimOrigin(body, command.yaw, this.deps.movement);
     const dir = aimDirection(command.yaw, command.pitch);
     const wall = raycastMap(
       this.map,
@@ -123,7 +160,12 @@ export class CombatFeedback {
       dir.z,
       weapon.range,
     );
-    const length = wall ?? weapon.range;
+    let length = wall ?? weapon.range;
+    for (const other of this.deps.cars?.() ?? []) {
+      if (other.state === car?.state) continue;
+      const d = rayCar(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, other, length);
+      if (d !== undefined) length = Math.min(length, d);
+    }
     // Start a little ahead of and below the eye so the trail appears to leave the gun.
     this.deps.tracers.add(
       { x: origin.x + dir.x * 0.8, y: origin.y - 0.25 + dir.y * 0.8, z: origin.z + dir.z * 0.8 },
@@ -135,6 +177,7 @@ export class CombatFeedback {
     const { hud } = this.deps;
     const me = this.deps.myId();
     if (event.e === 'shot') {
+      this.deps.onImpact?.({ x: event.endX, y: event.endY, z: event.endZ }, event.hit !== 'miss');
       if (event.shooter === me) {
         if (event.hit !== 'miss') hud.showHitMarker(event.hit === 'head');
         return; // own trail was already drawn when the shot was fired
@@ -146,6 +189,8 @@ export class CombatFeedback {
           { x: event.endX, y: event.endY, z: event.endZ },
         );
       }
+    } else if (event.e === 'punch') {
+      if (event.by === me && event.target !== 0) hud.showHitMarker(false);
     } else if (event.e === 'kill') {
       hud.addKill(
         this.name(event.killer),

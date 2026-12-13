@@ -1,5 +1,5 @@
 import type { PerspectiveCamera } from 'three';
-import { raycastMap, type GameMap } from '@heist/shared';
+import { groundAt, raycastMap, type GameMap } from '@heist/shared';
 
 export interface CameraRigOptions {
   /** How far behind the shoulder the camera sits (m). */
@@ -20,7 +20,7 @@ const MIN_DISTANCE = 0.7;
  * mode can be its own small class behind the same `update` call.
  */
 export class CameraRig {
-  private readonly distance: number;
+  private distance: number;
   private readonly shoulder: number;
   private readonly pivotHeight: number;
   private current: number;
@@ -38,6 +38,11 @@ export class CameraRig {
 
   setMap(map: GameMap): void {
     this.map = map;
+  }
+
+  /** How far back it sits (m); the chase camera drops back with speed. */
+  setDistance(metres: number): void {
+    this.distance = metres;
   }
 
   /** `standing` is false while crouched so the camera drops with the head. */
@@ -71,7 +76,10 @@ export class CameraRig {
 
     this.camera.position.set(
       px - dx * this.current,
-      Math.max(0.15, py - dy * this.current),
+      Math.max(
+        0.15 + groundAt(this.map, px - dx * this.current, pz - dz * this.current),
+        py - dy * this.current,
+      ),
       pz - dz * this.current,
     );
     this.camera.rotation.set(pitch, yaw, 0, 'YXZ');

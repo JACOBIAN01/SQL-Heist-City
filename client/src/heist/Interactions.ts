@@ -40,7 +40,7 @@ export const DENIAL_TEXT: Readonly<Record<string, string>> = {
 };
 
 export interface InteractionsView {
-  /** Shows "F — text" (or hides it with undefined). */
+  /** Shows what the use key does here (or hides it with undefined). */
   setPrompt(text: string | undefined): void;
   toast(text: string): void;
 }
@@ -83,7 +83,7 @@ export class Interactions {
     const anchor = enabled ? nearestAnchor(this.deps.map, x, y, z) : undefined;
     if (anchor?.id === this.current?.id) return;
     this.current = anchor;
-    this.deps.view.setPrompt(anchor ? `F — ${promptText(anchor)}` : undefined);
+    this.deps.view.setPrompt(anchor ? promptText(anchor) : undefined);
   }
 
   /** The player pressed F. */

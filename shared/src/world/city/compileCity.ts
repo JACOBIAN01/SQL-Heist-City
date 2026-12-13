@@ -11,6 +11,7 @@ import {
   type PlacedBank,
 } from '../map';
 import type { CityLayout, Rect } from './CityLayout';
+import { highwaySpots, outskirtsBoxes } from './outskirts';
 
 /** Kerb height: the kit's sidewalk top sits 0.15 m above the asphalt. */
 export const KERB_HEIGHT = 0.15;
@@ -47,12 +48,15 @@ export function compileCity(
 ): GameMap {
   const h = city.halfSize;
   const storey = city.settings.storeyHeight;
-  const boxes: MapBox[] = [
-    box('wall', 0, -h - 0.5, 2 * h + 2, BOUNDARY_HEIGHT, 1),
-    box('wall', 0, h + 0.5, 2 * h + 2, BOUNDARY_HEIGHT, 1),
-    box('wall', -h - 0.5, 0, 1, BOUNDARY_HEIGHT, 2 * h + 2),
-    box('wall', h + 0.5, 0, 1, BOUNDARY_HEIGHT, 2 * h + 2),
-  ];
+  const { outskirts } = city;
+  const boxes: MapBox[] = outskirts
+    ? outskirtsBoxes(outskirts)
+    : [
+        box('wall', 0, -h - 0.5, 2 * h + 2, BOUNDARY_HEIGHT, 1),
+        box('wall', 0, h + 0.5, 2 * h + 2, BOUNDARY_HEIGHT, 1),
+        box('wall', -h - 0.5, 0, 1, BOUNDARY_HEIGHT, 2 * h + 2),
+        box('wall', h + 0.5, 0, 1, BOUNDARY_HEIGHT, 2 * h + 2),
+      ];
   const anchors: MapAnchor[] = [];
   const doors: MapDoor[] = [];
   const vaults: MapVault[] = [];
@@ -143,7 +147,13 @@ export function compileCity(
 
   return {
     id,
-    halfSize: h,
+    halfSize: outskirts?.halfSize ?? h,
+    ...(outskirts
+      ? {
+          ground: outskirts.ground,
+          patrolSpots: [...city.spawns, ...highwaySpots(outskirts, city.streetLinesX)],
+        }
+      : {}),
     unarmedStart: true,
     boxes,
     spawns: city.spawns,

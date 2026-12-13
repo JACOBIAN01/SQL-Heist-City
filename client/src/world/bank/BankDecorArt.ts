@@ -27,6 +27,7 @@ import {
   type GameMap,
   type PlacedBank,
 } from '@heist/shared';
+import { obeyBlackout } from '../../render/blackout';
 import { ceilingLightSpots } from './BankFurnitureArt';
 
 /**
@@ -279,6 +280,8 @@ export function buildBankDecor(
     emissiveIntensity: 0.55,
     roughness: 0.3,
   });
+  obeyBlackout(solid);
+  obeyBlackout(screen);
   const skyMap = skyTexture();
   const pane = new MeshStandardMaterial({
     color: skyMap ? 0xffffff : 0xbcd9ef,
@@ -297,6 +300,7 @@ export function buildBankDecor(
     emissiveIntensity: 0.35,
     roughness: 0.7,
   });
+  obeyBlackout(pictures);
   const glow = new MeshBasicMaterial({
     map: radialTexture('255,240,200') ?? null,
     color: 0xfff0c8,
@@ -307,6 +311,7 @@ export function buildBankDecor(
     polygonOffset: true,
     polygonOffsetFactor: -2,
   });
+  obeyBlackout(glow);
   const blob = new MeshBasicMaterial({
     map: radialTexture('0,0,0') ?? null,
     color: 0x000000,

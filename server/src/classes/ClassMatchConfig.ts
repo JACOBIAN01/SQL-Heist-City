@@ -79,7 +79,8 @@ export function classTaskOptions(config: ClassMatchConfig): (rewardKey: string) 
   );
   const none: ReadonlySet<number> = new Set();
   return (rewardKey) => {
-    const usage = usageOfReward(rewardKey);
+    // Scouting a bank and contracts ask what the teacher released for the vaults: the same heist.
+    const usage = /^(intel|job):/.test(rewardKey) ? 'vault' : usageOfReward(rewardKey);
     const dialect = { dialect: config.dialect };
     // Planning briefs are not released per class (yet): any enabled brief may be asked.
     if (rewardKey.startsWith('brief:')) return dialect;

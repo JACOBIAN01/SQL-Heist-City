@@ -12,10 +12,12 @@ export class WeaponBar {
   readonly root: HTMLElement;
   private readonly slots = new Map<string, HTMLElement>();
   private readonly ammo: HTMLElement;
+  private readonly spare: HTMLElement;
   private readonly name: HTMLElement;
 
   constructor() {
     this.ammo = h('b', { class: 'hud-ammo', text: '' });
+    this.spare = h('span', { class: 'hud-spare' });
     this.name = h('span', { class: 'hud-weapon-name' });
     const slots = WEAPON_IDS.map((id, i) => {
       const slot = h(
@@ -31,7 +33,7 @@ export class WeaponBar {
     this.root = h(
       'div',
       { class: 'hud-weapons' },
-      h('div', { class: 'hud-weapon-line' }, this.name, this.ammo),
+      h('div', { class: 'hud-weapon-line' }, this.name, this.ammo, this.spare),
       h('div', { class: 'hud-slots' }, ...slots),
     );
     this.root.hidden = true;
@@ -47,8 +49,10 @@ export class WeaponBar {
     this.name.textContent = current ? rewardLabel(`gun:${current}`) : '';
   }
 
-  setAmmo(rounds: number): void {
-    this.ammo.textContent = String(rounds);
-    this.ammo.dataset.empty = String(rounds <= 0);
+  /** Rounds in the magazine and in reserve. */
+  setAmmo(rounds: number, spare = 0, reloading = false): void {
+    this.ammo.textContent = reloading ? '· · ·' : String(rounds);
+    this.ammo.dataset.empty = String(rounds <= 0 && !reloading);
+    this.spare.textContent = spare > 0 ? `/ ${spare}` : '';
   }
 }

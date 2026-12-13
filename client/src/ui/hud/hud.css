@@ -83,7 +83,7 @@
 }
 .hud-crosshair {
   position: absolute;
-  left: 50%;
+  left: calc(50% - var(--view-aside, 0px));
   top: 50%;
   width: 22px;
   height: 22px;
@@ -112,7 +112,7 @@
 }
 .hud-hitmarker {
   position: absolute;
-  left: 50%;
+  left: calc(50% - var(--view-aside, 0px));
   top: 50%;
   width: 28px;
   height: 28px;
@@ -260,7 +260,11 @@
   text-shadow: 0 1px 2px #000;
 }
 .hud-prompt {
-  top: 58%;
+  top: auto;
+  bottom: 17%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   font: 600 0.95rem/1.3 var(--gx-display);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -705,6 +709,59 @@
   color: var(--gx-warn);
   animation: wanted-pulse 0.9s ease-in-out infinite alternate;
 }
+/* Out of their sight: the stars dim and blink slowly. */
+.wanted.searching .wanted-star.on {
+  animation: wanted-search 1.4s steps(2, jump-none) infinite;
+}
+@keyframes wanted-search {
+  from {
+    color: var(--gx-warn);
+  }
+  to {
+    color: rgba(255, 255, 255, 0.35);
+  }
+}
+/* An officer has hold of you (44.4). */
+.arrest {
+  position: fixed;
+  left: 50%;
+  top: 30%;
+  z-index: 30;
+  display: grid;
+  gap: 6px;
+  padding: 8px 18px;
+  background: var(--gx-panel);
+  color: #fff;
+  font-family: var(--gx-display);
+  font-size: 1.2rem;
+  text-align: center;
+  text-transform: uppercase;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.arrest[hidden] {
+  display: none;
+}
+.arrest-bar {
+  display: block;
+  width: 220px;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.2);
+}
+.arrest-fill {
+  display: block;
+  height: 100%;
+  background: var(--gx-bad);
+  transform-origin: left;
+}
+@keyframes arrest-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
 @keyframes wanted-pulse {
   from {
     color: var(--gx-warn);
@@ -851,4 +908,136 @@
   margin: 0;
   min-height: 1em;
   color: #ffb4a8;
+}
+
+/* Rounds in reserve, next to the ones in the magazine (42.5). */
+.hud-spare {
+  margin-left: 6px;
+  font: 600 1.05rem/1 var(--gx-display);
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The weapon wheel (42.3): hold, point, let go. */
+.weapon-wheel {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.55) 0 240px, rgba(0, 0, 0, 0.15) 420px);
+  pointer-events: none;
+}
+.weapon-wheel[hidden] {
+  display: none;
+}
+.wheel-slot {
+  grid-area: 1 / 1;
+  width: 104px;
+  height: 76px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: var(--gx-radius);
+  background: var(--gx-panel);
+  color: #fff;
+  pointer-events: auto;
+  opacity: 0.85;
+}
+.wheel-slot[data-owned='false'] {
+  opacity: 0.3;
+}
+.wheel-slot.picked {
+  opacity: 1;
+  border: 2px solid var(--gx-accent);
+  background: linear-gradient(var(--gx-accent-wash), var(--gx-accent-wash)), var(--gx-panel);
+}
+.wheel-slot[data-owned='false'].picked {
+  opacity: 0.6;
+}
+.wheel-slot .sqlp-icon,
+.wheel-slot .sqlp-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.wheel-fist {
+  font-size: 2rem;
+}
+.wheel-middle {
+  grid-area: 1 / 1;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  max-width: 150px;
+  text-align: center;
+  color: #fff;
+  text-shadow: var(--gx-hud-shadow);
+}
+.wheel-name {
+  font: 700 1.3rem/1.1 var(--gx-display);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.wheel-note {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+/* A key, as it is on the keyboard. */
+.hud-prompt kbd,
+.coach kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5em;
+  padding: 0.1em 0.4em;
+  border-radius: 3px;
+  background: #fff;
+  color: #14161a;
+  font: 700 0.85em/1.3 var(--gx-display);
+  text-shadow: none;
+}
+.hud-prompt[hidden] {
+  display: none;
+}
+
+/* One tip at a time, out of the way at the lower edge (45.4). */
+.coach {
+  position: fixed;
+  left: 50%;
+  bottom: 8%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: min(90vw, 560px);
+  padding: 0.35rem 0.8rem;
+  background: var(--gx-panel);
+  color: #fff;
+  font: 500 0.95rem/1.35 var(--gx-body);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.coach[hidden] {
+  display: none;
+}
+.coach span {
+  margin-left: 0.25rem;
+}
+
+.click-to-play {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  z-index: 20;
+  padding: 0.4rem 1rem;
+  background: var(--gx-panel);
+  color: #fff;
+  font: 600 1rem/1.4 var(--gx-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.click-to-play[hidden] {
+  display: none;
 }

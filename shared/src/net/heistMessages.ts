@@ -30,10 +30,10 @@ export const interactMessageSchema = z.object({
 });
 export type InteractMessage = z.infer<typeof interactMessageSchema>;
 
-/** Hold a gun you own. */
+/** Hold a gun you own; an empty id puts it away (fists). */
 export const equipMessageSchema = z.object({
   t: z.literal('equip'),
-  weapon: z.string().min(1).max(30),
+  weapon: z.string().max(30),
 });
 export type EquipMessage = z.infer<typeof equipMessageSchema>;
 
@@ -103,6 +103,57 @@ export interface PoliceMessage {
   readonly t: 'police';
   readonly stars: number;
   readonly max: number;
+  /** An officer has you in sight. Otherwise they search `area`: stay out of it (44.2). */
+  readonly seen?: boolean;
+  readonly area?: { readonly x: number; readonly z: number; readonly radius: number };
+}
+
+/** Somebody saw what you did and is calling the police (44.3). */
+export interface WitnessMessage {
+  readonly t: 'witness';
+  readonly seconds: number;
+}
+
+/** An officer is arresting you (44.4): break away before the time is up. Then, that they did. */
+export interface ArrestMessage {
+  readonly t: 'arrest';
+  readonly state: 'holding' | 'broken' | 'arrested';
+  /** `holding`: how long until it is done. */
+  readonly seconds?: number;
+  /** `arrested`: the cash they kept. */
+  readonly lost?: number;
+}
+
+/** Somebody's answer was right and the world shows it (45.3). Vault locks show themselves. */
+export interface SolvedMessage {
+  readonly t: 'solved';
+  readonly id: number;
+  /** `supplies`: a gun or ammo is on its way; `health`: they patched themselves up. */
+  readonly what: 'supplies' | 'health';
+}
+
+/** Every strip of spikes on the streets (44.5), whenever that changes. `yaw` 0 lies along x. */
+export interface SpikesMessage {
+  readonly t: 'spikes';
+  readonly strips: readonly {
+    readonly x: number;
+    readonly z: number;
+    readonly yaw: number;
+    readonly length: number;
+  }[];
+}
+
+/** Every police helicopter (44.5) and the spot its light is on, a few times a second. */
+export interface HelicoptersMessage {
+  readonly t: 'helicopters';
+  readonly list: readonly {
+    readonly id: number;
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly lookX: number;
+    readonly lookZ: number;
+  }[];
 }
 
 /** Hidden caches this player can see right now (Phase 30.2), and the cash from one just found. */
@@ -172,6 +223,47 @@ export const approachMessageSchema = z.object({
   mode: z.enum(['loud', 'stealth']),
 });
 export type ApproachMessage = z.infer<typeof approachMessageSchema>;
+
+/** Somebody new asks to start in the middle of a getaway (Phase 46.1). */
+export const openingRequestSchema = z.object({ t: z.literal('opening') });
+
+/** The getaway is on: you are at the wheel, with `cash` to bring to the safehouse at `to`. */
+export interface OpeningMessage {
+  readonly t: 'opening';
+  readonly cash: number;
+  readonly to?: { readonly x: number; readonly z: number };
+}
+
+/** You landed a jump (Phase 47.3): how far, what it paid, and how many of the ramps you have now. */
+export interface StuntMessage {
+  readonly t: 'stunt';
+  readonly metres: number;
+  /** 0 for a ramp that has paid this round. */
+  readonly cash: number;
+  readonly done: number;
+  readonly of: number;
+}
+
+/** How far your squad's heist is (Phase 46.3), sent when it changes. */
+export interface CrewMessage {
+  readonly t: 'crew';
+  readonly bank: string;
+  /** Opening locks; out with the cash and on foot; in a car with it; over. */
+  readonly stage: 'inside' | 'pickup' | 'away' | 'done';
+  /** Where the getaway car should wait. */
+  readonly at: { readonly x: number; readonly z: number };
+  /** A squad-mate waits there at the wheel. */
+  readonly car: boolean;
+  /** A part nobody in the squad has taken. */
+  readonly missing?: 'driver';
+}
+
+/** You drove the crew home: your share of what `from` banked. */
+export interface CrewCutMessage {
+  readonly t: 'crew_cut';
+  readonly amount: number;
+  readonly from: string;
+}
 
 /** Which approach the server has set for you (it only sends this to confirm). */
 export interface ApproachState {
@@ -537,6 +629,7 @@ export const jsonClientMessageSchema = z.union([
   shopBuyMessageSchema,
   upgradeBuyMessageSchema,
   approachMessageSchema,
+  openingRequestSchema,
   jobTakeMessageSchema,
   cityQueryMessageSchema,
   splitSubmitMessageSchema,
@@ -740,7 +833,8 @@ export type FeedItem =
       readonly victimId: number;
       readonly victim: string;
       readonly reward: number;
-    };
+    }
+  | { readonly kind: 'arrested'; readonly id: number; readonly name: string };
 
 export interface FeedMessage {
   readonly t: 'feed';
@@ -923,6 +1017,15 @@ export type HeistServerMessage =
   | ContractsMessage
   | SquadMessage
   | PoliceMessage
+  | WitnessMessage
+  | ArrestMessage
+  | SolvedMessage
+  | OpeningMessage
+  | StuntMessage
+  | CrewMessage
+  | CrewCutMessage
+  | SpikesMessage
+  | HelicoptersMessage
   | ShopMessage
   | CachesMessage
   | CollectionMessage

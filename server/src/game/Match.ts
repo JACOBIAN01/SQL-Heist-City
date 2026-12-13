@@ -1,4 +1,7 @@
 import {
+  CAR_EYE_HEIGHT,
+  type ShotResult,
+  type Vec3,
   Button,
   SeededRng,
   applyModeHeist,
@@ -7,10 +10,6 @@ import {
   DEFAULT_ATMOSPHERE_SETTINGS,
   DEFAULT_REWARD_ICONS,
   DEFAULT_VEHICLE_SETTINGS,
-  colliderGridFor,
-  controlsOf,
-  distanceToCar,
-  exitSpots,
   Flag,
   PROTOCOL_VERSION,
   SIM_DT,
@@ -19,14 +18,15 @@ import {
   aimOriginInto,
   newShotResult,
   bodyHeight,
+  RISE_STEPS,
   createBody,
+  knockDown,
   encodeBundle,
   encodeServerMessage,
   flagsWithWeapon,
   hasButton,
   resolveShotInto,
   stepBody,
-  BODY_ABOVE_CARS,
   pushBodyOutOfCars,
   damageAt,
   spreadFor,
@@ -59,13 +59,13 @@ import {
   type WorldSettings,
 } from '@heist/shared';
 import { classTaskOptions, closedTiers, type ClassMatchConfig } from '../classes/ClassMatchConfig';
-import { RunOverRule } from './RunOverRule';
-import { VehicleFleet, type Vehicle } from './VehicleFleet';
+import { CarSystem, type CarHost } from './CarSystem';
+import { VehicleFleet } from './VehicleFleet';
 import { TrafficSystem } from './TrafficSystem';
 import type { ChallengeGateway } from '../heist/ChallengeGateway';
 import type { IssueOptions } from '../challenges/ChallengeService';
 import { HeistController } from '../heist/HeistController';
-import type { MatchApi } from '../heist/MatchApi';
+import type { Garage, MatchApi } from '../heist/MatchApi';
 import { InterestManager } from './InterestManager';
 import { LagCompensator, type BodyPose } from './LagCompensator';
 import { Player, type PlayerConnection } from './Player';
@@ -126,10 +126,16 @@ interface HeldSeat {
   readonly kills: number;
   readonly deaths: number;
   readonly arsenal: readonly (readonly [string, number])[];
+  readonly spare: readonly (readonly [string, number])[];
   readonly weaponId: string;
 }
 
 const MAX_ID = 0xffff;
+/** How long (s) a gun stays up, as others see it, after a shot and after the aim button is let go. */
+const AIM_AFTER_SHOT_SEC = 1;
+const AIM_AFTER_AIM_SEC = 0.2;
+/** Height (m) a fist travels at: walls and counters above it stop a punch. */
+const PUNCH_HEIGHT = 1.3;
 const ALL_BANK_TIERS = [1, 2, 3, 4, 5];
 
 /**
@@ -164,7 +170,8 @@ export class Match implements MatchApi {
   /** Every car in the match; the server drives them (docs/gameplay.md "Vehicles"). */
   readonly vehicles: VehicleFleet;
   private readonly roadTraffic: TrafficSystem | undefined;
-  private readonly runOver: RunOverRule;
+  /** What people and cars do to each other. */
+  readonly cars: CarSystem;
   private vehicleSettings: VehicleSettings;
   private atmosphere: AtmosphereSettings;
   private rewardIcons: RewardIcons = DEFAULT_REWARD_ICONS;
@@ -225,6 +232,10 @@ export class Match implements MatchApi {
         weapon: 0,
         ammo: 0,
         vehicle: 0,
+        down: 0,
+        spare: 0,
+        cover: 0,
+        lean: 0,
       },
       entities: this.entityPool,
       removed: this.scratchRemoved,
@@ -254,14 +265,10 @@ export class Match implements MatchApi {
             deps.map.city,
             () => this.vehicleSettings.traffic,
             new SeededRng(`traffic:${deps.seed ?? 'match'}`),
+            1 / deps.settings.tickRate,
           )
         : undefined;
-    this.runOver = new RunOverRule(
-      vehicleSettings.runOver,
-      deps.settings.tickRate,
-      this.movement.radius,
-      BODY_ABOVE_CARS,
-    );
+    this.cars = new CarSystem(this.carHost(), this.vehicles, vehicleSettings);
     this.heist = new HeistController(
       this,
       deps.heist && this.withClassOverrides(deps.heist),
@@ -269,6 +276,8 @@ export class Match implements MatchApi {
       undefined,
       deps.taskOptions ?? (deps.classConfig ? (key) => this.classTasks?.(key) : undefined),
       closedTiers(deps.classConfig?.banksOpen ?? ALL_BANK_TIERS),
+      // Only the tutorial brings its own questions; a class room's come from its teacher.
+      deps.taskOptions !== undefined,
     );
   }
 
@@ -286,6 +295,10 @@ export class Match implements MatchApi {
 
   get maxHp(): number {
     return this.combat.maxHp;
+  }
+
+  get spareMagazines(): number {
+    return this.combat.spareMagazines;
   }
 
   weaponSpec(id: string): WeaponSpec | undefined {
@@ -309,8 +322,7 @@ export class Match implements MatchApi {
     this.vehicleSettings = next.vehicles;
     this.atmosphere = next.atmosphere;
     this.rewardIcons = next.rewardIcons;
-    this.vehicles.apply(next.vehicles);
-    this.runOver.configure(next.vehicles.runOver);
+    this.cars.configure(next.vehicles);
     this.broadcastJson(this.worldMessage());
   }
 
@@ -511,6 +523,7 @@ export class Match implements MatchApi {
       player.deaths = seat.deaths;
       player.arsenal.clear();
       for (const [gun, rounds] of seat.arsenal) player.arsenal.set(gun, rounds);
+      for (const [gun, rounds] of seat.spare) player.spare.set(gun, rounds);
       if (seat.weaponId && player.arsenal.has(seat.weaponId)) player.equip(seat.weaponId);
     }
     player.protectedUntilTick = this.tick + this.ticksFor(this.combat.spawnProtectionSec);
@@ -546,7 +559,14 @@ export class Match implements MatchApi {
       player.giveWeapon(player.guardWeapon, this.combat.weapons[player.guardWeapon]?.magSize ?? 0);
       return;
     }
-    if (this.deps.map.unarmedStart && !alwaysArmed) return;
+    if (this.deps.map.unarmedStart && !alwaysArmed) {
+      // A holstered pistol with one magazine: enough to defend yourself, not to win a fight.
+      const starter = this.combat.weapons[this.combat.starterWeapon];
+      player.infiniteAmmo = false;
+      if (starter && !this.deps.map.noStarterGun && !this.heist.duels.enabled)
+        player.arsenal.set(this.combat.starterWeapon, starter.magSize);
+      return;
+    }
     const id = this.combat.sandboxWeapon;
     player.infiniteAmmo = true;
     player.giveWeapon(id, this.combat.weapons[id]?.magSize ?? 0);
@@ -601,12 +621,13 @@ export class Match implements MatchApi {
         kills: leaving.kills,
         deaths: leaving.deaths,
         arsenal: [...leaving.arsenal],
+        spare: [...leaving.spare],
         weaponId: leaving.weaponId,
       });
     this.before.delete(id);
     for (const key of this.shotTicks.keys())
       if (key.startsWith(`${id}:`)) this.shotTicks.delete(key);
-    this.releaseVehicle(leaving);
+    this.cars.release(leaving);
     this.heist.onLeave(leaving);
     for (const l of this.leaveListeners) l(leaving);
     this.lagComp.forget(id);
@@ -725,14 +746,7 @@ export class Match implements MatchApi {
       this.players.values(),
       this.tick / this.deps.settings.tickRate,
     );
-    this.vehicles.coast(this.collisionMap, 1 / this.deps.settings.tickRate);
-    this.vehicles.settle();
-    // Drivers sit exactly where their (settled) car is.
-    for (const player of this.players.values()) {
-      const car = player.vehicleId ? this.vehicles.get(player.vehicleId) : undefined;
-      if (car) this.ride(player, car);
-    }
-    this.runOverPass();
+    this.cars.step();
     this.recordHistory();
     this.heist.onTick();
     this.sendSnapshots();
@@ -765,24 +779,6 @@ export class Match implements MatchApi {
     }
   }
 
-  /** Cars with a driver hurt people on foot they touch; the kill is the driver's (12.3). */
-  private runOverPass(): void {
-    for (const car of this.vehicles.all()) {
-      const driver = car.driver ? this.players.get(car.driver) : undefined;
-      if (!driver || car.state.speed === 0) continue;
-      for (const person of this.players.values()) {
-        if (person === driver || !person.alive || person.vehicleId !== 0) continue;
-        const damage = this.runOver.hit(this.tick, car, {
-          id: person.id,
-          x: person.body.x,
-          z: person.body.z,
-          y: person.body.y,
-        });
-        if (damage > 0) this.damage(person, damage, driver);
-      }
-    }
-  }
-
   /**
    * Applies at most `maxCommandsPerTick` queued commands, in order, with the
    * same movement step the client predicts with. The cap is the speed-hack
@@ -797,30 +793,61 @@ export class Match implements MatchApi {
       return;
     }
     const budget = Math.min(this.deps.settings.maxCommandsPerTick, player.queue.length);
-    const car = player.vehicleId ? this.vehicles.get(player.vehicleId) : undefined;
     for (let i = 0; i < budget; i++) {
       const command = player.queue.shift();
       if (!command) break;
-      if (car) {
-        // At the wheel: the stick drives the car, the body rides along, nobody shoots.
-        this.vehicles.drive(car, controlsOf(command), this.collisionMap);
-        this.ride(player, car);
-        player.yaw = command.yaw;
-        player.pitch = command.pitch;
-        player.lastAppliedSeq = command.seq;
-        continue;
+      // A crash or a blast this very tick can have thrown them out of it.
+      const car = this.cars.carOf(player);
+      if (car) this.cars.drive(player, car, command);
+      else {
+        stepBody(
+          player.body,
+          command,
+          SIM_DT,
+          this.collisionMap,
+          this.movement,
+          player.speedScale,
+          this.vehicles.all(),
+        );
+        pushBodyOutOfCars(player.body, this.movement, this.vehicles.all(), this.collisionMap);
       }
-      stepBody(player.body, command, SIM_DT, this.collisionMap, this.movement, player.speedScale);
-      pushBodyOutOfCars(player.body, this.movement, this.vehicles.all(), this.collisionMap);
       player.yaw = command.yaw;
       player.pitch = command.pitch;
       player.lastAppliedSeq = command.seq;
       player.cooldown = Math.max(0, player.cooldown - SIM_DT);
+      this.reload(player, command);
+      if (player.weaponWire !== 0) {
+        if (hasButton(command.buttons, Button.Fire)) this.raiseGun(player, AIM_AFTER_SHOT_SEC);
+        else if (hasButton(command.buttons, Button.Aim)) this.raiseGun(player, AIM_AFTER_AIM_SEC);
+      }
       // Tolerance: eight 1/60 s steps must exactly cover a 450 rpm cooldown despite float error.
-      if (hasButton(command.buttons, Button.Fire) && player.cooldown <= 1e-9) {
-        this.fire(player, command);
+      if (
+        hasButton(command.buttons, Button.Fire) &&
+        player.cooldown <= 1e-9 &&
+        player.reloadLeft === 0 &&
+        player.body.down === 0
+      ) {
+        if (!player.weaponId) {
+          if (!car) this.punch(player, command);
+        } else if (!car || this.vehicleSettings.driveBy.includes(player.weaponId))
+          this.fire(player, command);
       }
     }
+  }
+
+  /** Changes the magazine when asked, or when the trigger is pulled on an empty one (42.5). */
+  private reload(player: Player, command: InputCommand): void {
+    const gun = this.combat.weapons[player.weaponId];
+    if (!gun) return;
+    player.stepReload(gun.magSize, SIM_DT);
+    const empty = hasButton(command.buttons, Button.Fire) && player.ammo <= 0;
+    if (empty || hasButton(command.buttons, Button.Reload))
+      player.startReload(gun.magSize, gun.reloadSec);
+  }
+
+  /** The gun is up for at least this long: everyone sees the player square to their aim. */
+  private raiseGun(player: Player, seconds: number): void {
+    player.aimingUntilTick = Math.max(player.aimingUntilTick, this.tick + this.ticksFor(seconds));
   }
 
   /**
@@ -842,14 +869,21 @@ export class Match implements MatchApi {
     shooter.protectedUntilTick = 0;
 
     const origin = aimOriginInto(this.aimFrom, shooter.body, command.yaw, this.movement);
+    const ownCar = this.cars.carOf(shooter);
+    if (ownCar) {
+      // Out of a window: from the point the chase camera circles, so the crosshair tells the truth.
+      origin.x = shooter.body.x;
+      origin.y = CAR_EYE_HEIGHT;
+      origin.z = shooter.body.z;
+    }
     const targets = this.targetsFor(shooter, command, weapon.range);
     // Running spoils a rifle's aim more than an SMG's; aiming down the sights tightens every gun.
-    const spread = spreadFor(
-      weapon,
-      Math.hypot(shooter.body.vx, shooter.body.vz),
-      this.movement.sprintSpeed,
-      hasButton(command.buttons, Button.Aim),
-    );
+    const pace = ownCar
+      ? Math.abs(ownCar.state.speed)
+      : Math.hypot(shooter.body.vx, shooter.body.vz);
+    const spread =
+      spreadFor(weapon, pace, this.movement.sprintSpeed, hasButton(command.buttons, Button.Aim)) *
+      (ownCar ? this.vehicleSettings.driveBySpread : 1);
     const rng = this.shotRng;
     rng.reseed(this.seedNumber, this.tick, shooter.id, command.seq);
 
@@ -872,6 +906,15 @@ export class Match implements MatchApi {
         this.combat,
         this.shotTargetCount,
       );
+      // Cars stop bullets. Somebody sitting in the car that was hit is still hit, through the door.
+      const car = this.cars.firstHit(origin, dir, result.distance, ownCar?.id ?? 0);
+      let through = 1;
+      if (car) {
+        this.cars.shot(car.car, damageAt(weapon, car.distance), shooter);
+        if (this.players.get(result.target)?.vehicleId === car.car.id)
+          through = this.vehicleSettings.damage.occupantShare;
+        else this.stopAt(result, origin, dir, car.distance);
+      }
       this.broadcastShot({
         e: 'shot',
         shooter: shooter.id,
@@ -901,9 +944,69 @@ export class Match implements MatchApi {
       }
       const damage =
         damageAt(weapon, result.distance) *
-        (result.hit === 'head' ? this.combat.headshotMultiplier : 1);
+        (result.hit === 'head' ? this.combat.headshotMultiplier : 1) *
+        through;
       this.damage(victim, damage, shooter);
     }
+  }
+
+  /** The bullet ended here, in something that is not a person. */
+  private stopAt(result: ShotResult, from: Vec3, dir: Vec3, distance: number): void {
+    result.hit = 'miss';
+    result.target = 0;
+    result.distance = distance;
+    result.end.x = from.x + dir.x * distance;
+    result.end.y = from.y + dir.y * distance;
+    result.end.z = from.z + dir.z * distance;
+  }
+
+  /** Somebody goes flying. Practice targets are never simulated, so they would not get up. */
+  private knock(victim: Player, vx: number, vy: number, vz: number): void {
+    if (!victim.alive || victim.vehicleId !== 0 || this.isProtected(victim)) return;
+    if (victim.isDummy && !victim.isGuard) return;
+    knockDown(victim.body, vx, vy, vz, this.movement);
+  }
+
+  /**
+   * Fists: the nearest person within reach and roughly in front, where the puncher saw them, with
+   * no wall between. Thrown at a run it knocks them down.
+   */
+  private punch(player: Player, command: InputCommand): void {
+    if (this.heist.duels.enabled) return;
+    const { melee } = this.combat;
+    player.cooldown += melee.cooldownSec;
+    this.raiseGun(player, melee.cooldownSec);
+    const from = player.body;
+    const dirX = -Math.sin(command.yaw);
+    const dirZ = -Math.cos(command.yaw);
+    const targets = this.targetsFor(player, command, melee.reach);
+    const minCos = Math.cos((melee.arcDegrees * Math.PI) / 360);
+    let best: ShotTarget | undefined;
+    let bestAt = Infinity;
+    for (let i = 0; i < this.shotTargetCount; i++) {
+      const t = targets[i] as ShotTarget;
+      const dx = t.x - from.x;
+      const dz = t.z - from.z;
+      const d = Math.hypot(dx, dz);
+      if (d > melee.reach || d >= bestAt || Math.abs(t.y - from.y) > 1.2) continue;
+      if (d > 0.01 && (dx * dirX + dz * dirZ) / d < minCos) continue;
+      const chest = from.y + PUNCH_HEIGHT;
+      if (
+        d > 0.01 &&
+        raycastMap(this.collisionMap, from.x, chest, from.z, dx / d, 0, dz / d, d) !== undefined
+      )
+        continue;
+      best = t;
+      bestAt = d;
+    }
+    const victim = best ? this.players.get(best.id) : undefined;
+    this.broadcastQueued({ e: 'punch', by: player.id, target: victim?.id ?? 0 });
+    if (!victim) return;
+    // Landing one is an attack; swinging at the air (the click that starts the game) is not.
+    player.protectedUntilTick = 0;
+    this.damage(victim, melee.damage, player);
+    if (Math.hypot(from.vx, from.vz) >= melee.knockFromSpeed)
+      this.knock(victim, dirX * melee.knockSpeed, 2, dirZ * melee.knockSpeed);
   }
 
   /**
@@ -993,36 +1096,39 @@ export class Match implements MatchApi {
     this.heist.onDamaged(victim);
     if (victim.hp > 0) return;
     victim.alive = false;
-    this.releaseVehicle(victim);
+    this.cars.release(victim);
     victim.deaths++;
-    attacker.kills++;
+    if (attacker !== victim) attacker.kills++;
     victim.respawnAtTick = this.tick + this.ticksFor(this.combat.respawnDelaySec);
     this.heist.onDeath(victim, attacker);
     this.broadcastQueued({ e: 'kill', killer: attacker.id, victim: victim.id });
   }
 
   private respawnDue(): void {
-    for (const p of this.players.values()) {
-      if (p.alive || this.tick < p.respawnAtTick) continue;
-      const spawn =
-        p.home ??
-        this.spawnPolicy.pick(
-          this.respawnMap,
-          [...this.players.values()].filter((o) => o !== p && o.alive).map((o) => o.body),
-        );
-      this.lagComp.forget(p.id);
-      Object.assign(p.body, createBody(spawn.x, p.homeY, spawn.z));
-      p.yaw = spawn.yaw;
-      p.hp = this.combat.respawnHp;
-      p.alive = true;
-      p.cooldown = 0;
-      this.equipStartingGear(p, p.isDummy);
-      this.heist.onRespawn(p);
-      // Dummies are targets: protection would only get in the way of testing.
-      p.protectedUntilTick = p.isDummy
-        ? 0
-        : this.tick + this.ticksFor(this.combat.spawnProtectionSec);
-    }
+    for (const p of this.players.values())
+      if (!p.alive && this.tick >= p.respawnAtTick) this.startOver(p);
+  }
+
+  startOver(p: Player): void {
+    this.cars.release(p);
+    const spawn =
+      p.home ??
+      this.spawnPolicy.pick(
+        this.respawnMap,
+        [...this.players.values()].filter((o) => o !== p && o.alive).map((o) => o.body),
+      );
+    this.lagComp.forget(p.id);
+    Object.assign(p.body, createBody(spawn.x, p.homeY, spawn.z));
+    p.yaw = spawn.yaw;
+    p.hp = this.combat.respawnHp;
+    p.alive = true;
+    p.cooldown = 0;
+    this.equipStartingGear(p, p.isDummy);
+    this.heist.onRespawn(p);
+    // Dummies are targets: protection would only get in the way of testing.
+    p.protectedUntilTick = p.isDummy
+      ? 0
+      : this.tick + this.ticksFor(this.combat.spawnProtectionSec);
   }
 
   private isProtected(player: Player): boolean {
@@ -1082,7 +1188,7 @@ export class Match implements MatchApi {
         slot.z = other.body.z;
         slot.yaw = other.yaw;
         slot.pitch = other.pitch;
-        slot.flags = flagsOf(other, this.isProtected(other));
+        slot.flags = flagsOf(other, this.isProtected(other), this.tick < other.aimingUntilTick);
         slot.hp = other.hp;
       }
       counts.entities = listed;
@@ -1093,10 +1199,14 @@ export class Match implements MatchApi {
       self.vx = b.vx;
       self.vy = b.vy;
       self.vz = b.vz;
-      self.flags = flagsOf(player, this.isProtected(player));
+      self.flags = flagsOf(player, this.isProtected(player), this.tick < player.aimingUntilTick);
       self.hp = player.hp;
       self.weapon = player.weaponWire;
       self.vehicle = player.vehicleId;
+      self.down = b.down;
+      self.spare = player.infiniteAmmo ? 0 : player.spareRounds;
+      self.cover = b.cover;
+      self.lean = b.lean;
       this.selectVehicles(player, counts);
       self.ammo = player.infiniteAmmo
         ? (this.combat.weapons[player.weaponId]?.magSize ?? 0)
@@ -1139,74 +1249,44 @@ export class Match implements MatchApi {
   }
 
   vehicleRequest(player: Player, message: VehicleMessage): VehicleReply {
-    const deny = (reason: NonNullable<VehicleReply['reason']>): VehicleReply => ({
-      t: 'vehicle_result',
-      ref: message.ref,
-      ok: false,
-      reason,
-    });
-    if (!player.alive) return deny('dead');
-    if (message.action === 'enter') {
-      if (player.vehicleId !== 0) return deny('already_driving');
-      const car = this.vehicles.get(message.vehicle);
-      if (!car) return deny('unknown_vehicle');
-      if (car.driver !== 0) return deny('taken');
-      if (
-        distanceToCar(car.state, car.spec, player.body.x, player.body.z) > this.vehicles.enterRange
-      )
-        return deny('too_far');
-      car.driver = player.id;
-      player.vehicleId = car.id;
-      this.ride(player, car);
-      return { t: 'vehicle_result', ref: message.ref, ok: true };
-    }
-    const car = player.vehicleId ? this.vehicles.get(player.vehicleId) : undefined;
-    if (!car) return deny('not_driving');
-    if (Math.abs(car.state.speed) > this.vehicles.exitMaxSpeed) return deny('too_fast');
-    const spot = exitSpots(car.state, car.spec).find((p) => this.standable(p.x, p.z, car));
-    if (!spot) return deny('no_room');
-    car.driver = 0;
-    player.vehicleId = 0;
-    Object.assign(player.body, createBody(spot.x, 0, spot.z));
-    this.lagComp.forget(player.id);
-    return { t: 'vehicle_result', ref: message.ref, ok: true };
+    return this.cars.request(player, message);
   }
 
-  /** The driver's body sits in the car (shots can still find them through the window). */
-  private ride(player: Player, car: Vehicle): void {
-    const b = player.body;
-    b.x = car.state.x;
-    b.z = car.state.z;
-    b.y = 0;
-    b.vx = 0;
-    b.vy = 0;
-    b.vz = 0;
-    b.onGround = true;
-    b.crouching = false;
-  }
+  /** Cars for the heist rules (the police). */
+  readonly garage: Garage = {
+    all: () => this.vehicles.all(),
+    get: (id) => this.vehicles.get(id),
+    addPatrol: (at) => this.vehicles.addPatrol(at),
+    remove: (id) => {
+      for (const p of this.players.values()) if (p.vehicleId === id) this.cars.release(p);
+      this.vehicles.remove(id);
+    },
+    board: (player, car) => this.cars.board(player, car),
+    stepOut: (player) => this.cars.stepOut(player),
+  };
 
-  /** Lets a player out of the car they drive where they are (death, leaving): the car rolls on. */
-  private releaseVehicle(player: Player): void {
-    const car = player.vehicleId ? this.vehicles.get(player.vehicleId) : undefined;
-    if (car) car.driver = 0;
-    player.vehicleId = 0;
-  }
-
-  /** Whether a standing body fits at (x, z): no wall, no building, no other car. */
-  private standable(x: number, z: number, except: Vehicle): boolean {
-    const r = this.movement.radius;
-    const n = colliderGridFor(this.collisionMap).query(x - r, z - r, x + r, z + r, this.nearBoxes);
-    for (let i = 0; i < n; i++) {
-      const b = this.nearBoxes[i] as Aabb;
-      const overlaps = x + r > b.minX && x - r < b.maxX && z + r > b.minZ && z - r < b.maxZ;
-      if (overlaps && b.maxY > this.movement.stepHeight && b.minY < this.movement.standHeight)
-        return false;
-    }
-    if (Math.abs(x) > this.collisionMap.halfSize || Math.abs(z) > this.collisionMap.halfSize)
-      return false;
-    for (const car of this.vehicles.all())
-      if (car !== except && distanceToCar(car.state, car.spec, x, z) < r) return false;
-    return true;
+  /** The match as cars see it. */
+  private carHost(): CarHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- getters below need the match, not the object
+    const match = this;
+    return {
+      players: this.players,
+      tickRate: this.deps.settings.tickRate,
+      get tick() {
+        return match.tick;
+      },
+      get map() {
+        return match.collisionMap;
+      },
+      get movement() {
+        return match.movement;
+      },
+      damage: (victim, amount, attacker) => this.damage(victim, amount, attacker),
+      knock: (victim, vx, vy, vz) => this.knock(victim, vx, vy, vz),
+      forgetPast: (player) => this.lagComp.forget(player.id),
+      tell: (event) => this.broadcastQueued(event),
+      stolen: (thief) => this.heist.onCarStolen(thief),
+    };
   }
 
   /** Sends a shot only to players close enough to see or hear it (shooter or impact within range). */
@@ -1299,8 +1379,12 @@ export class Match implements MatchApi {
   }
 }
 
-export function flagsOf(player: Player, isProtected = false): number {
+export function flagsOf(player: Player, isProtected = false, aiming = false): number {
   let flags = 0;
+  if (aiming) flags |= Flag.Aiming;
+  if (player.body.down > RISE_STEPS) flags |= Flag.Down;
+  if (player.reloadLeft > 0) flags |= Flag.Reloading;
+  if (player.onPhone) flags |= Flag.Phone;
   if (isProtected) flags |= Flag.Protected;
   if (player.body.crouching) flags |= Flag.Crouching;
   if (player.body.onGround) flags |= Flag.OnGround;

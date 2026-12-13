@@ -93,9 +93,9 @@ describe('Hud', () => {
 describe('Hud prompts', () => {
   it('shows the interaction prompt only while something is in reach', () => {
     expect(q('.hud-prompt').hidden).toBe(true);
-    hud.setPrompt('F — Take the lift');
+    hud.setPrompt('Take the lift');
     expect(q('.hud-prompt').hidden).toBe(false);
-    expect(q('.hud-prompt').textContent).toBe('F — Take the lift');
+    expect(q('.hud-prompt').textContent).toBe('FTake the lift'); // the key as a cap, then what it does
     hud.setPrompt(undefined);
     expect(q('.hud-prompt').hidden).toBe(true);
   });

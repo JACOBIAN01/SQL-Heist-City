@@ -15,7 +15,7 @@ function setup(initial: PadState | null) {
     () => [state],
     target,
     actions,
-    () => ({ deadzone: 0.2, sensitivity: 1 }),
+    () => ({ deadzone: 0.2, sensitivity: 1, aimAssist: true }),
     cycle,
   );
   return { a, target, actions, cycle, set: (s: PadState | null) => (state = s) };
@@ -51,7 +51,7 @@ describe('GamepadAdapter', () => {
     expect(actions.setHeld).toHaveBeenCalledWith('scoreboard', true);
     set(pad([0, 0, 0, 0]));
     a.update(0.016);
-    expect(target.setActionHeld).toHaveBeenLastCalledWith('sprint', false);
+    expect(target.setActionHeld).toHaveBeenLastCalledWith('reload', false);
     expect(actions.setHeld).toHaveBeenLastCalledWith('scoreboard', false);
   });
 
@@ -60,7 +60,7 @@ describe('GamepadAdapter', () => {
     a.update(0.016);
     set(null);
     a.update(0.016);
-    expect(target.setActionHeld).toHaveBeenLastCalledWith('sprint', false);
+    expect(target.setActionHeld).toHaveBeenLastCalledWith('reload', false);
     expect(target.setStick).toHaveBeenLastCalledWith(0, 0);
     expect(actions.setHeld).toHaveBeenLastCalledWith('scoreboard', false);
   });

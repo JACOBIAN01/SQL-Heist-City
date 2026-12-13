@@ -1,7 +1,7 @@
 import { theme } from '../../theme/theme';
 import { BANK_LAYOUTS, type CityLayout, type GameMap } from '@heist/shared';
 import { h } from '../dom';
-import { drawMarker, MAP_COLOURS, MAP_FONT } from './markerArt';
+import { drawMarker, drawSearchArea, MAP_COLOURS, MAP_FONT } from './markerArt';
 import type { MapPoint, Marker } from './minimapModel';
 import { streetPlanCanvas } from './MinimapView';
 
@@ -38,9 +38,11 @@ const LEGEND: readonly [string, string][] = [
   ['S', 'safehouse: bank your cash'],
   ['H', 'hospital'],
   ['✕', 'police roadblock (with intel)'],
+  ['◯', 'where the police search for you'],
   ['$', 'wanted: bounty'],
   ['●', 'cash bag'],
   ['▲', 'you'],
+  ['▬', 'stunt ramp'],
 ];
 
 /**
@@ -120,6 +122,10 @@ export class FullMapView {
     if (this.map.city) drawDistricts(ctx, fit, this.map.city, this.explored);
     for (const m of markers) {
       const at = toScreen(fit, m.x, m.z);
+      if (m.kind === 'search') {
+        drawSearchArea(ctx, at, (m.radius ?? 0) * fit.scale, now);
+        continue;
+      }
       drawMarker(ctx, m, at, now);
       this.caption(ctx, m, at);
     }

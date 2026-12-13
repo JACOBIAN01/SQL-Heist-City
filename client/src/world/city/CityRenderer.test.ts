@@ -8,7 +8,7 @@ import { CityKit, piecesFromScene } from './CityKit';
 import { createCityArt, distanceToRect, DEFAULT_STREAM } from './CityRenderer';
 import { parseKitManifest } from './kitManifest';
 import { createKitMaterials, layersTexture } from './kitMaterials';
-import { planOutskirts } from './planCity';
+import { planCityEdge } from './planCity';
 
 const city = mapById('city')?.city;
 if (!city) throw new Error('no city');
@@ -34,9 +34,11 @@ describe('distanceToRect', () => {
   });
 });
 
-describe('planOutskirts', () => {
+describe('planCityEdge', () => {
   it('rings the city with buildings outside the wall, facing in', () => {
-    const plans = planOutskirts(city);
+    const city = mapById('city~outskirts=0')?.city;
+    if (!city) throw new Error('no walled city');
+    const plans = planCityEdge(city);
     const masses = plans.flatMap((p) => p.masses);
     expect(masses.length).toBeGreaterThan(20);
     for (const m of masses) {
@@ -47,7 +49,7 @@ describe('planOutskirts', () => {
         m.rect.minX >= city.halfSize;
       expect(outside).toBe(true);
     }
-    expect(planOutskirts(city)).toEqual(plans);
+    expect(planCityEdge(city)).toEqual(plans);
   });
 });
 
@@ -56,7 +58,7 @@ describe('CityStreamer', () => {
     const art = createCityArt(kit, city, BANK_LAYOUTS);
     art.prime(0, 0);
     const s = art.stats;
-    expect(s.chunks).toBe(25 + planOutskirts(city).length);
+    expect(s.chunks).toBe(25 + planCityEdge(city).length);
     expect(s.detailed).toBeGreaterThan(0);
     expect(s.detailed).toBe(s.built);
     expect(s.impostors).toBeGreaterThan(0);

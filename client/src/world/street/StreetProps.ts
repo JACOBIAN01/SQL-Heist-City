@@ -1,0 +1,246 @@
+import {
+  AdditiveBlending,
+  CircleGeometry,
+  Color,
+  InstancedMesh,
+  MeshBasicMaterial,
+  Object3D,
+  type BufferGeometry,
+  type Material,
+  type MeshStandardMaterial,
+  type Scene,
+} from 'three';
+import type { CityLayout } from '@heist/shared';
+import { createBakedColourMaterial } from '../../render/bakedColourMaterial';
+import type { CrowdCar } from '../crowd/CrowdModel';
+import {
+  planStreet,
+  PROP_KINDS,
+  type PropKind,
+  type Shopfront,
+  type StreetProp,
+} from './planStreet';
+import { awningGeometry, LAMP, propGeometry } from './propShapes';
+import { planCountry } from '../outskirts/planCountry';
+import { obeyBlackout } from '../../render/blackout';
+import { ShopSigns } from './ShopSigns';
+
+/** Top of the sidewalk (m). */
+const KERB = 0.15;
+/** Drawn this far (m); worked out again each time the viewer has gone this much further. */
+const SEEN = 130;
+const MOVED = 10;
+/** A car this fast (m/s) knocks things over when it comes this close (m, beyond its own size). */
+const KNOCK_SPEED = 3;
+const KNOCK_REACH = 0.25;
+const FALL_SECONDS = 0.45;
+/** Put back after this long (s), once nobody is this close (m). */
+const BACK_AFTER = 45;
+const BACK_CLEAR = 45;
+
+interface Fallen {
+  since: number;
+  /** The way it was pushed (rad, 0 = toward +z). */
+  readonly toward: number;
+}
+
+/**
+ * The furniture of the street (43.4): one draw call per kind, only what is near. A car that hits
+ * a lamp or a stall sends it over; it stands again later, when nobody is there to see.
+ * Pattern: Flyweight — Why: a city has over a thousand of these; a kind is one shape, and each one
+ * standing somewhere is a place and a turn.
+ */
+export class StreetProps {
+  readonly nightGlow = { value: 0 };
+  /** Something was knocked over at (x, z). */
+  onKnock: ((x: number, z: number, kind: PropKind) => void) | undefined;
+  private readonly meshes = new Map<PropKind, InstancedMesh>();
+  private readonly awnings: InstancedMesh;
+  private readonly pools: InstancedMesh;
+  private readonly signs: ShopSigns;
+  private readonly props: readonly StreetProp[];
+  private readonly shops: readonly Shopfront[];
+  private near: StreetProp[] = [];
+  private readonly fallen = new Map<StreetProp, Fallen>();
+  private readonly dummy = new Object3D();
+  private readonly tilt = new Object3D();
+  private readonly colour = new Color();
+  private at: { x: number; z: number } | undefined;
+  private time = 0;
+
+  constructor(scene: Scene, city: CityLayout) {
+    const plan = planStreet(city);
+    this.props = [...plan.props, ...planCountry(city)];
+    this.shops = plan.shops;
+    const material: MeshStandardMaterial = createBakedColourMaterial({
+      name: 'street',
+      nightGlow: this.nightGlow,
+      roughness: 0.85,
+      metalness: 0,
+    });
+    const make = (geometry: BufferGeometry, m: Material, capacity: number): InstancedMesh => {
+      const mesh = new InstancedMesh(geometry, m, Math.max(1, capacity));
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      scene.add(mesh);
+      return mesh;
+    };
+    for (const kind of PROP_KINDS) {
+      const mesh = make(
+        propGeometry(kind),
+        material,
+        this.props.filter((p) => p.kind === kind).length,
+      );
+      mesh.castShadow = kind === 'tree' || kind === 'lamp' || kind === 'stall';
+      mesh.receiveShadow = true;
+      mesh.name = `street-${kind}`;
+      this.meshes.set(kind, mesh);
+    }
+    this.awnings = make(awningGeometry(), material, this.shops.length);
+    this.awnings.castShadow = true;
+    // The light a lamp throws on the ground: a soft disc, only there at night.
+    this.pools = make(
+      new CircleGeometry(4.2, 20).rotateX(-Math.PI / 2),
+      lightPool(),
+      this.meshes.get('lamp')?.instanceMatrix.count ?? 0,
+    );
+    this.pools.visible = false;
+    this.signs = new ShopSigns(scene, Math.max(1, this.shops.length));
+  }
+
+  setNight(night: number): void {
+    this.nightGlow.value = night;
+    this.pools.visible = night > 0.05;
+    (this.pools.material as MeshBasicMaterial).opacity = 0.34 * night;
+    this.signs.setNight(night);
+  }
+
+  /** Once a frame. `cars` are the moving ones. */
+  update(viewer: { x: number; z: number }, dtSeconds: number, cars: Iterable<CrowdCar>): void {
+    this.time += dtSeconds;
+    const changed = new Set<PropKind>();
+    for (const car of cars) this.hit(car, changed);
+    for (const [prop, f] of this.fallen) {
+      const age = this.time - f.since;
+      if (age < FALL_SECONDS + 0.1) changed.add(prop.kind);
+      else if (age > BACK_AFTER && distance(prop, viewer) > BACK_CLEAR) {
+        this.fallen.delete(prop);
+        changed.add(prop.kind);
+      }
+    }
+    if (!this.at || Math.hypot(viewer.x - this.at.x, viewer.z - this.at.z) > MOVED) {
+      this.at = { x: viewer.x, z: viewer.z };
+      this.near = this.props.filter((p) => distance(p, viewer) < SEEN);
+      for (const kind of PROP_KINDS) changed.add(kind);
+      this.placeShops(this.shops.filter((s) => distance(s, viewer) < SEEN));
+    }
+    for (const kind of changed) this.place(kind);
+  }
+
+  private hit(car: CrowdCar, changed: Set<PropKind>): void {
+    if (Math.hypot(car.vx, car.vz) < KNOCK_SPEED) return;
+    const fx = -Math.sin(car.yaw);
+    const fz = -Math.cos(car.yaw);
+    for (const p of this.near) {
+      const dx = p.x - car.x;
+      const dz = p.z - car.z;
+      if (Math.abs(dx) > car.length || Math.abs(dz) > car.length) continue;
+      if (Math.abs(dx * fx + dz * fz) > car.length / 2 + KNOCK_REACH) continue;
+      if (Math.abs(dx * -fz + dz * fx) > car.width / 2 + KNOCK_REACH) continue;
+      if (this.fallen.has(p)) continue;
+      this.fallen.set(p, { since: this.time, toward: Math.atan2(car.vx, car.vz) });
+      changed.add(p.kind);
+      this.onKnock?.(p.x, p.z, p.kind);
+    }
+  }
+
+  private place(kind: PropKind): void {
+    const mesh = this.meshes.get(kind);
+    if (!mesh) return;
+    let n = 0;
+    for (const p of this.near) {
+      if (p.kind !== kind) continue;
+      const f = this.fallen.get(p);
+      this.dummy.position.set(p.x, p.y ?? KERB - 0.02, p.z);
+      this.dummy.rotation.set(0, p.turn, 0);
+      if (f) {
+        // Tipped about the kerb, the way it was pushed: turn to face that way, tip, turn back.
+        const t = Math.min(1, (this.time - f.since) / FALL_SECONDS);
+        this.tilt.rotation.set(t * t * 1.5, f.toward, 0, 'YXZ');
+        this.dummy.quaternion.premultiply(
+          this.tilt.quaternion.multiply(this.undo(f.toward).quaternion),
+        );
+      }
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(n, this.dummy.matrix);
+      if (kind === 'lamp') {
+        this.dummy.position.x += Math.sin(p.turn) * LAMP.reach;
+        this.dummy.position.z += Math.cos(p.turn) * LAMP.reach;
+        this.dummy.position.y = 0.04;
+        this.dummy.scale.setScalar(f ? 0 : 1);
+        this.dummy.updateMatrix();
+        this.pools.setMatrixAt(n, this.dummy.matrix);
+        this.dummy.scale.setScalar(1);
+      }
+      n++;
+    }
+    mesh.count = n;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (kind !== 'lamp') return;
+    this.pools.count = n;
+    this.pools.instanceMatrix.needsUpdate = true;
+  }
+
+  private readonly back = new Object3D();
+  private undo(yaw: number): Object3D {
+    this.back.rotation.set(0, -yaw, 0);
+    return this.back;
+  }
+
+  private placeShops(shops: readonly Shopfront[]): void {
+    shops.forEach((s, i) => {
+      this.dummy.position.set(s.x, 0, s.z);
+      this.dummy.rotation.set(0, s.turn, 0);
+      this.dummy.scale.set(s.width, 1, 1);
+      this.dummy.updateMatrix();
+      this.awnings.setMatrixAt(i, this.dummy.matrix);
+      this.awnings.setColorAt(i, this.colour.setHex(s.color));
+    });
+    this.dummy.scale.setScalar(1);
+    this.awnings.count = shops.length;
+    this.awnings.instanceMatrix.needsUpdate = true;
+    if (this.awnings.instanceColor) this.awnings.instanceColor.needsUpdate = true;
+    this.signs.place(shops);
+  }
+}
+
+const distance = (p: { x: number; z: number }, v: { x: number; z: number }): number =>
+  Math.hypot(p.x - v.x, p.z - v.z);
+
+/** Warm, brightest in the middle, gone at the rim. */
+function lightPool(): MeshBasicMaterial {
+  const m = new MeshBasicMaterial({
+    color: 0xffc27a,
+    transparent: true,
+    opacity: 0,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+  });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vOut;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvOut = length(position.xz) / 4.2;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vOut;')
+      .replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\ndiffuseColor.a *= pow(1.0 - min(1.0, vOut), 1.6);',
+      );
+  };
+  return obeyBlackout(m);
+}

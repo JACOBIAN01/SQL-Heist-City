@@ -1,3 +1,4 @@
+import { obeyBlackout } from '../../render/blackout';
 import {
   DataArrayTexture,
   LinearMipmapLinearFilter,
@@ -57,6 +58,7 @@ export function createKitMaterials(
   const opaque = new MeshStandardMaterial({ name: 'kit', roughness: 0.85, metalness: 0 });
   const nightGlow = { value: 0 };
   applyLayerSampling(opaque, layers, litLayers, nightGlow);
+  obeyBlackout(opaque);
   decals.colorSpace = SRGBColorSpace;
   decals.flipY = false; // glTF UV convention
   decals.wrapS = decals.wrapT = RepeatWrapping;

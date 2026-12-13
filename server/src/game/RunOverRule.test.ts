@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_VEHICLE_SETTINGS } from '@heist/shared';
+import { createVehicle, DEFAULT_VEHICLE_SETTINGS } from '@heist/shared';
 import { RunOverRule, runOverDamage } from './RunOverRule';
 
 const rule = DEFAULT_VEHICLE_SETTINGS.runOver;
@@ -25,7 +25,10 @@ describe('runOverDamage', () => {
 });
 
 describe('RunOverRule', () => {
-  const car = (speed: number) => ({ state: { x: 0, z: 0, yaw: 0, speed, steer: 0 }, spec: sedan });
+  const car = (speed: number) => ({
+    state: { ...createVehicle(0, 0), speed },
+    spec: sedan,
+  });
   const person = (z: number, y = 0) => ({ id: 7, x: 0, z, y });
   const make = () => new RunOverRule(rule, 20, 0.4, 1.4);
 

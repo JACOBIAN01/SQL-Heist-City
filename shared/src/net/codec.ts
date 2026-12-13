@@ -40,6 +40,8 @@ const enum EventType {
   Kill = 2,
   Joined = 3,
   Left = 4,
+  Punch = 5,
+  Blast = 6,
 }
 
 const HIT_CODES: readonly HitKind[] = ['miss', 'body', 'head'];
@@ -149,7 +151,10 @@ function eventBytes(event: GameEvent): number {
     case 'shot':
       return 1 + 2 + 12 + 1 + 2;
     case 'kill':
+    case 'punch':
       return 1 + 4;
+    case 'blast':
+      return 1 + 12;
     case 'joined':
       return 1 + 2 + stringBytes(event.name);
     case 'left':
@@ -201,6 +206,12 @@ export function encodeServerMessage(
           break;
         case 'kill':
           w.u8(EventType.Kill).u16(ev.killer).u16(ev.victim);
+          break;
+        case 'punch':
+          w.u8(EventType.Punch).u16(ev.by).u16(ev.target);
+          break;
+        case 'blast':
+          w.u8(EventType.Blast).f32(ev.x).f32(ev.y).f32(ev.z);
           break;
         case 'joined':
           w.u8(EventType.Joined).u16(ev.id).string(ev.name);
@@ -294,6 +305,12 @@ export function decodeServerMessage(bytes: Uint8Array, snapshots?: SnapshotDecod
         }
         case EventType.Kill:
           event = { e: 'kill', killer: r.u16(), victim: r.u16() };
+          break;
+        case EventType.Punch:
+          event = { e: 'punch', by: r.u16(), target: r.u16() };
+          break;
+        case EventType.Blast:
+          event = { e: 'blast', x: r.f32(), y: r.f32(), z: r.f32() };
           break;
         case EventType.Joined:
           event = { e: 'joined', id: r.u16(), name: r.string(MAX_NAME_LENGTH) };

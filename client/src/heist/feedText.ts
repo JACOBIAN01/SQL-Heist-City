@@ -24,6 +24,11 @@ export function feedText(item: FeedItem, myId: number): { text: string; tone: Fe
             : `${item.name} carries ${formatMoney(item.cash)} · ${formatMoney(item.reward)} bounty`,
         tone: 'bounty',
       };
+    case 'arrested':
+      return {
+        text: `${item.id === myId ? 'You were' : `${item.name} was`} arrested`,
+        tone: 'alarm',
+      };
     case 'bounty_claimed':
       return {
         text: `${item.killerId === myId ? 'You' : item.killer} claimed the ${formatMoney(item.reward)} bounty on ${item.victimId === myId ? 'you' : item.victim}`,

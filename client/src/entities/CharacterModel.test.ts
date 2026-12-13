@@ -69,3 +69,14 @@ describe('CharacterModel', () => {
     expect(m.armL.rotation.x).toBeLessThan(-0.5);
   });
 });
+
+describe('CharacterModel falling', () => {
+  it('lies down and gets up again', () => {
+    const m = make();
+    m.collapse();
+    m.update(still, 0.1);
+    expect(m.root.rotation.x).toBeCloseTo(-Math.PI / 2);
+    m.stand();
+    expect(m.root.rotation.x).toBe(0);
+  });
+});

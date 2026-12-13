@@ -26,6 +26,22 @@ export interface CharacterRig {
   setFar(far: boolean): void;
   /** Wears an earned cosmetic look (shirt colour, mask); an empty look takes everything off (Phase 26.3). */
   setLook?(look: LookView): void;
+  /** Took a hit: the upper body flinches (rigs without the animation ignore it). */
+  flinch?(): void;
+  /** Changing the magazine, while true: the gun dips to the other hand (rigs without the animation ignore it). */
+  reload?(changing: boolean): void;
+  /** Throws a punch (rigs without the animation ignore it). */
+  punch?(): void;
+  /** Sits on a motorbike: both arms out to the handlebar (rigs without the animation ignore it). */
+  ride?(on: boolean): void;
+  /** Takes out the phone, or puts it away (rigs without the animation ignore it). */
+  phone?(out: boolean): void;
+  /** Falls and stays down until `stand` or `rise`; `quick` is a knockdown rather than a death. */
+  collapse?(quick?: boolean): void;
+  /** Gets up from the ground over this many seconds. */
+  rise?(seconds: number): void;
+  /** Back on their feet at once (a respawn). */
+  stand?(): void;
   update(motion: MotionState, dtSeconds: number): void;
 }
 

@@ -60,11 +60,20 @@ function toEntity(id: number, q: Quantised): EntityState {
   };
 }
 
-/** Header: tick u32, ackSeq u16, self (f32×3 position, i16×3 velocity in mm/s, flags, hp, weapon, ammo, vehicle u16), counts u8 ×2. */
-const SELF_BYTES = 12 + 6 + 4 + 2;
+/** Header: tick u32, ackSeq u16, self (f32×3 position, i16×3 velocity in mm/s, flags u16, hp, weapon, ammo, vehicle u16, down, spare rounds u8, cover u8, lean i8), counts u8 ×2. */
+const SELF_BYTES = 12 + 6 + 5 + 2 + 4;
 
-/** Car on the wire: id u16, look u8 (kind × 16 + variant), x z i16, yaw u16, steer i8, speed i16, driver u16. */
-const VEHICLE_BYTES = 14;
+/**
+ * Car on the wire: id u16, look u8 (kind × 16 + variant), x z i16, yaw u16, steer i8, speed i16,
+ * driver u16, hp u8, flags u8, then only when their flag bit is set: slide i16, passengers u16 × 3,
+ * height i16 and climb i16 (a car that is not on the flat).
+ */
+const VEHICLE_BYTES = 16;
+/** Bits of the flags byte the codec uses itself, above the ones in {@link VehicleFlag}. */
+const HAS_HEIGHT = 32;
+const HAS_SLIDE = 64;
+const HAS_PASSENGERS = 128;
+const OWN_BITS = HAS_HEIGHT | HAS_SLIDE | HAS_PASSENGERS;
 const STEER_UNIT = 0.01;
 const SPEED_UNIT = 0.01;
 const MAX_VARIANT = 15;
@@ -72,11 +81,19 @@ const MAX_VARIANT = 15;
 interface QuantisedVehicle {
   look: number;
   x: number;
+  y: number;
   z: number;
+  vy: number;
   yaw: number;
   steer: number;
   speed: number;
+  slide: number;
   driver: number;
+  hp: number;
+  flags: number;
+  p1: number;
+  p2: number;
+  p3: number;
 }
 
 const qYaw16 = (rad: number): number =>
@@ -86,11 +103,23 @@ const clampInt = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi
 function quantiseVehicle(v: VehicleWire, out: QuantisedVehicle): QuantisedVehicle {
   out.look = VEHICLE_KINDS.indexOf(v.kind) * 16 + Math.min(MAX_VARIANT, v.variant);
   out.x = qPos(v.x);
+  out.y = qPos(v.y);
   out.z = qPos(v.z);
+  out.vy = clampInt(v.vy / SPEED_UNIT, -32768, 32767);
   out.yaw = qYaw16(v.yaw);
   out.steer = clampInt(v.steer / STEER_UNIT, -127, 127);
   out.speed = clampInt(v.speed / SPEED_UNIT, -32768, 32767);
+  out.slide = clampInt((v.slide ?? 0) / SPEED_UNIT, -32768, 32767);
   out.driver = v.driver;
+  out.hp = clampInt(v.hp ?? 100, 0, 255);
+  out.p1 = v.passengers?.[0] ?? 0;
+  out.p2 = v.passengers?.[1] ?? 0;
+  out.p3 = v.passengers?.[2] ?? 0;
+  out.flags =
+    ((v.flags ?? 0) & ~OWN_BITS) |
+    (out.y !== 0 || out.vy !== 0 ? HAS_HEIGHT : 0) |
+    (out.slide !== 0 ? HAS_SLIDE : 0) |
+    (out.p1 || out.p2 || out.p3 ? HAS_PASSENGERS : 0);
   return out;
 }
 
@@ -102,22 +131,36 @@ function vehicleOf(id: number, q: QuantisedVehicle): VehicleWire {
     kind,
     variant: q.look & 15,
     x: q.x * POSITION_UNIT,
+    y: q.y * POSITION_UNIT,
     z: q.z * POSITION_UNIT,
+    vy: q.vy * SPEED_UNIT,
     yaw: (q.yaw / 65536) * TAU,
     steer: q.steer * STEER_UNIT,
     speed: q.speed * SPEED_UNIT,
     driver: q.driver,
+    slide: q.slide * SPEED_UNIT,
+    hp: q.hp,
+    flags: q.flags & ~OWN_BITS,
+    ...(q.flags & HAS_PASSENGERS ? { passengers: [q.p1, q.p2, q.p3] } : {}),
   };
 }
 
 const sameVehicle = (a: QuantisedVehicle, b: QuantisedVehicle) =>
   a.look === b.look &&
   a.x === b.x &&
+  a.y === b.y &&
   a.z === b.z &&
+  a.vy === b.vy &&
   a.yaw === b.yaw &&
   a.steer === b.steer &&
   a.speed === b.speed &&
-  a.driver === b.driver;
+  a.slide === b.slide &&
+  a.driver === b.driver &&
+  a.hp === b.hp &&
+  a.flags === b.flags &&
+  a.p1 === b.p1 &&
+  a.p2 === b.p2 &&
+  a.p3 === b.p3;
 
 /**
  * The car a driver predicts must arrive exactly as the server holds it, so
@@ -125,16 +168,22 @@ const sameVehicle = (a: QuantisedVehicle, b: QuantisedVehicle) =>
  */
 export function quantiseVehicleState(state: {
   x: number;
+  y: number;
   z: number;
+  vy: number;
   yaw: number;
   steer: number;
   speed: number;
+  slide: number;
 }): void {
   state.x = qPos(state.x) * POSITION_UNIT;
+  state.y = qPos(state.y) * POSITION_UNIT;
   state.z = qPos(state.z) * POSITION_UNIT;
+  state.vy = clampInt(state.vy / SPEED_UNIT, -32768, 32767) * SPEED_UNIT;
   state.yaw = (qYaw16(state.yaw) / 65536) * TAU;
   state.steer = clampInt(state.steer / STEER_UNIT, -127, 127) * STEER_UNIT;
   state.speed = clampInt(state.speed / SPEED_UNIT, -32768, 32767) * SPEED_UNIT;
+  state.slide = clampInt(state.slide / SPEED_UNIT, -32768, 32767) * SPEED_UNIT;
 }
 const MAX_ENTITIES = 255;
 
@@ -142,7 +191,7 @@ const velocityToWire = (v: number): number =>
   Math.max(-32768, Math.min(32767, Math.round(v / VELOCITY_UNIT)));
 
 /** Shared scratch space: a snapshot is written here, then copied out once at its exact size. */
-const scratch = new Uint8Array(8192);
+const scratch = new Uint8Array(16384);
 const scratchView = new DataView(scratch.buffer);
 
 /**
@@ -162,11 +211,19 @@ export class SnapshotEncoder {
   private readonly vehicleScratch: QuantisedVehicle = {
     look: 0,
     x: 0,
+    y: 0,
     z: 0,
+    vy: 0,
     yaw: 0,
     steer: 0,
     speed: 0,
+    slide: 0,
     driver: 0,
+    hp: 0,
+    flags: 0,
+    p1: 0,
+    p2: 0,
+    p3: 0,
   };
 
   /** Entities with a record for the client right now (for tests and metrics). */
@@ -209,11 +266,15 @@ export class SnapshotEncoder {
     v.setInt16(o + 12, velocityToWire(s.vx), true);
     v.setInt16(o + 14, velocityToWire(s.vy), true);
     v.setInt16(o + 16, velocityToWire(s.vz), true);
-    v.setUint8(o + 18, s.flags);
-    v.setUint8(o + 19, s.hp);
-    v.setUint8(o + 20, s.weapon);
-    v.setUint8(o + 21, Math.min(255, s.ammo));
-    v.setUint16(o + 22, s.vehicle, true);
+    v.setUint16(o + 18, s.flags, true);
+    v.setUint8(o + 20, s.hp);
+    v.setUint8(o + 21, s.weapon);
+    v.setUint8(o + 22, Math.min(255, s.ammo));
+    v.setUint16(o + 23, s.vehicle, true);
+    v.setUint8(o + 25, s.down ?? 0);
+    v.setUint8(o + 26, Math.min(255, s.spare ?? 0));
+    v.setUint8(o + 27, s.cover ?? 0);
+    v.setInt8(o + 28, s.lean ?? 0);
     o += SELF_BYTES;
     const countAt = o;
     o += 2; // entity and removed counts, filled in below
@@ -268,7 +329,10 @@ export class SnapshotEncoder {
       }
       if (mask & Change.Yaw) v.setUint8(o++, qyaw);
       if (mask & Change.Pitch) v.setInt8(o++, qpitch);
-      if (mask & Change.Flags) v.setUint8(o++, e.flags);
+      if (mask & Change.Flags) {
+        v.setUint16(o, e.flags, true);
+        o += 2;
+      }
       if (mask & Change.Hp) v.setUint8(o++, e.hp);
       base.x = qx;
       base.y = qy;
@@ -307,7 +371,24 @@ export class SnapshotEncoder {
       v.setInt8(o + 9, q.steer);
       v.setInt16(o + 10, q.speed, true);
       v.setUint16(o + 12, q.driver, true);
+      v.setUint8(o + 14, q.hp);
+      v.setUint8(o + 15, q.flags);
       o += VEHICLE_BYTES;
+      if (q.flags & HAS_SLIDE) {
+        v.setInt16(o, q.slide, true);
+        o += 2;
+      }
+      if (q.flags & HAS_PASSENGERS) {
+        v.setUint16(o, q.p1, true);
+        v.setUint16(o + 2, q.p2, true);
+        v.setUint16(o + 4, q.p3, true);
+        o += 6;
+      }
+      if (q.flags & HAS_HEIGHT) {
+        v.setInt16(o, q.y, true);
+        v.setInt16(o + 2, q.vy, true);
+        o += 4;
+      }
       carsWritten++;
     }
     for (let i = 0; i < vehicleRemovedCount; i++) {
@@ -336,11 +417,15 @@ export class SnapshotDecoder {
       vx: r.i16() * VELOCITY_UNIT,
       vy: r.i16() * VELOCITY_UNIT,
       vz: r.i16() * VELOCITY_UNIT,
-      flags: r.u8(),
+      flags: r.u16(),
       hp: r.u8(),
       weapon: r.u8(),
       ammo: r.u8(),
       vehicle: r.u16(),
+      down: r.u8(),
+      spare: r.u8(),
+      cover: r.u8(),
+      lean: r.i8(),
     };
     const count = r.u8();
     const removedCount = r.u8();
@@ -375,7 +460,7 @@ export class SnapshotDecoder {
       }
       if (mask & Change.Yaw) q.yaw = r.u8();
       if (mask & Change.Pitch) q.pitch = r.i8();
-      if (mask & Change.Flags) q.flags = r.u8();
+      if (mask & Change.Flags) q.flags = r.u16();
       if (mask & Change.Hp) q.hp = r.u8();
       entities.push(toEntity(id, q));
     }
@@ -398,7 +483,25 @@ export class SnapshotDecoder {
         steer: r.i8(),
         speed: r.i16(),
         driver: r.u16(),
+        hp: r.u8(),
+        flags: r.u8(),
+        y: 0,
+        vy: 0,
+        slide: 0,
+        p1: 0,
+        p2: 0,
+        p3: 0,
       };
+      if (q.flags & HAS_SLIDE) q.slide = r.i16();
+      if (q.flags & HAS_PASSENGERS) {
+        q.p1 = r.u16();
+        q.p2 = r.u16();
+        q.p3 = r.u16();
+      }
+      if (q.flags & HAS_HEIGHT) {
+        q.y = r.i16();
+        q.vy = r.i16();
+      }
       vehicles.push(vehicleOf(id, q));
     }
     const vehiclesRemoved: number[] = [];

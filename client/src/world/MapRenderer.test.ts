@@ -21,7 +21,7 @@ describe('vault doors in the map object', () => {
 
 describe('city boxes under the kit', () => {
   it('hides shells, kerbs, the city wall and the plain ground once the kit draws them, keeping bank walls', () => {
-    const city = mapById('city');
+    const city = mapById('city~outskirts=0');
     if (!city) throw new Error('no city');
     const root = buildMapObject(city);
     hideKitCovered(root);

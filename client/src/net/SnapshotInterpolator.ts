@@ -11,6 +11,9 @@ export interface Pose {
 export interface SampledPose extends Pose {
   /** Horizontal speed implied by the two samples blended, m/s (drives walk/run animation). */
   readonly speed: number;
+  /** The same as a vector, m/s: which way they are going. */
+  readonly vx: number;
+  readonly vz: number;
 }
 
 interface Sample {
@@ -78,9 +81,9 @@ export class SnapshotInterpolator {
     const first = this.samples[0];
     const last = this.samples.at(-1);
     if (!first || !last) return undefined;
-    if (time <= first.time) return { ...first.pose, speed: 0 };
+    if (time <= first.time) return { ...first.pose, speed: 0, vx: 0, vz: 0 };
     // Past the newest data: hold the last known pose rather than guessing.
-    if (time >= last.time) return { ...last.pose, speed: 0 };
+    if (time >= last.time) return { ...last.pose, speed: 0, vx: 0, vz: 0 };
 
     let i = this.samples.length - 1;
     while (i > 0 && (this.samples[i - 1]?.time ?? 0) >= time) i--;
@@ -99,6 +102,8 @@ export class SnapshotInterpolator {
       flags: t < 0.5 ? a.pose.flags : b.pose.flags,
       hp: t < 0.5 ? a.pose.hp : b.pose.hp,
       speed: span > 0 ? (Math.hypot(b.pose.x - a.pose.x, b.pose.z - a.pose.z) / span) * 1000 : 0,
+      vx: span > 0 ? ((b.pose.x - a.pose.x) / span) * 1000 : 0,
+      vz: span > 0 ? ((b.pose.z - a.pose.z) / span) * 1000 : 0,
     };
   }
 }

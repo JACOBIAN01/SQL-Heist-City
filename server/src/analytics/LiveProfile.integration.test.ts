@@ -129,7 +129,7 @@ describe.skipIf(!TEST_DATABASE_URL)('live profile, end to end (15.2, 15.6, 15.8)
 
     // On joining the student already gets a profile (empty).
     await until(() => json.some((m) => m.t === 'profile'));
-    send({ t: 'challenge_request', ref: 1, rewardKey: 'gun:pistol' });
+    send({ t: 'challenge_request', ref: 1, rewardKey: 'gun:smg' });
     await until(() => json.some((m) => m.t === 'challenge'));
     const issued = json.find((m) => m.t === 'challenge') as unknown as {
       result: { ok: boolean; challenge: { id: string } };

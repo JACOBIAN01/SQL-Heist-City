@@ -56,6 +56,14 @@
 | 36 | GTA scorecard gate | 🟨 |
 | 37 | Cheat code (owner's skip) | ✅ done (owner to set the real code) |
 | 39 | Visual identity: a crime-city look for the game, a formal admin | 🟨 built; waits for the owner's look at it |
+| 40 | GTA feel: Body and camera | 🟦 |
+| 41 | GTA feel: Cars | 🟨 |
+| 42 | GTA feel: Gunfights | 🟨 |
+| 43 | GTA feel: A living street | 🟨 |
+| 44 | GTA feel: Wanted level | 🟨 |
+| 45 | GTA feel: SQL as your phone | 🟨 |
+| 46 | GTA feel: Heists and opening | 🟨 |
+| 47 | GTA feel: Bigger world | 🟨 |
 
 ---
 ## Phase 0 — Docs & scaffold  ✅
@@ -682,3 +690,115 @@ Requested by the owner (2026-12-11): the whole game in a bold, sunlit, open-worl
 | 39.12 | Admin: page headers, tables, forms, badges, tabs, notices | every page uses them | ✅ one stylesheet for all pages: page header rule under the description, tables with sticky uppercase heads, hover rows and tabular figures, focus rings on every control, pill badges, underlined tabs (the duplicated tab rules are gone), fieldsets that scroll instead of widening the page |
 | 39.13 | Docs: `frontend.md` "Visual identity", `admin.md` "Look", credits | docs match what runs | ✅ frontend.md gains a Visual identity section and correct sky, bloom and palette lines; admin.md gains a Look section and the toggle moves to the sidebar; credits.md lists Oswald (OFL 1.1) |
 | 39.14 | Review: `npm run ci`, axe, phone and desktop checks of the game and admin | CI green; checked at 375 px and desktop | ✅ `npm run ci` green (PostgreSQL tests skip in a worktree); first load 3.5 MB of 8; game and all ten admin pages checked at 375 px and desktop; fixed on the way: the pop-up title on a phone and the health bar under the weapon slots; the admin bundle has no game font or tokens |
+
+---
+# GTA feel (Phases 40–47)
+Requested by the owner (2026-12-13): keep the systems, rebuild how the body, cars, fights and street respond. One High version for everyone, aimed at a laptop from 2020 or newer with 8 GB of memory. The owner asked for all eight phases back to back, so there is no approval stop between them; a phase whose code is done is 🟨 until it has been played.
+
+**Rules this changes:** basic actions are free of SQL (moving, driving, punching, stealing cars, and a weak starter pistol with one magazine). SQL still earns better guns, ammo, healing, vaults and hacks. Pedestrians can be knocked down, never killed. Nothing is copied from Rockstar: no logo, lettering, names, music or HUD layout. The school consent text and the rating answers must match before students play it.
+
+**Budgets (to be confirmed by 40.1):** start within 8 MB and stream up to about 50 MB more; up to 500 draw calls and 1.5 M triangles; 30 fps floor on the minimum laptop. Server budgets are unchanged.
+
+---
+## Phase 40 — Body and camera  🟦
+Walking, running, fighting and falling feel physical before anything is built on them.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 40.1 | Performance test on a typical student laptop (2020+, 8 GB) | frame rates recorded for a street, a bank and a firefight | ⛔ needs a typical student laptop from the owner |
+| 40.2 | Background loading: the game starts on the first 8 MB, the rest streams | play starts before the extra assets arrive | ✅ `BackgroundLoads`: one at a time once you are in the match, retried; bank furniture today, the new art of phases 41–47 as it lands |
+| 40.3 | Computer check before joining | a weak computer or software rendering is warned about, never blocked | ✅ `judgeComputer`: a note in the menu beside Practice; nobody is kept out |
+| 40.4 | Camera and body presentation out of `main.ts` | same behaviour, own classes with tests | ✅ `OwnBody`, `CameraFeel`, `ChaseCamera` and `OwnCar`, each with tests |
+| 40.5 | Free camera | the mouse circles the character without turning it | ✅ the mouse circles a standing player (`BodyFacing`) |
+| 40.6 | Natural running: the body turns to where it runs; sprint in any direction | S runs toward the camera | ✅ the body turns and leans to where it runs, for you and everyone else; sprint works in every direction |
+| 40.7 | Aiming stance: the body faces the crosshair | others see the same stance | ✅ `Flag.Aiming` (protocol 6) shows others the stance; the chest stays on the crosshair while the legs step sideways or back (`legsFor`) |
+| 40.8 | Weight: turning, leaning, jump start and landing | starts, stops and landings read as physical | ✅ turning weight, lean and a landing animation; no separate jump start |
+| 40.9 | Vaulting low walls and ledges | client and server agree under simulated lag | ✅ in the shared movement step (`ledgeAhead`), so both sides agree; ledges up to 1.6 m |
+| 40.10 | Hit reactions and deaths; bodies stay for a while | nobody vanishes when killed | ✅ a flinch on every hit; `FallenBodies` keeps up to eight bodies for 20 s |
+| 40.11 | Knockdowns from cars, explosions and long falls | you tumble, then get up | ✅ cars, running punches, falls of 4 m, explosions, being pulled or jumping out of a car |
+| 40.12 | Punching, free of SQL | the server decides every hit | ✅ `combat.melee`, judged by the server; a running punch knocks down |
+| 40.13 | Starter pistol with one magazine | everyone spawns able to defend themselves | ✅ holstered pistol, 12 rounds, every life; none in the tutorial |
+| 40.14 | Camera punch: recoil, shake, sprint view | softened by "less motion" | ✅ `CameraFeel`: recoil, shake, wider view at a sprint; 15% of it with less motion |
+| 40.15 | Playtest with five or more people | most say moving and fighting feel like GTA | ⛔ needs players |
+
+---
+## Phase 41 — Cars  🟨 (done, not yet played by a group)
+Driving is fun with no goal at all.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 41.1 | Sideways grip: handbrake drifts and weight | same result on client and server | ✅ `grip` in the shared car step: the handbrake or too much speed in a turn lets the car slide; checked in the game |
+| 41.2 | Chase camera: free look, speed-based view, shake | mouse looks around while driving | ✅ `ChaseCamera`: the mouse looks round, the view swings back when left alone; further back and wider with speed |
+| 41.3 | Tyre smoke, skid marks, exhaust and sparks | drawn locally, at budget | ✅ `CarEffects` and `StreetEffects`: three pooled draw calls, nothing sent |
+| 41.4 | Car damage, smoke, fire and explosions | server-owned health; an explosion hurts those near it | ✅ `CarSystem`: crashes and bullets take car health, at 0 it burns 5 s and blows up; a wreck is replaced after 40 s |
+| 41.5 | Passengers | a squad fits in one car | ✅ squad-mates take the free seats (4, or 2 in a sports car or on a bike) |
+| 41.6 | Shooting from cars | drivers and passengers can fire, server-judged | ✅ pistol and SMG out of the window, wider on the move; a car stops bullets |
+| 41.7 | Carjacking and bailing out at speed | traffic cars can be taken; jumping out hurts | ✅ strangers are pulled out below 5 m/s; jumping out above 4 m/s throws and hurts |
+| 41.8 | Motorbikes | a fast, fragile two-wheeler | ✅ built in code (the car pack has none); its rider is in plain sight and thrown off in a crash |
+
+---
+## Phase 42 — Gunfights  🟨 (done, not yet played by a group)
+Every shot lands with weight.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 42.1 | Impacts: dust, sparks, bullet marks and shell casings | drawn locally, pooled | ✅ `Gunfire`: holes, dust, sparks and brass from the shots already sent; checked in the game |
+| 42.2 | Cover: snap to walls and cars, lean out to fire | client and server agree | ✅ in the shared movement step (`sim/cover.ts`), carried in two bytes; checked in the game |
+| 42.3 | Weapon wheel | one key holds every gun | ✅ `WeaponWheel` on E (hold), LB on a controller, a tap on touch |
+| 42.4 | Aim assist for gamepad and touch | off for mouse | ✅ `AimAssist`: controller and touch only, can be switched off |
+| 42.5 | Reloading | a magazine runs out and is changed | ✅ R or an empty magazine; the server counts the time; an earned gun brings one spare magazine |
+
+---
+## Phase 43 — A living street  🟨 (done, not yet played by a group)
+The city reacts to you.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 43.1 | Animated pedestrians | people, not boxes, at budget | ✅ the bodies of the players, animated from a texture of poses worked out once at load (idle, walk, run, fall, at the wheel); one draw call per kind of body, box figures beyond 60 m or before the bodies load |
+| 43.2 | Pedestrians react: dive, flee, shout, get knocked down; they never die | the server owns nothing about them but the rule | ✅ they run from shots and blasts, dive from cars coming at them, go down to fists, bullets and bumpers, then always get up and run; a shout you can hear. Each client makes its own crowd; the server knows nothing of it |
+| 43.3 | Visible drivers in traffic | no car drives itself to the eye | ✅ you see into cars (half the window's pixels are left out, so no sorting), with a driver in every one that moves; taking a traffic car throws its driver onto the road |
+| 43.4 | Street lights, trees, signs, benches and shopfronts | each district reads as a place | ✅ lamps that light the road at night, trees, benches, bins, hydrants, crates, stalls, newspaper boxes, awnings and lit signs, chosen by district from the city's seed; one draw call per kind; cars knock them over and they stand again when nobody is near |
+
+---
+## Phase 44 — Wanted level  🟨 (done, not yet played by a group)
+Escaping the police is a chase.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 44.1 | Police cars with lights and sirens | officers arrive driving | ✅ officers come in police cars that drive themselves over the street grid with the same commands and physics as a player's car, pull up and get out; in a car chase they follow and the one beside the driver shoots. Their cars can be taken |
+| 44.2 | Search area: break the line of sight, then stay out of the circle | the circle shows on the minimap | ✅ the police go by where they last saw you, shown as a circle on both maps; outside it and unseen a star goes every 15 s, hiding inside takes four times as long |
+| 44.3 | Witnesses call crimes in | an unseen crime earns no star | ✅ guards and officers report at once, anybody else needs 4 s to call and can be stopped; in the open street somebody always sees, inside a block only who can really see you. Taking a car counts only in front of an officer or guard |
+| 44.4 | Arrests | a stopped player can be busted | ✅ standing still (or lying) next to an officer for 2.5 s: guns and half the cash are gone, you start again at the hospital; at one star officers never shoot |
+| 44.5 | Spike strips and a helicopter at five stars | both can be escaped | ✅ spikes before the roadblock flatten tyres (half the speed, half the grip) and leave room at the kerb; the helicopter searches with a light, loses you under a roof and is slower than a car |
+
+---
+## Phase 45 — SQL as your phone  🟨 (done, not yet played by a group)
+A query feels like a hack, not a form.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 45.1 | The phone: Contacts, Jobs, Map, Hack, Shop and more behind one key | most hotkeys become apps | ✅ P takes out the phone: 15 apps (Hack, Map, Jobs, Contacts, Shop, Messages, Skills, Clothes and more), worked with the arrows and Enter, by mouse or by touch. The eleven screens that had a key of their own no longer need one; a player can still set one |
+| 45.2 | Walk with the phone open | the character holds it; the world stays in view | ✅ you walk and look round with the phone out; your character holds it, and so does everybody who has a question open, for all to see. While the question panel is open the view slides over, so the street stays centred in the free part |
+| 45.3 | A solved query does something you can see | a door blows, lights go out | ✅ a vault lock cuts the power to the block, the last one blows out of the door and shakes the view; guns and ammo come by drone; healing glows. Everybody near sees it |
+| 45.4 | Key hints shown only when useful | no wall of text at the start | ✅ the wall of keys is gone: one short tip at a time when it applies, twice at most, never after you did it. What F does is a small key cap at the lower edge |
+
+---
+## Phase 46 — Heists and opening  🟨 (done, not yet played by a group)
+The first minute and the last feel like a film.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 46.1 | Opening: a getaway already under way | a new player acts within ten seconds | ✅ a new player starts at the wheel of a moving car with $1,500, one star and a safehouse to reach (once per player, five at a time); anybody in the middle of something, or who comes back, does not |
+| 46.2 | Big moment cards in our own words and art | heist done, downed, caught | ✅ cards in our own words and drawings for the getaway, the cash out of the vault, the score banked, the police lost, an arrest, a driver's cut and a landed jump; the street goes grey while you are down |
+| 46.3 | Crew roles in a heist, with a getaway driver | a squad splits the job | ✅ every member of a squad is told their part from the first lock on; a mate who drives the crew home is paid 15 % of the take on top |
+
+---
+## Phase 47 — Bigger world  🟨 (done, not yet played by a group)
+Room to drive, once driving is fun.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 47.1 | Larger map with a highway | server tick and network budgets hold | ✅ every street runs out to a four-lane highway ring with its own traffic and police; the world is 600 m across. Server tick 0.65 ms mean at 100 players (budget 15), 2.4 KB/s per client (budget 4) |
+| 47.2 | Waterfront and hills | the edge of the city is a place | ✅ a beach, a pier and the sea to the south, hills to climb on the other three sides, trees, lamps and benches; on both maps |
+| 47.3 | Stunt ramps and jumps | landing one is rewarded | ✅ eight ramps; each pays once a round for a clean landing, all eight pay extra |
+| 47.4 | Final pass: full checks, performance, docs | CI green; budgets recorded | ✅ every CI step passes locally (3,057 tests, lint, types, questions, build) and all 8 browser tests; first load 3.6 MB (budget 8), tick 0.65 ms at 100 players and 2.5 ms at 200 (budget 15), 60 fps with up to 180 draw calls and 280,000 triangles. The bots are lighter than people, and no student laptop has been tried: see 40.1 |

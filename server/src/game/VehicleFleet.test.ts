@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_VEHICLE_SETTINGS, mapById, type GameMap } from '@heist/shared';
+import { createVehicle, DEFAULT_VEHICLE_SETTINGS, mapById, type GameMap } from '@heist/shared';
 import { VehicleFleet } from './VehicleFleet';
 
 const open: GameMap = {
@@ -64,6 +64,6 @@ describe('VehicleFleet', () => {
     car.driver = 9;
     fleet.reset();
     expect(car.driver).toBe(0);
-    expect(car.state).toEqual({ x: 0, z: 0, yaw: 0, speed: 0, steer: 0 });
+    expect(car.state).toEqual(createVehicle(0, 0));
   });
 });

@@ -24,9 +24,17 @@ const HOLD: Readonly<Record<number, Action>> = {
   6: 'aim',
   7: 'fire',
   10: 'sprint',
+  12: 'reload',
 };
-const PULSE: Readonly<Record<number, Action>> = { 2: 'use', 3: 'tasks', 9: 'settings', 13: 'map' };
-const SCOREBOARD = 8;
+const PULSE: Readonly<Record<number, Action>> = {
+  2: 'use',
+  3: 'tasks',
+  5: 'cover',
+  9: 'settings',
+  13: 'map',
+};
+/** Held buttons that open something for as long as they are down. */
+const SHOW: Readonly<Record<number, Action>> = { 4: 'wheel', 8: 'scoreboard' };
 const PREV_GUN = 14;
 const NEXT_GUN = 15;
 
@@ -80,8 +88,10 @@ export class GamepadAdapter {
       if (edge(Number(n))) this.actions.trigger(action);
     if (edge(PREV_GUN)) this.cycleGun(-1);
     if (edge(NEXT_GUN)) this.cycleGun(1);
-    if (now.has(SCOREBOARD) !== this.down.has(SCOREBOARD))
-      this.actions.setHeld('scoreboard', now.has(SCOREBOARD));
+    for (const [n, action] of Object.entries(SHOW)) {
+      const on = now.has(Number(n));
+      if (on !== this.down.has(Number(n))) this.actions.setHeld(action, on);
+    }
     this.down = now;
   }
 
@@ -90,7 +100,8 @@ export class GamepadAdapter {
     if (this.down.size === 0) return;
     this.target.setStick(0, 0);
     for (const action of Object.values(HOLD)) this.target.setActionHeld(action, false);
-    if (this.down.has(SCOREBOARD)) this.actions.setHeld('scoreboard', false);
+    for (const [n, action] of Object.entries(SHOW))
+      if (this.down.has(Number(n))) this.actions.setHeld(action, false);
     this.down = new Set();
   }
 }

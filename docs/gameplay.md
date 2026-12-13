@@ -3,10 +3,10 @@
 All numbers are **defaults**; each lives in `settings` (admin-editable).
 
 ## Premise
-An empty city, 100 students, 5 banks. The only way to do anything is to out-think the lock — in SQL — while everyone else is trying to shoot you.
+An empty city, 100 students, 5 banks. Moving, driving and fists are free; everything worth having is behind a lock you out-think in SQL, while everyone else is trying to shoot you.
 
 ## Match
-100 players (60–200 configurable), 15-minute rounds, random street spawns, unarmed, 100 HP, 5 s spawn protection. **Win:** highest **banked** cash at the end (early end if all 5 vaults emptied). Late join in first 3 minutes.
+100 players (60–200 configurable), 15-minute rounds, random street spawns, a holstered pistol with one magazine, 100 HP, 5 s spawn protection. **Win:** highest **banked** cash at the end (early end if all 5 vaults emptied). Late join in first 3 minutes.
 
 ## Banks
 | Bank | Floors | Tier | Vault loot |
@@ -60,10 +60,26 @@ Hitscan, headshot ×2. Guns are earned **per life**.
 
 **Tuning:** all of it is in `shared/config/combat.ts` and editable by admins (Settings → Guns, settings key `combat`; stored guns override the defaults one field at a time). Matches pick changes up at their next round and send every client the new numbers.
 
-> **Sandbox map:** on the sandbox yard everyone still holds the rifle with unlimited ammo (`sandboxWeapon`); heist maps (`unarmedStart`) start everyone unarmed. Magazines are finite there: each shot spends a round (a shotgun blast one, all pellets), an empty gun clicks, and `ammo:refill` fills the held gun's magazine; guns are lost on death. Respawn is 5 s at 50 HP with 5 s protection, all from `shared/config/combat.ts`.
+> **Sandbox map:** on the sandbox yard everyone still holds the rifle with unlimited ammo (`sandboxWeapon`); heist maps (`unarmedStart`) start every life with fists and a holstered starter pistol (`starterWeapon`, one magazine, number key 1; the tutorial gives none, it teaches earning the first gun). Magazines are finite there: each shot spends a round (a shotgun blast one, all pellets), an empty gun clicks, and `ammo:refill` fills the held gun's magazine; guns are lost on death. Respawn is 5 s at 50 HP with 5 s protection, all from `shared/config/combat.ts`.
+
+**Fists (40.12):** with nothing in hand, Fire punches: 14 damage to the nearest person within 1.8 m in a 90° swing, at most every 0.45 s, through no wall. Thrown at a run it also knocks them down. The server decides every hit (`combat.melee`). The number of the gun in hand puts it away.
+
+**Magazines (42.5):** a gun you earn brings one spare magazine (`spareMagazines`); the starter pistol brings none. R changes it, and so does pulling the trigger on an empty one. It takes `reloadSec` of the gun (1.2 s pistol to 2.8 s sniper), counted by the server; putting the gun away loses a half-done change. Rounds left in the old magazine go back in reserve. `ammo:refill` fills the magazine and the spare.
+
+**Cover (42.2):** Q puts your back to the wall, counter or parked car within reach (1.3 m); Q again, jumping or walking away leaves it. You slide along it (`movement.coverSpeed`) and stop where it ends. Behind something low you crouch, and stand up to aim or fire; behind something high you lean round the end, if you are at one. It is part of the shared movement step (`sim/cover.ts`), so a bullet that misses you on your screen misses you on the server.
+
+**Weapon wheel (42.3):** hold E, point, let go. Guns you have not earned are there too, dimmed. The number keys and the mouse wheel still work.
+
+**Where bullets land (42.1):** dust and a hole in walls and roads, sparks off cars, a puff of cloth off people (no blood), brass on the ground. All of it is made by each client from the shots it already hears about (`Gunfire`).
+
+**Help with aiming (42.4):** on a controller or a touch screen the view turns at half speed over somebody in sight and, with the gun up, drifts toward them slightly while the stick moves. A mouse never gets any. Settings → Controls switches it off.
+
+**Off your feet (40.11):** a car at run-over speed, a running punch or a fall of about 4 m or more throws you down: you slide, cannot move or shoot, and are up again after 1.6 s (`movement.downSeconds`). It is part of the shared movement step, so your own screen and the server agree.
+
+**Vaulting (40.9):** jumping while moving at a ledge up to 1.6 m (`movement.vaultHeight`) carries you just over its top, if there is room to stand.
 
 ## Death & respawn
-Drops carried cash as a bag; respawn at the hospital (`respawns` on the map, one bed per spot) after 5 s with 50 HP, unarmed; banked cash and vault progress kept. The 5 s spawn protection ends the moment its owner fires (no shooting from behind it). Kill bonus (`killBonus`, default $2,000, setting) goes to the killer's pocket, on top of whatever the victim drops.
+Drops carried cash as a bag; respawn at the hospital (`respawns` on the map, one bed per spot) after 5 s with 50 HP and the starter pistol; banked cash and vault progress kept. The 5 s spawn protection ends the moment its owner fires (no shooting from behind it). Kill bonus (`killBonus`, default $2,000, setting) goes to the killer's pocket, on top of whatever the victim drops.
 
 ## Cash flow
 Carrying: visible bag, −10% speed per $100k (cap −30%). **Banking** at one of 3 safehouses (4 s interaction, interrupted by damage). Scoreboard shows banked cash and kills.
@@ -81,6 +97,7 @@ Tier 1 ≈ 30–60 s, tier 5 ≈ 4–6 min. Admin analytics show real medians; t
 **Physics:** `stepVehicle` (`shared/src/sim/vehicle.ts`) is shared and deterministic like `stepBody`, so the server can own cars in 8.8 and clients can predict them.
 - **Steering:** a bicycle model: yaw rate = speed · tan(wheel angle) / wheelbase. The wheels turn toward the stick at `steerSpeed`, and the full lock shrinks to `highSpeedSteer` at top speed.
 - **Pedals:** pressing against the motion brakes first, then drives the other way. Coasting slows the car; Jump is the handbrake.
+- **Sliding (41.1):** the tyres can take away `grip` m/s² of sideways speed; a turn that asks for more, or the handbrake above 4 m/s (`slideGrip`), lets the car slide, its nose swinging round faster. Within the grip a car simply follows its nose.
 - **Collision:** the car's footprint (an oriented rectangle) is pushed out of map boxes by the separating-axis test.
   - Boxes lower than 0.3 m (kerbs) are driven over.
   - A head-on hit bounces the car back with `bounce` × its speed.
@@ -95,17 +112,20 @@ Tier 1 ≈ 30–60 s, tier 5 ≈ 4–6 min. Admin analytics show real medians; t
 | sedan | 20 m/s (72 km/h) | 7 m/s² | 16 m/s² | 0.6 rad | 4.2 × 1.8 m |
 | sports | 26 m/s | 10 | 20 | 0.55 | 4.0 × 1.85 |
 | suv | 17 m/s | 6 | 14 | 0.6 | 4.2 × 2.1 |
+| motorbike | 29 m/s | 12 | 20 | 0.6 | 2.1 × 0.8 |
 
-**Models:** Quaternius *Cars* (CC0): NormalCar1/2, Taxi and Cop are sedans; SportsCar and SportsCar2 are sports; SUV is an SUV (`CAR_KIND`, client). The pack has no motorbike, which 8.9 must find or build.
+**Models:** Quaternius *Cars* (CC0): NormalCar1/2, Taxi and Cop are sedans; SportsCar and SportsCar2 are sports; SUV is an SUV (`CAR_KIND`, client). The pack has no motorbike, so it is built from simple shapes in code (`motorbike.ts`); about one parking space in seven holds one.
 
 **Getting in and out (8.8):** every car belongs to the server.
 - **Parked cars:** the city parks about 50 cars along the kerbs (`parkedCarChance` per slot, facing the traffic on that side, clear of the lane spawns). They are back in their spots at the start of each round.
-- **Driving:** F next to an empty car (within 1.6 m of its body) gets in; F again gets out, if the car is going no faster than 4 m/s and there is room by a door, behind or in front. While you drive, your movement input drives the car on the server, and your client predicts it (`PredictedVehicle`, reconciled each snapshot like on foot).
-- **The driver:** sits in the car. Other players do not see the body, but bullets still find it; you cannot shoot or use a lift, vault or safehouse from the wheel. Dying or leaving frees the car, which rolls to a stop.
+- **Driving:** F next to an empty car (within 1.6 m of its body) gets in; F again gets out where there is room by a door, behind or in front. F at a car the city or a stranger drives takes it: below 5 m/s (`jackMaxSpeed`) the driver is pulled out onto the road. F at a squad-mate's car takes the next free seat. Getting out above 4 m/s is jumping out: you are thrown along the road and lose `bailDamage` health per m/s over it. While you drive, your movement input drives the car on the server, and your client predicts it (`PredictedVehicle`, reconciled each snapshot like on foot).
+- **The driver:** sits in the car. Other players do not see the body, but bullets still find it, weakened by the door (`damage.occupantShare`). From any seat you can fire a pistol or an SMG (`driveBy`), 1.6 times less accurately; you cannot use a lift, vault or safehouse from the wheel. Dying or leaving frees the car, which rolls to a stop.
 - **Crashes:** cars shove each other: a head-on hit bounces the moving car back and pushes the other.
+- **Damage (41.4):** a car has hit points. Losing more than 5 m/s in a knock, and bullets, take some; it smokes below 45 %, and at none it burns for 5 s and blows up. The blast hurts and throws everybody within 8 m who is not behind a wall, damages the cars beside it, and counts as the doing of whoever last hurt the car. Nobody sits through it. A wreck is replaced by a new car at its parking spot after 40 s, once nobody is near. All of it is `VehicleSettings.damage`, decided by the server (`CarSystem`).
+- **Motorbikes (41.8):** the fastest thing on the street with the least health; a crash of 9 m/s or more throws everybody off.
 - **Drawing:** a car standing still is drawn as one merged mesh (one draw call); a moving one has steering and rolling wheels. Cars further than 110 m are not drawn.
 
-Cars are solid to people on foot: after each movement step a body is pushed out of any car footprint it overlaps (`pushBodyOutOfCars`, shared by the server and client prediction), losing the speed it had into the car. A car rolling into someone shoves them aside, never into a wall (that push is skipped). Bodies on an upper floor (y ≥ 1.4 m) ignore cars. Not yet: running people over (no damage from cars) and car damage.
+Cars are solid to people on foot: after each movement step a body is pushed out of any car footprint it overlaps (`pushBodyOutOfCars`, shared by the server and client prediction), losing the speed it had into the car. A car rolling into someone shoves them aside, never into a wall (that push is skipped). Bodies on an upper floor (y ≥ 1.4 m) ignore cars. 
 
 ## Hearing (Phase 8.10)
 Sound is information. Gunshots carry 220 m and stay loud for 18 m, so a fight is heard streets away and roughly where it is. Footsteps carry only 28 m, and crouching makes them a third as loud: sneaking up works. A cracked vault lock rings that bank's alarm for 18 s, out to 160 m, which tells everyone nearby that a vault is being worked. All of these numbers are in `shared/src/config/audio.ts`. Design and code: frontend.md "Audio".
@@ -218,9 +238,33 @@ A class picks a **mode**; a mode is only settings (`modes` in the admin): which 
 - **Smash and Grab** — five minutes, one bank (the lowest the class has open), two locks per vault, a short overtime.
 - **SQL Quick Draw** — one against one. Students wait in a queue and are paired; after a short countdown both get *the same question* (from the class's released set, quick ones, no hints). The first correct answer wins the draw — a shot, counted as a kill — and the duel goes to whoever wins more than half of five draws. Nobody solving a draw in time scores for nobody; a student who leaves forfeits. There is no cash and no vault in this mode.
 
-## Police and the wanted level (Phase 29.4)
+## Police and the wanted level (Phases 29.4 and 44)
 
-Cracking a lock, killing a player, a bank guard or an officer earns stars (`heist.police.crimeStars`, up to `maxStars`). Each star sends `perStar` officers, who appear out of sight 45–85 m away, follow the streets and shoot on sight; from `roadblockFromStars` two officers also block the street ahead. Stay out of every officer's sight for `escapeSeconds` to lose a star; at zero they go home. Dying, leaving or a new round clears it. Tutorial and duel rooms have no police. All numbers are settings.
+**Crimes.** Cracking a lock, killing a player, a bank guard or an officer, and taking somebody's car earn stars (`heist.police.crimeStars`, up to `maxStars`). The bank's alarm and a fallen officer's radio report themselves. Everything else needs a **witness** (44.3): a guard or officer who can see you reports it at once; anybody else needs `callSeconds` to make the call, and a witness brought down before that never does. In the street there is always a passer-by; inside a block, in a building or on a roof only the people who can really see you count. Taking a car is a crime only in front of a guard or an officer.
+
+**They arrive driving (44.1).** Each star is `perStar` officers, up to `officersPerCar` to a patrol car that appears out of sight 45–85 m away. An officer at the wheel sends the same commands as a player's client, so the car obeys the same physics; it keeps to the right, passes what stands in its way, pulls up near you and the officers get out. If you drive off they follow, and the one beside the driver shoots. Their cars can be taken.
+
+**Getting away (44.2).** The police know only what they have seen. Out of sight, they search a circle round where they last saw you (`searchRadius`, wider with each star), drawn on both maps, and the stars go dim. Outside it, every `escapeSeconds` takes a star; hiding inside works too but takes four times as long (`hidingShare`). At none they go home. Dying, leaving or a new round also clears the record.
+
+**Arrest (44.4).** Below `shootFromStars` (two) officers never shoot. Standing still, or lying on the road, within reach of one for `arrestSeconds` is an arrest: the police keep your guns and `arrestCashShare` of the cash you carry, an open question is over, and you start again at the hospital. Walking off breaks it. It is milder than dying, where all of the cash is dropped.
+
+**The top levels (44.5).** From `roadblockFromStars` officers block the street ahead; from `spikesFromStars` a strip of spikes lies before them: a car that drives over it goes on with flat tyres, at half the speed and grip. It leaves room at the kerb. From `helicopterFromStars` a helicopter searches with a light (two over the city at most): a roof hides you from it, and a car outruns it.
+
+Tutorial and duel rooms have no police. All numbers are settings.
+
+## The phone (Phase 45)
+
+**P** takes out your phone. Every screen that is not needed in a fight is an app on it: Hack (the question list, also on Tab), Map (also M), Jobs, Contacts (your squad), Shop (prices; buying still needs a counter), Messages (the story), Skills, Clothes, Me, City DB, Records, League, Chips, Replay and Settings. The arrows and Enter work it, so you keep walking and looking round. A screen can still be given a key in Settings → Controls.
+
+**Seen by all.** Whoever has the phone's question open holds it in both hands (`Flag.Phone`, set by the server). They are a good target, and you are when you do. While the question panel is open the picture slides over, so the street stays centred in what is left of the window.
+
+**Right answers show (45.3).** A cracked vault lock cuts the power: lamps, windows and the bank go dark within 52 m for 5 s, 11 s for the last lock, which also blows sparks and dust out of the door. Guns and ammo are dropped by a drone, healing glows green. It is a show only: the server gives the reward the moment the answer is right.
+
+**Tips (45.4).** One short line at a time, when it applies (hurt, driving, armed, carrying cash, wanted), at most twice each and never after you have done it.
+
+## The street (Phase 43)
+
+About 300 passers-by walk the sidewalks (`atmosphere.crowd`). They run from shots and explosions, jump out of the way of cars, and go down to a bumper, a bullet or a fist; they always get up and run. Nobody dies. Each client makes its own crowd, so they are no part of the match: nothing about them is sent, and they cannot be used to hide from or win against anybody. You can see the driver of every moving car, and taking one throws its driver onto the road. Lamps, trees, benches, stalls, awnings and signs differ by district. A car sends them flying; they are for the eye only, so they never stop a car or a bullet.
 
 ## Weather (Phase 29.5)
 
@@ -279,6 +323,26 @@ Once you carry the vault's cash, the police guess you will run for the nearest s
 ## The payout (Phase 31.4)
 
 When you bank a vault's cash, a payout screen shows what it was made of (vault cash, ghost and intel bonuses, loud-lock bonuses), what you banked, and the mastery XP you earned (more for a higher bank and for a ghost job). If you die on the getaway, it shows the take you lost.
+
+## The opening (Phase 46.1)
+
+Somebody new does not start at a spawn point but in the middle of a getaway: at the wheel of a sports car already doing 12 m/s, with $1,500, one star and the nearest safehouse marked. The client asks for it once, at the first click or key; the server grants it when the player has nothing yet, the street ahead is clear and fewer than five others are doing the same (`heist.opening`). Story scenes wait until it is over.
+
+## A heist as a crew (Phase 46.3)
+
+From the first lock on, each member of a squad is told their part in one line, by role: the hacker opens, the enforcer holds the room, the lookout watches the street, the driver waits at the marked door. It is advice: anybody may do anything. If a squad-mate drives whoever carries the take, and it is banked within 90 s of the ride, the driver gets 15 % of it on top (`heist.crew`).
+
+## Big moments (Phase 46.2)
+
+A wide card, one at a time, for the few things worth it: the getaway, the cash coming out of the vault, the score banked, the police lost from two stars or more, an arrest, a driver's cut, a landed jump. While you are down the street goes grey.
+
+## Round the city (Phase 47)
+
+Every street runs on past the last block to a four-lane highway ring. South of it lie a promenade, a beach with a pier, and the sea; on the other sides hills rise to about 14 m, with a fence at the edge of the world. Cars and people climb them; a car that leaves the ground flies, and leans as it lands. `city.outskirts` sets how far the world goes on (134 m by default; 0 gives the old walled city, and a map can ask for it as `city~outskirts=0`).
+
+Traffic drives the highway at 15 m/s without stopping; whoever comes from a street waits for a gap. Cars that nobody is near join the road again in the haze where players are, so a few dozen keep every street busy. Police cars come from the highway too.
+
+**Jumps (47.3):** eight wooden ramps stand about, marked on both maps. Landing one at the wheel, straight and in one piece, at least 8 m on, pays $400 once a round per ramp, and $2,500 more for the last of the eight (`heist.stunts`). At full speed a sedan flies about 35 m.
 
 ## The story (Phase 32.2)
 

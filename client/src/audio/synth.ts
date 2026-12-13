@@ -24,6 +24,9 @@ export const SOUND_NAMES = [
   'hit',
   'hurt',
   'crash',
+  'explosion',
+  'skid',
+  'shout',
   'cash',
   'bank',
   'engine',
@@ -42,6 +45,7 @@ export type SoundName = (typeof SOUND_NAMES)[number];
 /** Sounds made to repeat seamlessly (engines, wind, sirens, alarms). */
 export const LOOPS: ReadonlySet<SoundName> = new Set([
   'engine',
+  'skid',
   'wind',
   'rain',
   'radio-1',
@@ -547,6 +551,60 @@ function alarm(): Float32Array {
   return normalise(out.slice(loop), 0.45);
 }
 
+/** A car going up: a deep thump, a long dirty roar, and bits coming down. */
+function explosion(rng: Rng): Float32Array {
+  const out = samples(1.4);
+  mixInto(out, envelope(sweep(out.length, 95, 28, 0.35), 0.003, 0.3), 1.2);
+  mixInto(out, envelope(lowpass(noise(out.length, rng), 420 * vary(rng, 0.2)), 0.004, 0.32), 3.2);
+  mixInto(out, envelope(lowpass(noise(out.length, rng), 3800), 0.001, 0.07), 1);
+  for (let i = 0; i < 6; i++) {
+    const at = 0.3 + rng() * 0.8;
+    const ring = bandpass(noise(out.length, rng), 900 + rng() * 2200, 25);
+    mixInto(out, envelope(ring, 0.001, 0.05, at), 0.5);
+  }
+  return normalise(saturate(out, 1.6), 0.95);
+}
+
+/** Tyres howling, half a second: two rough notes close together, with hiss under them. */
+function skid(rng: Rng): Float32Array {
+  const length = samples(0.5).length;
+  const out = new Float32Array(length);
+  const hiss = noise(length, rng);
+  mixInto(
+    out,
+    circular(hiss.slice(), (b) => bandpass(b, 880, 9)),
+    1,
+  );
+  mixInto(
+    out,
+    circular(hiss.slice(), (b) => bandpass(b, 1270, 12)),
+    0.7,
+  );
+  mixInto(
+    out,
+    circular(hiss.slice(), (b) => highpass(b, 2500)),
+    0.05,
+  );
+  return normalise(out, 0.4);
+}
+
+/** Somebody startled, a quarter of a second: a voice that jumps up and falls, through an open mouth. */
+function shout(rng: Rng): Float32Array {
+  const out = samples(0.22);
+  let turn = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / out.length;
+    turn += ((230 + 130 * Math.sin(Math.PI * Math.min(1, t * 1.3))) * TAU) / SYNTH_RATE;
+    // A buzz of harmonics, as vocal cords make.
+    out[i] = Math.sin(turn) + 0.6 * Math.sin(2 * turn) + 0.45 * Math.sin(3 * turn);
+  }
+  mixInto(out, noise(out.length, rng), 0.12);
+  const voice = new Float32Array(out.length);
+  mixInto(voice, bandpass(out.slice(), 850, 4), 1);
+  mixInto(voice, bandpass(out.slice(), 1250, 6), 0.8);
+  return normalise(envelope(saturate(voice, 1.4), 0.02, 0.12), 0.6);
+}
+
 /** How many variations of each sound: repeated sounds (steps, shots) vary so they never sound canned. */
 export const VARIANTS: Readonly<Record<SoundName, number>> = {
   'step-concrete': 4,
@@ -561,6 +619,9 @@ export const VARIANTS: Readonly<Record<SoundName, number>> = {
   hit: 1,
   hurt: 2,
   crash: 2,
+  explosion: 1,
+  skid: 1,
+  shout: 1,
   cash: 1,
   bank: 1,
   engine: 1,
@@ -590,6 +651,9 @@ const RECIPES: Readonly<Record<SoundName, (rng: Rng) => Float32Array>> = {
   hit: hitTick,
   hurt,
   crash,
+  explosion,
+  skid,
+  shout,
   cash: () => chime([1318.5, 1760], 0.07, 0.12, 0.4),
   bank: () => chime([1046.5, 1318.5, 1568, 2093], 0.075, 0.18, 0.8),
   engine,

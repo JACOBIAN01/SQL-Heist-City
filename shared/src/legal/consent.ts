@@ -4,7 +4,7 @@
  * (docs/legal/README.md); changing it means raising `CONSENT_VERSION`, which asks every class's
  * teacher to accept again.
  */
-export const CONSENT_VERSION = 1;
+export const CONSENT_VERSION = 2;
 
 export interface ConsentStatement {
   readonly id: string;
@@ -26,7 +26,7 @@ export const CONSENT_STATEMENTS: readonly ConsentStatement[] = [
   },
   {
     id: 'violence',
-    text: "I understand that the game is violent. Students' characters shoot each other with guns and run each other over in a cartoon-style city while solving SQL questions. There is no blood or gore, and no way to play without the shooting. The school has decided that this is suitable for the students in this class.",
+    text: "I understand that the game is violent. Students' characters shoot and punch each other, run each other over, take cars from people, blow cars up and run from the police in a cartoon-style city while solving SQL questions. People passing by can be knocked down; they always get up. There is no blood or gore, and no way to play without the shooting. The school has decided that this is suitable for the students in this class.",
   },
   {
     id: 'families',

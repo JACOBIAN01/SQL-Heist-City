@@ -1,8 +1,10 @@
 import type { Scene } from 'three';
 import type { EntityState, GameEvent, LookView } from '@heist/shared';
-import { Flag, WEAPON_IDS, weaponOfFlags } from '@heist/shared';
+import { Flag, RISE_STEPS, SIM_DT, WEAPON_IDS, weaponOfFlags } from '@heist/shared';
 import { SnapshotInterpolator } from '../net/SnapshotInterpolator';
+import { BodyFacing } from '../game/BodyFacing';
 import { createGun } from './GunModel';
+import type { RiderPose } from '../vehicles/RemoteVehicles';
 import type { CharacterFactory, CharacterRig } from './CharacterRig';
 
 interface Remote {
@@ -16,6 +18,10 @@ interface Remote {
   flags: number;
   hp: number;
   far: boolean;
+  readonly facing: BodyFacing;
+  alive: boolean;
+  /** Knocked off their feet, as last drawn. */
+  down: boolean;
 }
 
 /** Beyond this distance (m) from the camera a player is drawn with the light body… */
@@ -83,6 +89,11 @@ export class RemotePlayers {
     return this.looks.get(id);
   }
 
+  /** Which way a player's body faces as last drawn (rad). */
+  facingOf(id: number): number {
+    return this.remotes.get(id)?.facing.yaw ?? 0;
+  }
+
   nameOf(id: number): string {
     return this.remotes.get(id)?.name ?? this.names.get(id) ?? `Player ${id}`;
   }
@@ -121,6 +132,10 @@ export class RemotePlayers {
       this.remove(event.id);
     } else if (event.e === 'shot') {
       this.remotes.get(event.shooter)?.model.fired();
+      if (event.hit !== 'miss') this.remotes.get(event.target)?.model.flinch?.();
+    } else if (event.e === 'punch') {
+      this.remotes.get(event.by)?.model.punch?.();
+      this.remotes.get(event.target)?.model.flinch?.();
     }
   }
 
@@ -137,18 +152,41 @@ export class RemotePlayers {
     viewer?: { readonly x: number; readonly z: number },
     /** Players not drawn (drivers, inside their cars). */
     hidden?: ReadonlySet<number>,
+    /** Players on a motorbike: drawn, on its seat. */
+    riders?: ReadonlyMap<number, RiderPose>,
   ): void {
     for (const [id, remote] of this.remotes) {
       const delay = Math.max(baseDelayMs, remote.buffer.averageIntervalMs * 1.5);
       const pose = remote.buffer.sample(serverTimeMs - delay);
       if (!pose) continue;
       const alive = (pose.flags & Flag.Alive) !== 0;
-      remote.model.object.visible = alive && !hidden?.has(id);
-      remote.model.object.position.set(pose.x, pose.y, pose.z);
-      remote.position = { x: pose.x, y: pose.y, z: pose.z };
+      const seat = riders?.get(id);
+      const at = seat ?? pose;
+      remote.model.object.visible = alive && (seat !== undefined || !hidden?.has(id));
+      remote.model.object.position.set(at.x, at.y, at.z);
+      remote.model.ride?.(seat !== undefined);
+      remote.position = { x: at.x, y: at.y, z: at.z };
       remote.flags = pose.flags;
       remote.hp = pose.hp;
-      remote.model.object.rotation.y = pose.yaw;
+      const aiming = (pose.flags & Flag.Aiming) !== 0;
+      // Back from the dead somewhere else: face the new way at once instead of spinning round.
+      if (alive && !remote.alive) remote.facing.reset(pose.yaw);
+      if (alive && !remote.alive) remote.model.stand?.();
+      remote.alive = alive;
+      const down = alive && (pose.flags & Flag.Down) !== 0;
+      if (down !== remote.down) {
+        remote.down = down;
+        if (down) remote.model.collapse?.(true);
+        else remote.model.rise?.(RISE_STEPS * SIM_DT);
+      }
+      // On the ground they lie the way they fell.
+      if (!down)
+        remote.facing.update({ vx: pose.vx, vz: pose.vz, aimYaw: pose.yaw, aiming }, dtSeconds);
+      remote.model.object.rotation.y = remote.facing.yaw;
+      if (seat) remote.model.object.rotation.y = seat.yaw;
+      if (aiming) remote.model.raise();
+      remote.model.reload?.(alive && (pose.flags & Flag.Reloading) !== 0);
+      remote.model.phone?.(alive && (pose.flags & Flag.Phone) !== 0);
       remote.model.setAimPitch(pose.pitch);
       if (viewer) {
         const d = Math.hypot(pose.x - viewer.x, pose.z - viewer.z);
@@ -164,9 +202,11 @@ export class RemotePlayers {
       }
       remote.model.update(
         {
-          speed: pose.speed,
-          crouching: (pose.flags & Flag.Crouching) !== 0,
-          onGround: (pose.flags & Flag.OnGround) !== 0,
+          speed: seat ? 0 : pose.speed,
+          crouching: seat !== undefined || (pose.flags & Flag.Crouching) !== 0,
+          onGround: seat !== undefined || (pose.flags & Flag.OnGround) !== 0,
+          heading: seat ? 0 : remote.facing.heading,
+          lean: seat?.lean ?? remote.facing.lean,
         },
         dtSeconds,
       );
@@ -184,6 +224,9 @@ export class RemotePlayers {
       flags: 0,
       hp: 0,
       far: false,
+      facing: new BodyFacing(),
+      alive: true,
+      down: false,
     };
     const look = this.looks.get(id);
     if (look) model.setLook?.(look);

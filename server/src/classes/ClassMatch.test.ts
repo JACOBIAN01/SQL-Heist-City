@@ -63,6 +63,8 @@ describe('class match config', () => {
     const options = classTaskOptions(config());
     expect([...(options('heal:small').allowedQuestions ?? [])]).toEqual([11, 12]);
     expect([...(options('vault:bank-1:lock-1').allowedQuestions ?? [])]).toEqual([10]);
+    expect([...(options('intel:bank-1').allowedQuestions ?? [])]).toEqual([10]);
+    expect([...(options('job:race').allowedQuestions ?? [])]).toEqual([10]);
     expect(options('gun:rifle').allowedQuestions?.size).toBe(0);
     expect(options('mystery:x').allowedQuestions?.size).toBe(0);
   });
@@ -279,5 +281,25 @@ describe('a teacher’s own heist (34.5)', () => {
     };
     expect(scene.title).toBe('The library');
     expect(scene.lines[0]?.speaker).toBe('Mae');
+  });
+});
+
+describe('a class room is a whole game, not the tutorial', () => {
+  it('has the police, and the tutorial does not', () => {
+    const play = (extra: object) => {
+      const match = new Match({
+        map: mapById('city') as GameMap,
+        settings: { ...DEFAULT_MATCH_SETTINGS, sandboxDummies: 0 },
+        combat: DEFAULT_COMBAT_SETTINGS,
+        heist: DEFAULT_HEIST_SETTINGS,
+        ...extra,
+      });
+      const r = match.join(PROTOCOL_VERSION, 'A', new FakeConnection());
+      if (!r.ok) throw new Error('join failed');
+      match.heist.police.crime(r.player, 'lock');
+      return match.heist.police.starsOf(r.player);
+    };
+    expect(play({ classConfig: config() })).toBe(1);
+    expect(play({ taskOptions: () => undefined })).toBe(0);
   });
 });

@@ -20,6 +20,10 @@ export const ACTIONS = [
   'fire',
   'aim',
   'use',
+  'reload',
+  'cover',
+  'wheel',
+  'phone',
   'tasks',
   'scoreboard',
   'map',
@@ -34,6 +38,7 @@ export const ACTIONS = [
   'citydb',
   'leaderboard',
   'approach',
+  'shop',
   'review',
   'mute',
   'radio',
@@ -57,6 +62,10 @@ export const ACTION_LABELS: Readonly<Record<Action, string>> = {
   fire: 'Fire',
   aim: 'Aim',
   use: 'Use (lift, vault, car)',
+  reload: 'Reload',
+  cover: 'Take cover (toggle)',
+  wheel: 'Weapon wheel (hold)',
+  phone: 'Phone (every screen)',
   tasks: 'Open the task list',
   scoreboard: 'Scoreboard (hold)',
   map: 'Full map',
@@ -71,6 +80,7 @@ export const ACTION_LABELS: Readonly<Record<Action, string>> = {
   citydb: 'City database',
   leaderboard: 'Leanest-query leaderboard',
   approach: 'Stealth mode (toggle)',
+  shop: 'Shop prices',
   review: 'Review the round',
   mute: 'Mute sound',
   radio: 'Car radio (next station)',
@@ -82,7 +92,10 @@ export const ACTION_LABELS: Readonly<Record<Action, string>> = {
   weapon5: 'Gun 5',
 };
 
-/** `KeyboardEvent.code` values, or `Mouse0` (left), `Mouse1` (middle), `Mouse2` (right). */
+/**
+ * `KeyboardEvent.code` values, or `Mouse0` (left), `Mouse1` (middle), `Mouse2` (right). Screens
+ * without a key are apps on the phone (45.1); a player can still give them one.
+ */
 export const DEFAULT_KEYS: Readonly<Record<Action, readonly string[]>> = {
   forward: ['KeyW'],
   back: ['KeyS'],
@@ -94,23 +107,28 @@ export const DEFAULT_KEYS: Readonly<Record<Action, readonly string[]>> = {
   fire: ['Mouse0', 'KeyK'],
   aim: ['Mouse2'],
   use: ['KeyF'],
+  reload: ['KeyR'],
+  cover: ['KeyQ'],
+  wheel: ['KeyE'],
+  phone: ['KeyP'],
   tasks: ['Tab'],
   scoreboard: ['KeyB'],
   map: ['KeyM'],
-  profile: ['KeyP'],
-  skills: ['KeyJ'],
-  wardrobe: ['KeyU'],
-  contracts: ['KeyL'],
-  league: ['KeyH'],
-  squad: ['KeyG'],
-  collection: ['KeyY'],
-  story: ['KeyI'],
-  citydb: ['KeyT'],
-  leaderboard: ['KeyZ'],
+  profile: [],
+  skills: [],
+  wardrobe: [],
+  contracts: [],
+  league: [],
+  squad: [],
+  collection: [],
+  story: [],
+  citydb: [],
+  leaderboard: [],
   approach: ['KeyX'],
-  review: ['KeyV'],
+  shop: [],
+  review: [],
   mute: ['KeyN'],
-  radio: ['KeyR'],
+  radio: ['Period'],
   settings: ['KeyO'],
   weapon1: ['Digit1'],
   weapon2: ['Digit2'],
@@ -189,8 +207,10 @@ export const playerSettingsSchema = z.object({
     .object({
       deadzone: z.number().min(0.05).max(0.5).default(0.15),
       sensitivity: z.number().min(0.3).max(3).default(1),
+      /** Help with aiming on a controller or a touch screen; a mouse never gets any (42.4). */
+      aimAssist: z.boolean().default(true),
     })
-    .default({ deadzone: 0.15, sensitivity: 1 }),
+    .default({ deadzone: 0.15, sensitivity: 1, aimAssist: true }),
   touch: z
     .object({
       /** `auto` shows the controls on devices that report touch. */

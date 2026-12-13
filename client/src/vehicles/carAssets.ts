@@ -2,6 +2,7 @@ import type { MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { VehicleKind } from '@heist/shared';
 import { CarModel, createCarMaterial } from './CarModel';
+import { MOTORBIKE, motorbikeTemplate } from './motorbike';
 
 /** Which driving spec each car model uses (art → gameplay kind; the numbers live in VehicleSettings). */
 export const CAR_KIND: Readonly<Record<string, VehicleKind>> = {
@@ -12,6 +13,7 @@ export const CAR_KIND: Readonly<Record<string, VehicleKind>> = {
   SportsCar: 'sports',
   SportsCar2: 'sports',
   SUV: 'suv',
+  Motorbike: 'motorbike',
 };
 
 export interface CarAssets {
@@ -22,6 +24,8 @@ export interface CarAssets {
   /** The material for a car painted this colour (one per colour, shared by every car with it). */
   painted(color: number): MeshStandardMaterial;
   create(id: string): CarModel;
+  /** Burnt black: what is left after the fire. */
+  readonly burnt: MeshStandardMaterial;
 }
 
 /** Wraps loaded car templates (the children of the cars.glb scene) as a factory. Exported for tests. */
@@ -29,6 +33,10 @@ export function carAssetsFrom(scene: Object3D): CarAssets {
   const templates = new Map(scene.children.map((c) => [c.name, c] as const));
   const nightGlow = { value: 0 };
   const material = createCarMaterial(nightGlow);
+  const burnt = createCarMaterial({ value: 0 });
+  burnt.color.setHex(0x161616);
+  // Built in code: the car file has no motorbike.
+  if (!templates.has(MOTORBIKE)) templates.set(MOTORBIKE, motorbikeTemplate());
   const paints = new Map<number, MeshStandardMaterial>();
   return {
     painted(color) {
@@ -41,6 +49,7 @@ export function carAssetsFrom(scene: Object3D): CarAssets {
       return paint;
     },
     templates,
+    burnt,
     material,
     nightGlow,
     create(id) {
