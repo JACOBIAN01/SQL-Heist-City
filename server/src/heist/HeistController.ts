@@ -581,7 +581,7 @@ export class HeistController implements ArmsControl {
     // A guard brought down pays whoever did it, and drops nothing.
     if (victim.isGuard) {
       if (killer) this.police.crime(killer, 'guard');
-      if (killer && !killer.isDummy && killer.alive)
+      if (killer && killer !== victim && !killer.isDummy && killer.alive)
         this.setCash(killer, killer.cash + this.settings.guards.killBonus);
       return;
     }

@@ -15,11 +15,12 @@ import {
   type Lane,
   type Rng,
   type TrafficSettings,
-  VEHICLE_KINDS,
 } from '@heist/shared';
 import type { Player } from './Player';
 import type { Vehicle, VehicleFleet } from './VehicleFleet';
 
+/** What the city itself drives. */
+const TRAFFIC_KINDS = ['sedan', 'sports', 'suv'] as const;
 /** How far ahead of the car's front the junction's stop line is, and how close it dares to stop to one. */
 const STOP_MARGIN = 1.5;
 /** Cars (and people) within this many metres ahead, and this far to the side, are in the way. */
@@ -87,7 +88,7 @@ export class TrafficSystem {
         x: at.x,
         z: at.z,
         yaw: yawOf(v),
-        kind: VEHICLE_KINDS[this.rng.int(0, VEHICLE_KINDS.length - 1)] as 'sedan',
+        kind: TRAFFIC_KINDS[this.rng.int(0, TRAFFIC_KINDS.length - 1)] as 'sedan',
         variant: this.rng.int(0, 7),
       });
       this.drivers.push({
@@ -122,6 +123,11 @@ export class TrafficSystem {
       const car = d.car;
       if (car.driver !== 0) car.ai = false; // a player took the wheel: it is theirs now
       if (!car.ai) continue;
+      if (car.burnsUntil !== 0) {
+        // On fire: stop, and wait for the bang.
+        this.fleet.drive(car, { throttle: 0, steer: 0, handbrake: true }, map);
+        continue;
+      }
       if (
         !watchers.some(
           (p) => Math.hypot(p.body.x - car.state.x, p.body.z - car.state.z) <= s.activeRange,

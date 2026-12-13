@@ -4,6 +4,7 @@ import {
   quantiseVehicleState,
   SIM_DT,
   stepVehicle,
+  VehicleFlag,
   type DriveControls,
   type GameMap,
   type ParkedCar,
@@ -23,6 +24,18 @@ export class Vehicle {
   state: VehicleState;
   /** Player id at the wheel, 0 when empty. */
   driver = 0;
+  /** Player ids in the other seats, 0 for a free one. */
+  readonly passengers = [0, 0, 0];
+  /** Hit points left (41.4). */
+  health: number;
+  /** Tick at which it blows up, 0 while it is not on fire. */
+  burnsUntil = 0;
+  /** A burnt-out wreck until this tick, 0 otherwise. */
+  wreckUntil = 0;
+  /** The last player to damage it: an explosion is their doing. */
+  hurtBy = 0;
+  /** Lights and siren (a police car on its way). */
+  siren = false;
   /** A car that belongs to the traffic (Phase 29.2); a player taking the wheel makes it an ordinary car. */
   readonly traffic: boolean = false;
   /** Driven by the traffic system right now. */
@@ -39,10 +52,57 @@ export class Vehicle {
     this.traffic = traffic;
     this.ai = traffic;
     this.state = createVehicle(home.x, home.z, home.yaw);
+    this.health = spec.hp;
   }
 
   get moving(): boolean {
-    return this.state.speed !== 0;
+    return this.state.speed !== 0 || this.state.slide !== 0;
+  }
+
+  get wrecked(): boolean {
+    return this.wreckUntil !== 0;
+  }
+
+  /** The next free seat beside the driver, if the car has one. */
+  freeSeat(): number | undefined {
+    const seat = this.passengers.slice(0, this.spec.seats - 1).indexOf(0);
+    return seat < 0 ? undefined : seat;
+  }
+
+  /** Everybody in it, the driver first. */
+  *occupants(): IterableIterator<number> {
+    if (this.driver) yield this.driver;
+    for (const id of [...this.passengers]) if (id) yield id;
+  }
+
+  vacate(playerId: number): void {
+    if (this.driver === playerId) this.driver = 0;
+    const seat = this.passengers.indexOf(playerId);
+    if (seat >= 0) this.passengers[seat] = 0;
+  }
+
+  /** Burnt out, until `tick`. */
+  wreck(tick: number): void {
+    this.burnsUntil = 0;
+    this.health = 0;
+    this.wreckUntil = tick;
+    this.ai = false;
+    this.siren = false;
+    this.state.speed = 0;
+    this.state.slide = 0;
+  }
+
+  /** As new, at its parking spot. */
+  renew(): void {
+    this.state = createVehicle(this.home.x, this.home.z, this.home.yaw);
+    this.driver = 0;
+    this.passengers.fill(0);
+    this.health = this.spec.hp;
+    this.burnsUntil = 0;
+    this.wreckUntil = 0;
+    this.hurtBy = 0;
+    this.siren = false;
+    this.ai = this.traffic;
   }
 
   /** The car as a client sees it. */
@@ -63,6 +123,14 @@ export class Vehicle {
     out.steer = s.steer;
     out.speed = s.speed;
     out.driver = this.driver;
+    out.slide = s.slide;
+    out.hp = Math.ceil((this.health / this.spec.hp) * 100);
+    out.flags =
+      (this.ai ? VehicleFlag.Traffic : 0) |
+      (this.siren ? VehicleFlag.Siren : 0) |
+      (this.burnsUntil !== 0 ? VehicleFlag.Burning : 0) |
+      (this.wrecked ? VehicleFlag.Wreck : 0);
+    out.passengers = this.passengers;
     return out;
   }
 }
@@ -128,10 +196,10 @@ export class VehicleFleet {
     return this.settings.exitMaxSpeed;
   }
 
-  /** One fixed step of a driver's input. */
-  drive(car: Vehicle, controls: DriveControls, map: GameMap): void {
-    stepVehicle(car.state, controls, SIM_DT, map, car.spec);
-    this.shove(car);
+  /** One fixed step of a driver's input; returns the speed (m/s) lost to whatever it hit. */
+  drive(car: Vehicle, controls: DriveControls, map: GameMap): number {
+    const lost = stepVehicle(car.state, controls, SIM_DT, map, car.spec);
+    return Math.max(lost, this.shove(car));
   }
 
   /**
@@ -156,20 +224,20 @@ export class VehicleFleet {
 
   /** Every car back to its parking spot, empty (a new round). Drivers must be let out first. */
   reset(): void {
-    for (const car of this.cars.values()) {
-      car.state = createVehicle(car.home.x, car.home.z, car.home.yaw);
-      car.driver = 0;
-      car.ai = car.traffic;
-    }
+    for (const car of this.cars.values()) car.renew();
   }
 
-  /** Pushes a moving car out of any car it drove into (the other gets some of the shove). */
-  private shove(car: Vehicle): void {
+  /** Pushes a moving car out of any car it drove into (the other gets some of the shove); returns the speed lost. */
+  private shove(car: Vehicle): number {
+    const before = car.state.speed;
+    let lost = 0;
     for (const other of this.cars.values()) {
       if (other === car) continue;
       if (Math.abs(other.state.x - car.state.x) > CONTACT_RANGE) continue;
       if (Math.abs(other.state.z - car.state.z) > CONTACT_RANGE) continue;
-      collideCars(car.state, car.spec, other.state, other.spec);
+      if (collideCars(car.state, car.spec, other.state, other.spec))
+        lost = Math.max(lost, Math.abs(before - car.state.speed));
     }
+    return lost;
   }
 }

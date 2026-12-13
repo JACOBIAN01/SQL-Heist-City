@@ -1,4 +1,7 @@
 import {
+  CAR_EYE_HEIGHT,
+  type ShotResult,
+  type Vec3,
   Button,
   SeededRng,
   applyModeHeist,
@@ -7,10 +10,6 @@ import {
   DEFAULT_ATMOSPHERE_SETTINGS,
   DEFAULT_REWARD_ICONS,
   DEFAULT_VEHICLE_SETTINGS,
-  colliderGridFor,
-  controlsOf,
-  distanceToCar,
-  exitSpots,
   Flag,
   PROTOCOL_VERSION,
   SIM_DT,
@@ -28,7 +27,6 @@ import {
   hasButton,
   resolveShotInto,
   stepBody,
-  BODY_ABOVE_CARS,
   pushBodyOutOfCars,
   damageAt,
   spreadFor,
@@ -61,8 +59,8 @@ import {
   type WorldSettings,
 } from '@heist/shared';
 import { classTaskOptions, closedTiers, type ClassMatchConfig } from '../classes/ClassMatchConfig';
-import { RunOverRule } from './RunOverRule';
-import { VehicleFleet, type Vehicle } from './VehicleFleet';
+import { CarSystem, type CarHost } from './CarSystem';
+import { VehicleFleet } from './VehicleFleet';
 import { TrafficSystem } from './TrafficSystem';
 import type { ChallengeGateway } from '../heist/ChallengeGateway';
 import type { IssueOptions } from '../challenges/ChallengeService';
@@ -137,8 +135,6 @@ const AIM_AFTER_SHOT_SEC = 1;
 const AIM_AFTER_AIM_SEC = 0.2;
 /** Height (m) a fist travels at: walls and counters above it stop a punch. */
 const PUNCH_HEIGHT = 1.3;
-/** Share of a car's speed passed on to somebody it hits. */
-const RUN_OVER_PUSH = 0.7;
 const ALL_BANK_TIERS = [1, 2, 3, 4, 5];
 
 /**
@@ -173,7 +169,8 @@ export class Match implements MatchApi {
   /** Every car in the match; the server drives them (docs/gameplay.md "Vehicles"). */
   readonly vehicles: VehicleFleet;
   private readonly roadTraffic: TrafficSystem | undefined;
-  private readonly runOver: RunOverRule;
+  /** What people and cars do to each other. */
+  readonly cars: CarSystem;
   private vehicleSettings: VehicleSettings;
   private atmosphere: AtmosphereSettings;
   private rewardIcons: RewardIcons = DEFAULT_REWARD_ICONS;
@@ -266,12 +263,7 @@ export class Match implements MatchApi {
             new SeededRng(`traffic:${deps.seed ?? 'match'}`),
           )
         : undefined;
-    this.runOver = new RunOverRule(
-      vehicleSettings.runOver,
-      deps.settings.tickRate,
-      this.movement.radius,
-      BODY_ABOVE_CARS,
-    );
+    this.cars = new CarSystem(this.carHost(), this.vehicles, vehicleSettings);
     this.heist = new HeistController(
       this,
       deps.heist && this.withClassOverrides(deps.heist),
@@ -319,8 +311,7 @@ export class Match implements MatchApi {
     this.vehicleSettings = next.vehicles;
     this.atmosphere = next.atmosphere;
     this.rewardIcons = next.rewardIcons;
-    this.vehicles.apply(next.vehicles);
-    this.runOver.configure(next.vehicles.runOver);
+    this.cars.configure(next.vehicles);
     this.broadcastJson(this.worldMessage());
   }
 
@@ -623,7 +614,7 @@ export class Match implements MatchApi {
     this.before.delete(id);
     for (const key of this.shotTicks.keys())
       if (key.startsWith(`${id}:`)) this.shotTicks.delete(key);
-    this.releaseVehicle(leaving);
+    this.cars.release(leaving);
     this.heist.onLeave(leaving);
     for (const l of this.leaveListeners) l(leaving);
     this.lagComp.forget(id);
@@ -742,14 +733,7 @@ export class Match implements MatchApi {
       this.players.values(),
       this.tick / this.deps.settings.tickRate,
     );
-    this.vehicles.coast(this.collisionMap, 1 / this.deps.settings.tickRate);
-    this.vehicles.settle();
-    // Drivers sit exactly where their (settled) car is.
-    for (const player of this.players.values()) {
-      const car = player.vehicleId ? this.vehicles.get(player.vehicleId) : undefined;
-      if (car) this.ride(player, car);
-    }
-    this.runOverPass();
+    this.cars.step();
     this.recordHistory();
     this.heist.onTick();
     this.sendSnapshots();
@@ -782,29 +766,6 @@ export class Match implements MatchApi {
     }
   }
 
-  /** Cars with a driver hurt people on foot they touch; the kill is the driver's (12.3). */
-  private runOverPass(): void {
-    for (const car of this.vehicles.all()) {
-      const driver = car.driver ? this.players.get(car.driver) : undefined;
-      if (!driver || car.state.speed === 0) continue;
-      for (const person of this.players.values()) {
-        if (person === driver || !person.alive || person.vehicleId !== 0) continue;
-        const damage = this.runOver.hit(this.tick, car, {
-          id: person.id,
-          x: person.body.x,
-          z: person.body.z,
-          y: person.body.y,
-        });
-        if (damage <= 0) continue;
-        this.damage(person, damage, driver);
-        // Thrown the way the car was going, and up over the bonnet.
-        const { yaw, speed } = car.state;
-        const push = speed * RUN_OVER_PUSH;
-        this.knock(person, -Math.sin(yaw) * push, 4, -Math.cos(yaw) * push);
-      }
-    }
-  }
-
   /**
    * Applies at most `maxCommandsPerTick` queued commands, in order, with the
    * same movement step the client predicts with. The cap is the speed-hack
@@ -819,21 +780,16 @@ export class Match implements MatchApi {
       return;
     }
     const budget = Math.min(this.deps.settings.maxCommandsPerTick, player.queue.length);
-    const car = player.vehicleId ? this.vehicles.get(player.vehicleId) : undefined;
     for (let i = 0; i < budget; i++) {
       const command = player.queue.shift();
       if (!command) break;
-      if (car) {
-        // At the wheel: the stick drives the car, the body rides along, nobody shoots.
-        this.vehicles.drive(car, controlsOf(command), this.collisionMap);
-        this.ride(player, car);
-        player.yaw = command.yaw;
-        player.pitch = command.pitch;
-        player.lastAppliedSeq = command.seq;
-        continue;
+      // A crash or a blast this very tick can have thrown them out of it.
+      const car = this.cars.carOf(player);
+      if (car) this.cars.drive(player, car, command);
+      else {
+        stepBody(player.body, command, SIM_DT, this.collisionMap, this.movement, player.speedScale);
+        pushBodyOutOfCars(player.body, this.movement, this.vehicles.all(), this.collisionMap);
       }
-      stepBody(player.body, command, SIM_DT, this.collisionMap, this.movement, player.speedScale);
-      pushBodyOutOfCars(player.body, this.movement, this.vehicles.all(), this.collisionMap);
       player.yaw = command.yaw;
       player.pitch = command.pitch;
       player.lastAppliedSeq = command.seq;
@@ -848,8 +804,10 @@ export class Match implements MatchApi {
         player.cooldown <= 1e-9 &&
         player.body.down === 0
       ) {
-        if (player.weaponId) this.fire(player, command);
-        else this.punch(player, command);
+        if (!player.weaponId) {
+          if (!car) this.punch(player, command);
+        } else if (!car || this.vehicleSettings.driveBy.includes(player.weaponId))
+          this.fire(player, command);
       }
     }
   }
@@ -878,14 +836,21 @@ export class Match implements MatchApi {
     shooter.protectedUntilTick = 0;
 
     const origin = aimOriginInto(this.aimFrom, shooter.body, command.yaw, this.movement);
+    const ownCar = this.cars.carOf(shooter);
+    if (ownCar) {
+      // Out of a window: from the point the chase camera circles, so the crosshair tells the truth.
+      origin.x = shooter.body.x;
+      origin.y = CAR_EYE_HEIGHT;
+      origin.z = shooter.body.z;
+    }
     const targets = this.targetsFor(shooter, command, weapon.range);
     // Running spoils a rifle's aim more than an SMG's; aiming down the sights tightens every gun.
-    const spread = spreadFor(
-      weapon,
-      Math.hypot(shooter.body.vx, shooter.body.vz),
-      this.movement.sprintSpeed,
-      hasButton(command.buttons, Button.Aim),
-    );
+    const pace = ownCar
+      ? Math.abs(ownCar.state.speed)
+      : Math.hypot(shooter.body.vx, shooter.body.vz);
+    const spread =
+      spreadFor(weapon, pace, this.movement.sprintSpeed, hasButton(command.buttons, Button.Aim)) *
+      (ownCar ? this.vehicleSettings.driveBySpread : 1);
     const rng = this.shotRng;
     rng.reseed(this.seedNumber, this.tick, shooter.id, command.seq);
 
@@ -908,6 +873,15 @@ export class Match implements MatchApi {
         this.combat,
         this.shotTargetCount,
       );
+      // Cars stop bullets. Somebody sitting in the car that was hit is still hit, through the door.
+      const car = this.cars.firstHit(origin, dir, result.distance, ownCar?.id ?? 0);
+      let through = 1;
+      if (car) {
+        this.cars.shot(car.car, damageAt(weapon, car.distance), shooter);
+        if (this.players.get(result.target)?.vehicleId === car.car.id)
+          through = this.vehicleSettings.damage.occupantShare;
+        else this.stopAt(result, origin, dir, car.distance);
+      }
       this.broadcastShot({
         e: 'shot',
         shooter: shooter.id,
@@ -937,9 +911,20 @@ export class Match implements MatchApi {
       }
       const damage =
         damageAt(weapon, result.distance) *
-        (result.hit === 'head' ? this.combat.headshotMultiplier : 1);
+        (result.hit === 'head' ? this.combat.headshotMultiplier : 1) *
+        through;
       this.damage(victim, damage, shooter);
     }
+  }
+
+  /** The bullet ended here, in something that is not a person. */
+  private stopAt(result: ShotResult, from: Vec3, dir: Vec3, distance: number): void {
+    result.hit = 'miss';
+    result.target = 0;
+    result.distance = distance;
+    result.end.x = from.x + dir.x * distance;
+    result.end.y = from.y + dir.y * distance;
+    result.end.z = from.z + dir.z * distance;
   }
 
   /** Somebody goes flying. Practice targets are never simulated, so they would not get up. */
@@ -1078,9 +1063,9 @@ export class Match implements MatchApi {
     this.heist.onDamaged(victim);
     if (victim.hp > 0) return;
     victim.alive = false;
-    this.releaseVehicle(victim);
+    this.cars.release(victim);
     victim.deaths++;
-    attacker.kills++;
+    if (attacker !== victim) attacker.kills++;
     victim.respawnAtTick = this.tick + this.ticksFor(this.combat.respawnDelaySec);
     this.heist.onDeath(victim, attacker);
     this.broadcastQueued({ e: 'kill', killer: attacker.id, victim: victim.id });
@@ -1225,74 +1210,30 @@ export class Match implements MatchApi {
   }
 
   vehicleRequest(player: Player, message: VehicleMessage): VehicleReply {
-    const deny = (reason: NonNullable<VehicleReply['reason']>): VehicleReply => ({
-      t: 'vehicle_result',
-      ref: message.ref,
-      ok: false,
-      reason,
-    });
-    if (!player.alive) return deny('dead');
-    if (message.action === 'enter') {
-      if (player.vehicleId !== 0) return deny('already_driving');
-      const car = this.vehicles.get(message.vehicle);
-      if (!car) return deny('unknown_vehicle');
-      if (car.driver !== 0) return deny('taken');
-      if (
-        distanceToCar(car.state, car.spec, player.body.x, player.body.z) > this.vehicles.enterRange
-      )
-        return deny('too_far');
-      car.driver = player.id;
-      player.vehicleId = car.id;
-      this.ride(player, car);
-      return { t: 'vehicle_result', ref: message.ref, ok: true };
-    }
-    const car = player.vehicleId ? this.vehicles.get(player.vehicleId) : undefined;
-    if (!car) return deny('not_driving');
-    if (Math.abs(car.state.speed) > this.vehicles.exitMaxSpeed) return deny('too_fast');
-    const spot = exitSpots(car.state, car.spec).find((p) => this.standable(p.x, p.z, car));
-    if (!spot) return deny('no_room');
-    car.driver = 0;
-    player.vehicleId = 0;
-    Object.assign(player.body, createBody(spot.x, 0, spot.z));
-    this.lagComp.forget(player.id);
-    return { t: 'vehicle_result', ref: message.ref, ok: true };
+    return this.cars.request(player, message);
   }
 
-  /** The driver's body sits in the car (shots can still find them through the window). */
-  private ride(player: Player, car: Vehicle): void {
-    const b = player.body;
-    b.x = car.state.x;
-    b.z = car.state.z;
-    b.y = 0;
-    b.vx = 0;
-    b.vy = 0;
-    b.vz = 0;
-    b.onGround = true;
-    b.crouching = false;
-  }
-
-  /** Lets a player out of the car they drive where they are (death, leaving): the car rolls on. */
-  private releaseVehicle(player: Player): void {
-    const car = player.vehicleId ? this.vehicles.get(player.vehicleId) : undefined;
-    if (car) car.driver = 0;
-    player.vehicleId = 0;
-  }
-
-  /** Whether a standing body fits at (x, z): no wall, no building, no other car. */
-  private standable(x: number, z: number, except: Vehicle): boolean {
-    const r = this.movement.radius;
-    const n = colliderGridFor(this.collisionMap).query(x - r, z - r, x + r, z + r, this.nearBoxes);
-    for (let i = 0; i < n; i++) {
-      const b = this.nearBoxes[i] as Aabb;
-      const overlaps = x + r > b.minX && x - r < b.maxX && z + r > b.minZ && z - r < b.maxZ;
-      if (overlaps && b.maxY > this.movement.stepHeight && b.minY < this.movement.standHeight)
-        return false;
-    }
-    if (Math.abs(x) > this.collisionMap.halfSize || Math.abs(z) > this.collisionMap.halfSize)
-      return false;
-    for (const car of this.vehicles.all())
-      if (car !== except && distanceToCar(car.state, car.spec, x, z) < r) return false;
-    return true;
+  /** The match as cars see it. */
+  private carHost(): CarHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- getters below need the match, not the object
+    const match = this;
+    return {
+      players: this.players,
+      tickRate: this.deps.settings.tickRate,
+      get tick() {
+        return match.tick;
+      },
+      get map() {
+        return match.collisionMap;
+      },
+      get movement() {
+        return match.movement;
+      },
+      damage: (victim, amount, attacker) => this.damage(victim, amount, attacker),
+      knock: (victim, vx, vy, vz) => this.knock(victim, vx, vy, vz),
+      forgetPast: (player) => this.lagComp.forget(player.id),
+      tell: (event) => this.broadcastQueued(event),
+    };
   }
 
   /** Sends a shot only to players close enough to see or hear it (shooter or impact within range). */

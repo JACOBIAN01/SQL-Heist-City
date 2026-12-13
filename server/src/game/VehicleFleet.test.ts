@@ -64,6 +64,6 @@ describe('VehicleFleet', () => {
     car.driver = 9;
     fleet.reset();
     expect(car.driver).toBe(0);
-    expect(car.state).toEqual({ x: 0, z: 0, yaw: 0, speed: 0, steer: 0 });
+    expect(car.state).toEqual({ x: 0, z: 0, yaw: 0, speed: 0, steer: 0, slide: 0 });
   });
 });
