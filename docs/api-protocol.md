@@ -57,7 +57,7 @@ Little-endian. The first byte is the type. Decoders throw `CodecError` on trunca
 | pong | 0x84 | clientTime f64, tick u32 |
 | bundle | 0x85 | count u8, then per part length u16 + a complete message (usually a snapshot followed by that tick's shot/kill events) |
 
-Buttons: jump 1, crouch 2, sprint 4, fire 8, aim 16, cover 32, reload 64. Flags: crouching 1, onGround 2, alive 4, firing 8, … aiming 256, knocked down 512, reloading 1024 (full list: `Flag` in `shared/src/net/gameMessages.ts`). Other players are sent as changes against what *that client* already has (reliable ordered delivery, so no acks): a standing player costs nothing, a walking one ~7 bytes. A new player in range arrives as a full record; `removed` lists players who left the client's area of interest. Positions are int16 × 2 cm (world ≤ ±650 m); both sides keep the quantised values as the baseline. Protocol version 8.
+Buttons: jump 1, crouch 2, sprint 4, fire 8, aim 16, cover 32, reload 64. Flags: crouching 1, onGround 2, alive 4, firing 8, … aiming 256, knocked down 512, reloading 1024, on the phone 2048 (full list: `Flag` in `shared/src/net/gameMessages.ts`). Other players are sent as changes against what *that client* already has (reliable ordered delivery, so no acks): a standing player costs nothing, a walking one ~7 bytes. A new player in range arrives as a full record; `removed` lists players who left the client's area of interest. Positions are int16 × 2 cm (world ≤ ±650 m); both sides keep the quantised values as the baseline. Protocol version 8.
 
 Cars (protocol 4) have their own baseline: a car is sent in full whenever anything about it changed for that client (in range = within `interest.farRange`, plus your own car always), so a parked car costs 16 B once and a moving one 16 B a tick (18 while it slides). The server snaps every car to wire precision after each tick (`quantiseVehicleState`), so the state a driver rewinds to is exactly the server's.
 
@@ -127,6 +127,7 @@ Server → client: the challenge replies and
 - `leaderboard { question, you: {scanned, length}, newBest, class?, global }` (server → client): after a signed-in student solves a write question, where its leanness puts them (`class`/`global`: `{rank, of, top: [{rank, name, scanned, length, you}]}`). `scanned` is an estimate from the query plan.
 - `ghost { bank, name, seconds, take, mine, trace: {step, points} }` (server → client): the fastest heist on the bank you have just begun on, to replay beside you; `ghost_result { bank, ghost?, seconds, beat, record }` says how your finished heist compared.
 - `police { stars, max, seen?, area?: {x, z, radius} }` (server → client): your wanted level; `area` is where they search while nobody sees you (Phase 44.2).
+- `solved { id, what: supplies|health }` (server → everyone): a player earned a gun or ammo, or patched themselves up, so it can be shown (Phase 45.3).
 - `witness { seconds }` (server → client): somebody saw your crime and is calling the police.
 - `arrest { state: holding|broken|arrested, seconds?, lost? }` (server → client): an officer has hold of you, has lost hold, or has arrested you and kept `lost` of your cash.
 - `spikes { strips: [{x, z, yaw, length}] }` (server → everyone, on change and on join): strips of spikes on the road.

@@ -58,7 +58,8 @@ Plain functions: binary codec, RNG helpers, result comparator, math.
 | **Facade (Phases 41–42)** | `StreetEffects`, `Gunfire` | Cars, guns and explosions say what happened; which pools show it stays inside | — |
 | **Decorator (Phase 42)** | `AimAssist` around the gamepad and touch target | Help for thumbs is wrapped round `look`; the adapters and the mouse do not know it exists | — |
 | **Interface segregation (Phase 41)** | `CarSystem` with a narrow `CarHost` | Cars are tested against a small fake instead of a whole Match | — |
-| **Facade (Phases 43–44)** | `StreetLife`, `PoliceScene` | The game loop passes on events, messages and a frame; which of the crowd, drivers, street furniture, sirens, spikes and stars cares stays inside | — |
+| **Command (Phase 45)** | `PhoneView`, `Hotkeys` | An app is the name of an action, so a key, a pad button, a touch and the phone end in one handler | One more line in `PHONE_APPS` |
+| **Facade (Phases 43–45)** | `StreetLife`, `PoliceScene`, `HackScene` | The game loop passes on events, messages and a frame; which of the crowd, drivers, street furniture, sirens, spikes and stars cares stays inside | — |
 | **Flyweight (Phase 43)** | `PedestrianMesh`, `StreetProps` | A hundred people share one body and one texture of poses; a thousand lamps and trees share nine shapes | New `PROP_KINDS` entry with its shape |
 | **Interface segregation (Phase 44)** | `Garage` in `MatchApi` | The police need a car and a seat in it, not the whole car system | — |
 | **Facade (Phase 40)** | `OwnBody` | The game loop says what happened to you; the rig, facing and camera that show it stay behind one class | — |

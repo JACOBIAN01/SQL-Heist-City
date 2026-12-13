@@ -61,8 +61,8 @@
 | 42 | GTA feel: Gunfights | 🟨 |
 | 43 | GTA feel: A living street | 🟨 |
 | 44 | GTA feel: Wanted level | 🟨 |
-| 45 | GTA feel: SQL as your phone | 🟦 |
-| 46 | GTA feel: Heists and opening | ⬜ |
+| 45 | GTA feel: SQL as your phone | 🟨 |
+| 46 | GTA feel: Heists and opening | 🟦 |
 | 47 | GTA feel: Bigger world | ⬜ |
 
 ---
@@ -772,18 +772,18 @@ Escaping the police is a chase.
 | 44.5 | Spike strips and a helicopter at five stars | both can be escaped | ✅ spikes before the roadblock flatten tyres (half the speed, half the grip) and leave room at the kerb; the helicopter searches with a light, loses you under a roof and is slower than a car |
 
 ---
-## Phase 45 — SQL as your phone  🟦
+## Phase 45 — SQL as your phone  🟨 (done, not yet played by a group)
 A query feels like a hack, not a form.
 
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 45.1 | The phone: Contacts, Jobs, Map, Hack, Shop and more behind one key | most hotkeys become apps | ⬜ |
-| 45.2 | Walk with the phone open | the character holds it; the world stays in view | ⬜ |
-| 45.3 | A solved query does something you can see | a door blows, lights go out | ⬜ |
-| 45.4 | Key hints shown only when useful | no wall of text at the start | ⬜ |
+| 45.1 | The phone: Contacts, Jobs, Map, Hack, Shop and more behind one key | most hotkeys become apps | ✅ P takes out the phone: 15 apps (Hack, Map, Jobs, Contacts, Shop, Messages, Skills, Clothes and more), worked with the arrows and Enter, by mouse or by touch. The eleven screens that had a key of their own no longer need one; a player can still set one |
+| 45.2 | Walk with the phone open | the character holds it; the world stays in view | ✅ you walk and look round with the phone out; your character holds it, and so does everybody who has a question open, for all to see. While the question panel is open the view slides over, so the street stays centred in the free part |
+| 45.3 | A solved query does something you can see | a door blows, lights go out | ✅ a vault lock cuts the power to the block, the last one blows out of the door and shakes the view; guns and ammo come by drone; healing glows. Everybody near sees it |
+| 45.4 | Key hints shown only when useful | no wall of text at the start | ✅ the wall of keys is gone: one short tip at a time when it applies, twice at most, never after you did it. What F does is a small key cap at the lower edge |
 
 ---
-## Phase 46 — Heists and opening  ⬜
+## Phase 46 — Heists and opening  🟦
 The first minute and the last feel like a film.
 
 | # | Subphase | Done when | Status |

@@ -252,6 +252,16 @@ A class picks a **mode**; a mode is only settings (`modes` in the admin): which 
 
 Tutorial and duel rooms have no police. All numbers are settings.
 
+## The phone (Phase 45)
+
+**P** takes out your phone. Every screen that is not needed in a fight is an app on it: Hack (the question list, also on Tab), Map (also M), Jobs, Contacts (your squad), Shop (prices; buying still needs a counter), Messages (the story), Skills, Clothes, Me, City DB, Records, League, Chips, Replay and Settings. The arrows and Enter work it, so you keep walking and looking round. A screen can still be given a key in Settings → Controls.
+
+**Seen by all.** Whoever has the phone's question open holds it in both hands (`Flag.Phone`, set by the server). They are a good target, and you are when you do. While the question panel is open the picture slides over, so the street stays centred in what is left of the window.
+
+**Right answers show (45.3).** A cracked vault lock cuts the power: lamps, windows and the bank go dark within 52 m for 5 s, 11 s for the last lock, which also blows sparks and dust out of the door. Guns and ammo are dropped by a drone, healing glows green. It is a show only: the server gives the reward the moment the answer is right.
+
+**Tips (45.4).** One short line at a time, when it applies (hurt, driving, armed, carrying cash, wanted), at most twice each and never after you have done it.
+
 ## The street (Phase 43)
 
 About 300 passers-by walk the sidewalks (`atmosphere.crowd`). They run from shots and explosions, jump out of the way of cars, and go down to a bumper, a bullet or a fist; they always get up and run. Nobody dies. Each client makes its own crowd, so they are no part of the match: nothing about them is sent, and they cannot be used to hide from or win against anybody. You can see the driver of every moving car, and taking one throws its driver onto the road. Lamps, trees, benches, stalls, awnings and signs differ by district. A car sends them flying; they are for the eye only, so they never stop a car or a bullet.
