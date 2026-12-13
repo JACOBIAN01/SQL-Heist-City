@@ -1,7 +1,7 @@
 # Architecture
 
 ## 1. Goals & constraints
-- Browser game, no install, **<8 MB first load**, 60 fps on integrated GPUs.
+- Browser game, no install, **play starts within 8 MB** (the rest streams), 30 fps floor on a 2020+ laptop with 8 GB.
 - **100 players per match** (config 60–200). One match per worker thread/process.
 - Server-authoritative; SQL grading only on the server.
 - All question/reward content is data, edited via admin.

@@ -3,7 +3,7 @@
 All numbers are **defaults**; each lives in `settings` (admin-editable).
 
 ## Premise
-An empty city, 100 students, 5 banks. The only way to do anything is to out-think the lock — in SQL — while everyone else is trying to shoot you.
+An empty city, 100 students, 5 banks. Moving, driving and fists are free; everything worth having is behind a lock you out-think in SQL, while everyone else is trying to shoot you.
 
 ## Match
 100 players (60–200 configurable), 15-minute rounds, random street spawns, unarmed, 100 HP, 5 s spawn protection. **Win:** highest **banked** cash at the end (early end if all 5 vaults emptied). Late join in first 3 minutes.

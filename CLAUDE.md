@@ -3,14 +3,14 @@
 Project brief and conventions for any Claude session working in this repo. Read `docs/rules.md` and `docs/Phases.md` before doing anything.
 
 ## What this is
-A lightweight, browser-based, multiplayer 3D game (target **100 players/match**, configurable 60–200). Players are students in an empty city with **5 multi-floor banks**. They break vaults and collect cash. **Every meaningful action — opening a vault lock, healing, unlocking a gun, refilling ammo — requires solving a SQL question** shown in a LeetCode-style pop-up. The world never pauses while the pop-up is open, so a player can be shot mid-query and must choose: keep solving, heal, or get a gun. The question for the same reward differs per player (seeded variants).
+A lightweight, browser-based, multiplayer 3D game (target **100 players/match**, configurable 60–200). Players are students in an empty city with **5 multi-floor banks**. They break vaults and collect cash. **Every reward — opening a vault lock, healing, a better gun, more ammo, hacks — requires solving a SQL question** shown in a LeetCode-style pop-up. Basic actions (moving, driving, punching, stealing cars, a weak starter pistol with one magazine) are free (Phases 40–47). The world never pauses while the pop-up is open, so a player can be shot mid-query and must choose: keep solving, heal, or get a gun. The question for the same reward differs per player (seeded variants).
 
 ## Non-negotiable rules (summary — full text in docs/rules.md)
 1. **Phase gating.** Do one phase at a time (docs/Phases.md). At the end, stop, summarise, wait for explicit user approval.
 2. **Multiple small, meaningful commits per phase.** One logical change per commit. Never one big commit.
 3. **Questions are 100% configurable.** No question text, tier, reward value, cost, lockout, or hint hard-coded in game code. All live in the DB and are editable via the admin backend.
 4. **Server-authoritative.** The client never sees reference solutions, never decides damage, cash, or grading.
-5. **Performance budgets are requirements:** <8 MB first load, 60 fps on integrated GPU, server tick <15 ms at 100 players.
+5. **Performance budgets are requirements:** play starts within 8 MB (the rest streams), 30 fps floor on a 2020+ laptop with 8 GB, server tick <15 ms at 100 players.
 
 6. **OOP + SOLID + design patterns where they earn their place** (full rules in docs/rules.md §6 and docs/design-principles.md). Every pattern/SOLID application gets a short `// Why:` comment at the class/interface explaining the benefit. No patterns for decoration.
 

@@ -5,10 +5,10 @@ Stack: TypeScript, Vite, Three.js, CodeMirror 6 (SQL). No UI framework for the H
 ## Budgets
 | Item | Budget |
 |---|---|
-| First load (gz) | < 8 MB (code < 1 MB, assets streamed) |
-| Frame rate | 60 fps integrated GPU, 30 fps floor on low-end |
-| Draw calls | < 200 |
-| Triangles on screen | < 400k |
+| First load (gz) | play starts within 8 MB (code < 1 MB); up to ~50 MB more streams in |
+| Frame rate | 30 fps floor on a 2020+ laptop with 8 GB; 60 fps where possible |
+| Draw calls | < 500 |
+| Triangles on screen | < 1.5M |
 | Textures | city: one texture array (512 px layers, WebP) + a decal sheet; max 2k |
 | Audio | < 1 MB total (today 0 KB: every sound is generated in code) |
 

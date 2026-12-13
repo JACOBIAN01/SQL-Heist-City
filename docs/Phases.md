@@ -56,6 +56,14 @@
 | 36 | GTA scorecard gate | 🟨 |
 | 37 | Cheat code (owner's skip) | ✅ done (owner to set the real code) |
 | 39 | Visual identity: a crime-city look for the game, a formal admin | 🟨 built; waits for the owner's look at it |
+| 40 | GTA feel: Body and camera | 🟦 |
+| 41 | GTA feel: Cars | ⬜ |
+| 42 | GTA feel: Gunfights | ⬜ |
+| 43 | GTA feel: A living street | ⬜ |
+| 44 | GTA feel: Wanted level | ⬜ |
+| 45 | GTA feel: SQL as your phone | ⬜ |
+| 46 | GTA feel: Heists and opening | ⬜ |
+| 47 | GTA feel: Bigger world | ⬜ |
 
 ---
 ## Phase 0 — Docs & scaffold  ✅
@@ -682,3 +690,115 @@ Requested by the owner (2026-12-11): the whole game in a bold, sunlit, open-worl
 | 39.12 | Admin: page headers, tables, forms, badges, tabs, notices | every page uses them | ✅ one stylesheet for all pages: page header rule under the description, tables with sticky uppercase heads, hover rows and tabular figures, focus rings on every control, pill badges, underlined tabs (the duplicated tab rules are gone), fieldsets that scroll instead of widening the page |
 | 39.13 | Docs: `frontend.md` "Visual identity", `admin.md` "Look", credits | docs match what runs | ✅ frontend.md gains a Visual identity section and correct sky, bloom and palette lines; admin.md gains a Look section and the toggle moves to the sidebar; credits.md lists Oswald (OFL 1.1) |
 | 39.14 | Review: `npm run ci`, axe, phone and desktop checks of the game and admin | CI green; checked at 375 px and desktop | ✅ `npm run ci` green (PostgreSQL tests skip in a worktree); first load 3.5 MB of 8; game and all ten admin pages checked at 375 px and desktop; fixed on the way: the pop-up title on a phone and the health bar under the weapon slots; the admin bundle has no game font or tokens |
+
+---
+# GTA feel (Phases 40–47)
+Requested by the owner (2026-12-13): keep the systems, rebuild how the body, cars, fights and street respond. One High version for everyone, aimed at a laptop from 2020 or newer with 8 GB of memory. The owner asked for all eight phases back to back, so there is no approval stop between them; a phase whose code is done is 🟨 until it has been played.
+
+**Rules this changes:** basic actions are free of SQL (moving, driving, punching, stealing cars, and a weak starter pistol with one magazine). SQL still earns better guns, ammo, healing, vaults and hacks. Pedestrians can be knocked down, never killed. Nothing is copied from Rockstar: no logo, lettering, names, music or HUD layout. The school consent text and the rating answers must match before students play it.
+
+**Budgets (to be confirmed by 40.1):** start within 8 MB and stream up to about 50 MB more; up to 500 draw calls and 1.5 M triangles; 30 fps floor on the minimum laptop. Server budgets are unchanged.
+
+---
+## Phase 40 — Body and camera  🟦
+Walking, running, fighting and falling feel physical before anything is built on them.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 40.1 | Performance test on a typical student laptop (2020+, 8 GB) | frame rates recorded for a street, a bank and a firefight | ⛔ needs a typical student laptop from the owner |
+| 40.2 | Background loading: the game starts on the first 8 MB, the rest streams | play starts before the extra assets arrive | ⬜ |
+| 40.3 | Computer check before joining | a weak computer or software rendering is warned about, never blocked | ⬜ |
+| 40.4 | Camera and body presentation out of `main.ts` | same behaviour, own classes with tests | ⬜ |
+| 40.5 | Free camera | the mouse circles the character without turning it | ⬜ |
+| 40.6 | Natural running: the body turns to where it runs; sprint in any direction | S runs toward the camera | ⬜ |
+| 40.7 | Aiming stance: the body faces the crosshair | others see the same stance | ⬜ |
+| 40.8 | Weight: turning, leaning, jump start and landing | starts, stops and landings read as physical | ⬜ |
+| 40.9 | Vaulting low walls and ledges | client and server agree under simulated lag | ⬜ |
+| 40.10 | Hit reactions and deaths; bodies stay for a while | nobody vanishes when killed | ⬜ |
+| 40.11 | Knockdowns from cars, explosions and long falls | you tumble, then get up | ⬜ |
+| 40.12 | Punching, free of SQL | the server decides every hit | ⬜ |
+| 40.13 | Starter pistol with one magazine | everyone spawns able to defend themselves | ⬜ |
+| 40.14 | Camera punch: recoil, shake, sprint view | softened by "less motion" | ⬜ |
+| 40.15 | Playtest with five or more people | most say moving and fighting feel like GTA | ⛔ needs players |
+
+---
+## Phase 41 — Cars  ⬜
+Driving is fun with no goal at all.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 41.1 | Sideways grip: handbrake drifts and weight | same result on client and server | ⬜ |
+| 41.2 | Chase camera: free look, speed-based view, shake | mouse looks around while driving | ⬜ |
+| 41.3 | Tyre smoke, skid marks, exhaust and sparks | drawn locally, at budget | ⬜ |
+| 41.4 | Car damage, smoke, fire and explosions | server-owned health; an explosion hurts those near it | ⬜ |
+| 41.5 | Passengers | a squad fits in one car | ⬜ |
+| 41.6 | Shooting from cars | drivers and passengers can fire, server-judged | ⬜ |
+| 41.7 | Carjacking and bailing out at speed | traffic cars can be taken; jumping out hurts | ⬜ |
+| 41.8 | Motorbikes | a fast, fragile two-wheeler | ⬜ |
+
+---
+## Phase 42 — Gunfights  ⬜
+Every shot lands with weight.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 42.1 | Impacts: dust, sparks, bullet marks and shell casings | drawn locally, pooled | ⬜ |
+| 42.2 | Cover: snap to walls and cars, lean out to fire | client and server agree | ⬜ |
+| 42.3 | Weapon wheel | one key holds every gun | ⬜ |
+| 42.4 | Aim assist for gamepad and touch | off for mouse | ⬜ |
+| 42.5 | Reloading | a magazine runs out and is changed | ⬜ |
+
+---
+## Phase 43 — A living street  ⬜
+The city reacts to you.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 43.1 | Animated pedestrians | people, not boxes, at budget | ⬜ |
+| 43.2 | Pedestrians react: dive, flee, shout, get knocked down; they never die | the server owns nothing about them but the rule | ⬜ |
+| 43.3 | Visible drivers in traffic | no car drives itself to the eye | ⬜ |
+| 43.4 | Street lights, trees, signs, benches and shopfronts | each district reads as a place | ⬜ |
+
+---
+## Phase 44 — Wanted level  ⬜
+Escaping the police is a chase.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 44.1 | Police cars with lights and sirens | officers arrive driving | ⬜ |
+| 44.2 | Search area: break the line of sight, then stay out of the circle | the circle shows on the minimap | ⬜ |
+| 44.3 | Witnesses call crimes in | an unseen crime earns no star | ⬜ |
+| 44.4 | Arrests | a stopped player can be busted | ⬜ |
+| 44.5 | Spike strips and a helicopter at five stars | both can be escaped | ⬜ |
+
+---
+## Phase 45 — SQL as your phone  ⬜
+A query feels like a hack, not a form.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 45.1 | The phone: Contacts, Jobs, Map, Hack, Shop and more behind one key | most hotkeys become apps | ⬜ |
+| 45.2 | Walk with the phone open | the character holds it; the world stays in view | ⬜ |
+| 45.3 | A solved query does something you can see | a door blows, lights go out | ⬜ |
+| 45.4 | Key hints shown only when useful | no wall of text at the start | ⬜ |
+
+---
+## Phase 46 — Heists and opening  ⬜
+The first minute and the last feel like a film.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 46.1 | Opening: a getaway already under way | a new player acts within ten seconds | ⬜ |
+| 46.2 | Big moment cards in our own words and art | heist done, downed, caught | ⬜ |
+| 46.3 | Crew roles in a heist, with a getaway driver | a squad splits the job | ⬜ |
+
+---
+## Phase 47 — Bigger world  ⬜
+Room to drive, once driving is fun.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 47.1 | Larger map with a highway | server tick and network budgets hold | ⬜ |
+| 47.2 | Waterfront and hills | the edge of the city is a place | ⬜ |
+| 47.3 | Stunt ramps and jumps | landing one is rewarded | ⬜ |
+| 47.4 | Final pass: full checks, performance, docs | CI green; budgets recorded | ⬜ |
