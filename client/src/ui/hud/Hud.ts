@@ -21,7 +21,7 @@ export interface HudView {
   setAmmo(rounds: number, spare?: number, reloading?: boolean): void;
   /** Cash on you and cash that is safe. */
   setPurse(carried: number, banked: number): void;
-  /** The "F — …" hint for whatever is in reach (undefined hides it). */
+  /** What the use key does here (undefined: nothing in reach). */
   setPrompt(text: string | undefined): void;
   /** A short message in the middle of the screen. */
   toast(text: string): void;
@@ -60,7 +60,11 @@ export class Hud implements HudView {
   private markerTimer: ReturnType<typeof setTimeout> | undefined;
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(host: HTMLElement) {
+  /** `useKey` is what the player's "use" key is called now. */
+  constructor(
+    host: HTMLElement,
+    private readonly useKey: () => string = () => 'F',
+  ) {
     this.fill = h('div', { class: 'hud-health-fill' });
     this.hpText = h('span');
     this.shield = h('div', { class: 'hud-shield', text: 'Spawn protection' });
@@ -201,7 +205,9 @@ export class Hud implements HudView {
 
   setPrompt(text: string | undefined): void {
     this.prompt.hidden = text === undefined;
-    this.prompt.textContent = text ?? '';
+    this.prompt.replaceChildren(
+      ...(text === undefined ? [] : [h('kbd', { text: this.useKey() }), h('span', { text })]),
+    );
   }
 
   toast(text: string): void {

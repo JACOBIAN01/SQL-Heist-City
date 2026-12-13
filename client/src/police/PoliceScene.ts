@@ -42,11 +42,15 @@ export class PoliceScene {
     this.spikes = new SpikeArt(scene);
   }
 
+  /** Whether the police are after you. */
+  wanted = false;
+
   /** True when the message was about the police. */
   handle(message: JsonServerMessage): boolean {
     switch (message.t) {
       case 'police':
         this.stars.update(message);
+        this.wanted = message.stars > 0;
         this.area = message.stars > 0 ? message.area : undefined;
         return true;
       case 'witness':

@@ -172,15 +172,15 @@ describe('VehicleControls', () => {
     controls.update(10, 0, false, true, false);
     expect(view.setPrompt).not.toHaveBeenCalled();
     controls.update(1.5, 0, false, true, false);
-    expect(view.setPrompt).toHaveBeenLastCalledWith('F — get in');
+    expect(view.setPrompt).toHaveBeenLastCalledWith('get in');
     void controls.use();
     expect(sent[0]).toMatchObject({ t: 'vehicle', action: 'enter', vehicle: 3 });
   });
 
-  it('offers to get out while driving, and shows why the server said no', async () => {
+  it('gets out with the same key, quietly, and shows why the server said no', async () => {
     const { sent, view, controls } = setup();
     controls.update(0, 0, true, true, false);
-    expect(view.setPrompt).toHaveBeenLastCalledWith('F — get out');
+    expect(view.setPrompt).not.toHaveBeenCalled();
     const pending = controls.use();
     const request = sent[0] as Extract<JsonClientMessage, { t: 'vehicle' }>;
     expect(request.action).toBe('exit');
@@ -194,6 +194,6 @@ describe('VehicleControls', () => {
     controls.update(1.5, 0, false, true, true);
     expect(view.setPrompt).not.toHaveBeenCalled();
     controls.update(1.5, 0, false, true, false);
-    expect(view.setPrompt).toHaveBeenLastCalledWith('F — get in');
+    expect(view.setPrompt).toHaveBeenLastCalledWith('get in');
   });
 });

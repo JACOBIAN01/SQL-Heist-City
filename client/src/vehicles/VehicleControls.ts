@@ -31,7 +31,7 @@ export interface VehicleControlsDeps {
   readonly isMate?: (id: number) => boolean;
 }
 
-const PROMPT = { in: 'F — get in', along: 'F — ride along', steal: 'F — take the car' } as const;
+const PROMPT = { in: 'get in', along: 'ride along', steal: 'take the car' } as const;
 
 /**
  * F near a car gets in (or takes it, or rides along with a squad-mate); F in a car gets out, or
@@ -61,7 +61,8 @@ export class VehicleControls {
       this.shown = undefined;
       return;
     }
-    const text = !enabled ? undefined : driving ? 'F — get out' : near && PROMPT[near.how];
+    // How to get out is the coach's to say, once: a driver needs the view.
+    const text = enabled && !driving ? near && PROMPT[near.how] : undefined;
     if (text === this.shown) return;
     // Only clear a prompt we put up ourselves.
     if (text !== undefined || this.shown !== undefined) this.deps.view.setPrompt(text);
