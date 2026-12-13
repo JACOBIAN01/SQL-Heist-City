@@ -63,7 +63,7 @@
 | 44 | GTA feel: Wanted level | 🟨 |
 | 45 | GTA feel: SQL as your phone | 🟨 |
 | 46 | GTA feel: Heists and opening | 🟨 |
-| 47 | GTA feel: Bigger world | 🟦 |
+| 47 | GTA feel: Bigger world | 🟨 |
 
 ---
 ## Phase 0 — Docs & scaffold  ✅
@@ -793,7 +793,7 @@ The first minute and the last feel like a film.
 | 46.3 | Crew roles in a heist, with a getaway driver | a squad splits the job | ✅ every member of a squad is told their part from the first lock on; a mate who drives the crew home is paid 15 % of the take on top |
 
 ---
-## Phase 47 — Bigger world  🟦
+## Phase 47 — Bigger world  🟨 (done, not yet played by a group)
 Room to drive, once driving is fun.
 
 | # | Subphase | Done when | Status |
@@ -801,4 +801,4 @@ Room to drive, once driving is fun.
 | 47.1 | Larger map with a highway | server tick and network budgets hold | ✅ every street runs out to a four-lane highway ring with its own traffic and police; the world is 600 m across. Server tick 0.65 ms mean at 100 players (budget 15), 2.4 KB/s per client (budget 4) |
 | 47.2 | Waterfront and hills | the edge of the city is a place | ✅ a beach, a pier and the sea to the south, hills to climb on the other three sides, trees, lamps and benches; on both maps |
 | 47.3 | Stunt ramps and jumps | landing one is rewarded | ✅ eight ramps; each pays once a round for a clean landing, all eight pay extra |
-| 47.4 | Final pass: full checks, performance, docs | CI green; budgets recorded | ⬜ |
+| 47.4 | Final pass: full checks, performance, docs | CI green; budgets recorded | ✅ every CI step passes locally (3,057 tests, lint, types, questions, build) and all 8 browser tests; first load 3.6 MB (budget 8), tick 0.65 ms at 100 players and 2.5 ms at 200 (budget 15), 60 fps with up to 180 draw calls and 280,000 triangles. The bots are lighter than people, and no student laptop has been tried: see 40.1 |
