@@ -32,7 +32,7 @@ describe('player settings (22.1)', () => {
   });
 
   it('uses the default keys unless the player chose others, and flags a clash', () => {
-    const s = playerSettingsSchema.parse({ keys: { jump: ['KeyW'], use: ['KeyE'] } });
+    const s = playerSettingsSchema.parse({ keys: { jump: ['KeyW'], use: ['Comma'] } });
     expect(keysFor(s, 'jump')).toEqual(['KeyW']);
     expect(keysFor(s, 'sprint')).toEqual(DEFAULT_KEYS.sprint);
     expect(keyConflicts(s)).toEqual([{ key: 'KeyW', actions: ['forward', 'jump'] }]);
