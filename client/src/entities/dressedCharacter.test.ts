@@ -5,7 +5,7 @@ import { AnimationMixer, Group, Object3D, Vector3, type AnimationClip } from 'th
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MOVES } from '../world/crowd/bakePedestrian';
 import { thresholdsFor } from './animation';
-import { CREW, clipsFor } from './characterAssets';
+import { CREW, STREET, clipsFor } from './characterAssets';
 import { GltfCharacter, LOD_SUFFIX } from './GltfCharacter';
 import { createGun } from './GunModel';
 
@@ -99,18 +99,6 @@ describe.each(CREW)('the crew (trial): %s', (who) => {
     expect(meshes.every((m) => m.primitives.length === 1)).toBe(true);
   });
 
-  it('fits under the roof of a car in the pose the crowd bakes for drivers', () => {
-    const root = skeleton(body);
-    const mixer = new AnimationMixer(root);
-    const clip = clipsFor(root, [...ours, ...recorded]).get(MOVES.sit.clip);
-    if (!clip) throw new Error('no clip for the seat');
-    mixer.clipAction(clip).play();
-    mixer.setTime(0);
-    root.updateMatrixWorld(true);
-    const head = root.getObjectByName('Head')?.getWorldPosition(new Vector3());
-    expect(head?.y).toBeLessThan(0.95);
-  });
-
   it('stands on the ground, upright, whichever set the clip is from', () => {
     const c = person();
     settle(c);
@@ -163,5 +151,40 @@ describe.each(CREW)('the crew (trial): %s', (who) => {
     c.ride(false);
     settle(c);
     expect(at(c, 'pelvis').y).toBeGreaterThan(0.8);
+  });
+});
+
+describe.each(STREET)('the street (trial): %s', (who) => {
+  const body = jsonOf(`dressed/${who}.glb`);
+
+  it('is nothing but a light body and head, in two textures', () => {
+    const skinned = body.nodes.filter((n) => n.skin !== undefined).map((n) => n.name);
+    expect(skinned).toHaveLength(2);
+    expect(skinned.every((name) => name.endsWith(LOD_SUFFIX))).toBe(true);
+    const { materials, images } = body as unknown as {
+      materials: { name: string }[];
+      images: unknown[];
+    };
+    // The crowd tells head from clothes by these names.
+    expect(materials.map((m) => m.name).sort()).toEqual(['rocketbox_body', 'rocketbox_head']);
+    expect(images).toHaveLength(2);
+    expect(bytes(`dressed/${who}.glb`).length).toBeLessThan(300_000);
+  });
+
+  it('does every move of the crowd, and fits under the roof of a car', async () => {
+    const root = skeleton(body);
+    const recorded = await Promise.all([
+      clipsOf('animations.glb'),
+      clipsOf('dressed/animations.glb'),
+    ]);
+    const clips = clipsFor(root, recorded.flat());
+    for (const { clip } of Object.values(MOVES))
+      expect(clips.get(clip)?.tracks.length, clip).toBeGreaterThan(20);
+    const mixer = new AnimationMixer(root);
+    mixer.clipAction(clips.get(MOVES.sit.clip) as AnimationClip).play();
+    mixer.setTime(0);
+    root.updateMatrixWorld(true);
+    const head = root.getObjectByName('Head')?.getWorldPosition(new Vector3());
+    expect(head?.y).toBeLessThan(0.95);
   });
 });

@@ -8,6 +8,8 @@ import { GltfCharacter } from './GltfCharacter';
 export interface CharacterAssets {
   /** Body templates (male, female) to clone per player. */
   readonly bodies: readonly Object3D[];
+  /** Body templates for passers-by and drivers; they move by the same clips. */
+  readonly street: readonly Object3D[];
   readonly clips: ReadonlyMap<string, AnimationClip>;
   /** Lighter skin tone for each body, swapped in for some players. */
   readonly lightSkins: readonly Texture[];
@@ -34,6 +36,7 @@ export async function loadCharacterAssets(baseUrl = '/characters/'): Promise<Cha
   ]);
   return {
     bodies: [male.scene, female.scene],
+    street: [male.scene, female.scene],
     clips: new Map(animations.animations.map((clip) => [clip.name, clip])),
     lightSkins: [maleSkin, femaleSkin],
   };
@@ -41,6 +44,9 @@ export async function loadCharacterAssets(baseUrl = '/characters/'): Promise<Cha
 
 /** The crew: one is picked by player number, so a squad of five is five different people. */
 export const CREW = ['hoodie', 'denim', 'jacket', 'leather', 'cardigan', 'blonde'] as const;
+
+/** The people of the street. Nobody in the crew looks like them, so a stranger is a stranger. */
+export const STREET = ['checked', 'purple', 'windbreaker', 'green'] as const;
 
 /**
  * Trial (?people=dressed): people in real clothes (Microsoft Rocketbox, MIT), with recorded walks
@@ -52,15 +58,21 @@ export async function loadDressedAssets(
   baseUrl = '/characters/dressed/',
 ): Promise<CharacterAssets> {
   const gltf = new GLTFLoader();
-  const [animations, ...crew] = await Promise.all(
-    ['animations', ...CREW].map((file) => gltf.loadAsync(`${baseUrl}${file}.glb`)),
-  );
-  const bodies = crew.map((person) => person.scene);
+  const people = async (files: readonly string[]) =>
+    (await Promise.all(files.map((file) => gltf.loadAsync(`${baseUrl}${file}.glb`)))).map(
+      (person) => person.scene,
+    );
+  const [animations, bodies, street] = await Promise.all([
+    gltf.loadAsync(`${baseUrl}animations.glb`),
+    people(CREW),
+    people(STREET),
+  ]);
   const [first] = bodies;
-  if (!animations || !first) throw new Error('the crew did not load');
+  if (!first) throw new Error('the crew did not load');
   return {
     bodies,
-    // Everybody in the crew has the same bones.
+    street,
+    // Everybody has the same bones.
     clips: clipsFor(first, [...standard.clips.values(), ...animations.animations]),
     lightSkins: [],
   };

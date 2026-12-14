@@ -393,7 +393,7 @@ const assets = await loadCharacterAssets().catch((error: unknown) => {
   console.warn('character models unavailable, using placeholders', error);
   return undefined;
 });
-// ?people=dressed: players as the trial crew in real clothes, who stand in for passers-by too.
+// ?people=dressed: the trial people in real clothes, as players and in the street.
 const players =
   assets && params.get('people') === 'dressed'
     ? await loadDressedAssets(assets).catch((error: unknown) => {
@@ -565,7 +565,7 @@ const streetLife = MAP.city
     )
   : undefined;
 if (streetLife && players)
-  streetLife.setBodies(players.bodies.map((body) => bakePedestrian(body, players.clips)));
+  streetLife.setBodies(players.street.map((body) => bakePedestrian(body, players.clips)));
 const leagueView = new LeagueView(i18n);
 document.body.appendChild(leagueView.root);
 /** How everyone looks, as the server last said (cosmetics). */
