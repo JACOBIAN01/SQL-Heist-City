@@ -154,6 +154,54 @@ const kindOf = (material) =>
   new RegExp(`_(${Object.keys(KINDS).join('|')})`).exec(material.name)[1];
 doc.createExtension(EXTTextureWebP).setRequired(true);
 
+/**
+ * Writes the colour (linear) of what is worn on top into the material: the largest piece of cloth that
+ * hangs on spine and arms. The game dyes what looks like it, and so leaves skin, the shirt under a
+ * jacket and buckles alone.
+ */
+async function noteGarment({ prim }) {
+  const index = prim.getIndices();
+  const [at, uvs, jnt, wgt] = ['POSITION', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0'].map((name) =>
+    prim.getAttribute(name),
+  );
+  const parent = Uint32Array.from({ length: at.getCount() }, (_, i) => i);
+  const find = (i) => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  for (let i = 0; i < index.getCount(); i += 3)
+    for (const k of [1, 2]) parent[find(index.getScalar(i + k))] = find(index.getScalar(i));
+  const pieces = new Map();
+  for (let i = 0; i < at.getCount(); i++) {
+    const piece = pieces.get(find(i)) ?? { vertices: [], top: 0 };
+    pieces.set(find(i), piece);
+    piece.vertices.push(i);
+    const weights = wgt.getElement(i, []);
+    jnt.getElement(i, []).forEach((j, k) => {
+      if (/^(spine|clavicle|upperarm|lowerarm)_/.test(order[j].name)) piece.top += weights[k];
+    });
+  }
+  const [garment] = [...pieces.values()]
+    .filter((p) => p.top > p.vertices.length / 2)
+    .sort((a, b) => b.vertices.length - a.vertices.length);
+  if (!garment) return;
+  const look = prim.getMaterial();
+  const { data, info } = await sharp(Buffer.from(look.getBaseColorTexture().getImage()))
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const colour = new Vector3();
+  for (const i of garment.vertices) {
+    const [x, y] = uvs
+      .getElement(i, [])
+      .map((t, k) => Math.floor((((t % 1) + 1) % 1) * [info.width, info.height][k]));
+    const linear = [0, 1, 2].map((c) => (data[(y * info.width + x) * 3 + c] / 255) ** 2.2);
+    colour.add(v.fromArray(linear));
+  }
+  const garmentColour = colour.divideScalar(garment.vertices.length).toArray();
+  look.setExtras({ garment: garmentColour.map((c) => Number(c.toFixed(4))) });
+}
+
 await MeshoptSimplifier.ready;
 /** One mesh each: three.js renames the parts of a shared one, and the game goes by the `_LOD` name. */
 const parts = [];
@@ -223,6 +271,7 @@ for (const [m, material] of materials.entries()) {
 
 // 5. Simplify, and add the far copy the game swaps to (same `_LOD` name as the other characters).
 await doc.transform(weld(), dedup());
+if (!street) for (const part of parts) if (part.kind === 'body') await noteGarment(part);
 const count = (p) => p.getIndices().getCount() / 3;
 const solid = parts.filter((p) => !p.strands);
 for (const { prim } of parts) full += count(prim);
