@@ -14,9 +14,9 @@ import { MASK_SHAPES, type MaskShape } from '@heist/shared';
 import { CharacterModel, PALETTES } from './entities/CharacterModel';
 import type { CharacterRig } from './entities/CharacterRig';
 import {
-  loadCharacterAssets,
-  loadDressedAssets,
   loadLaw,
+  loadPeople,
+  loadPlainFigures,
   gltfCharacterFactory,
 } from './entities/characterAssets';
 import { thresholdsFor, type MotionState } from './entities/animation';
@@ -24,9 +24,9 @@ import { createGun } from './entities/GunModel';
 import { motorbikeTemplate } from './vehicles/motorbike';
 import { ON_THE_BAR, ON_THE_DRIVER } from './vehicles/RemoteVehicles';
 
-// Development page: both kinds of body, seen from the front, wearing the look in the address.
+// Development page: everybody you can be, seen from the front, wearing the look in the address.
 // ?pose=strafe|back|run|lean|dead|punch|down shows how they move; &gun puts a rifle up.
-// ?people=dressed shows the trial people; &clip=<name> plays one clip, &strip=<n> as n moments of it,
+// &law shows the uniforms, &people=plain the plain figures; &clip=<name> plays one clip, &strip=<n> as n moments of it,
 // &side looks from the side, &back from behind; ?pose=ride sits on a motorbike (&behind as a passenger).
 const params = new URLSearchParams(location.search);
 const shape = params.get('mask') as MaskShape | null;
@@ -75,10 +75,8 @@ const rigs: CharacterRig[] = strip
 let clipSeconds = 1;
 
 try {
-  const dressed = params.get('people') === 'dressed';
-  const standard = await loadCharacterAssets();
-  const people = dressed ? await loadDressedAssets(standard) : standard;
-  // ?people=dressed&law: guard, officer and SWAT instead of the crew.
+  const people = await (params.get('people') === 'plain' ? loadPlainFigures() : loadPeople());
+  // Guard, officer and SWAT instead of the crew.
   const assets = params.has('law') ? { ...people, bodies: Object.values(await loadLaw()) } : people;
   const clip = assets.clips.get(params.get('clip') ?? '');
   clipSeconds = clip?.duration ?? 1;

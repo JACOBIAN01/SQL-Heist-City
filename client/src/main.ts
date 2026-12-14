@@ -78,9 +78,8 @@ import { CharacterModel, PALETTES } from './entities/CharacterModel';
 import { FallenBodies } from './entities/FallenBodies';
 import { RemotePlayers } from './entities/RemotePlayers';
 import {
-  loadCharacterAssets,
   inUniform,
-  loadDressedAssets,
+  loadCharacters,
   loadLaw,
   type LawBodies,
   gltfCharacterFactory,
@@ -393,20 +392,10 @@ const thresholds = thresholdsFor(
   DEFAULT_MOVEMENT_SETTINGS.walkSpeed,
   DEFAULT_MOVEMENT_SETTINGS.sprintSpeed,
 );
-// Real humans if the character files load; the placeholder boxes otherwise (offline, blocked asset, old browser).
-const assets = await loadCharacterAssets().catch((error: unknown) => {
-  console.warn('character models unavailable, using placeholders', error);
-  return undefined;
-});
-// ?people=dressed: the trial people in real clothes, as players and in the street.
-const players =
-  assets && params.get('people') === 'dressed'
-    ? await loadDressedAssets(assets).catch((error: unknown) => {
-        console.warn('dressed characters unavailable, using the usual ones', error);
-        return assets;
-      })
-    : assets;
-/** Guards and officers of the trial, once downloaded. */
+// Real people if the character files load; the placeholder boxes otherwise (offline, blocked asset, old browser).
+// ?people=plain: the plain figures the game had before, a smaller download.
+const players = await loadCharacters(params.get('people') === 'plain');
+/** Guards and officers in uniform, once downloaded. */
 let law: LawBodies | undefined;
 const createRig: CharacterFactory = players
   ? inUniform(gltfCharacterFactory(players, thresholds), () => law, players.clips, thresholds)
@@ -654,9 +643,9 @@ const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
 const me = new OwnBody(scene, createRig(0), cameraFeel, spawn.yaw, Number(params.get('turn') ?? 0));
 const fallen = new FallenBodies(scene, createRig);
 let lawCalled = false;
-/** Play has started: now the trial's guards and officers may take up the connection. */
+/** Play has started: now the guards and officers may take up the connection. */
 function callInTheLaw(): void {
-  if (lawCalled || !players || players === assets) return;
+  if (lawCalled || !players?.people) return;
   lawCalled = true;
   loadLaw().then(
     (bodies) => {
@@ -672,7 +661,7 @@ let mySeed = 0;
 let myPerson: Person | undefined;
 function beMyself(): void {
   const person = looksTable[String(client.playerId)]?.person;
-  if (players === assets || (client.playerId === mySeed && person === myPerson)) return;
+  if (!players?.people || (client.playerId === mySeed && person === myPerson)) return;
   mySeed = client.playerId;
   myPerson = person;
   me.become(createRig(mySeed, { person }));

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnimationMixer, Group, Object3D, Vector3, type AnimationClip } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PEOPLE, UNIFORMS } from '@heist/shared';
@@ -11,7 +11,9 @@ import {
   clipsFor,
   gltfCharacterFactory,
   inUniform,
+  loadCharacters,
   portraitOf,
+  type CharacterAssets,
   type LawBodies,
 } from './characterAssets';
 import type { CharacterRig } from './CharacterRig';
@@ -66,7 +68,7 @@ async function clipsOf(file: string): Promise<AnimationClip[]> {
 const look = { shirt: 0, trousers: 0, shoes: 0 };
 const still = { speed: 0, crouching: false, onGround: true };
 
-describe.each(PEOPLE)('the crew (trial): %s', (who) => {
+describe.each(PEOPLE)('the crew: %s', (who) => {
   const body = jsonOf(`dressed/${who}.glb`);
   let ours: AnimationClip[];
   let recorded: AnimationClip[];
@@ -193,7 +195,7 @@ describe.each(PEOPLE)('the crew (trial): %s', (who) => {
   });
 });
 
-describe.each(STREET)('the street (trial): %s', (who) => {
+describe.each(STREET)('the street: %s', (who) => {
   const body = jsonOf(`dressed/${who}.glb`);
 
   it('is nothing but a light body and head, in two textures', () => {
@@ -230,7 +232,7 @@ describe.each(STREET)('the street (trial): %s', (who) => {
   });
 });
 
-describe.each(UNIFORMS)('the law (trial): %s', (uniform) => {
+describe.each(UNIFORMS)('the law: %s', (uniform) => {
   const body = jsonOf(`dressed/law/${uniform}.glb`);
 
   it('has every bone the clips move but the toe tips, and a light copy of every part', async () => {
@@ -248,7 +250,7 @@ describe.each(UNIFORMS)('the law (trial): %s', (uniform) => {
   });
 });
 
-describe('who you are (trial)', () => {
+describe('who you are', () => {
   const bodies = PEOPLE.map((who) => Object.assign(new Group(), { name: who }));
   const assets = { bodies, people: PEOPLE, street: [], clips: new Map(), lightSkins: [] };
   const create = gltfCharacterFactory(assets);
@@ -274,7 +276,7 @@ describe('who you are (trial)', () => {
   });
 });
 
-describe('who wears a uniform (trial)', () => {
+describe('who wears a uniform', () => {
   it('is in their own clothes until the uniforms arrive, and students always', () => {
     const anybody = new Group();
     const plain = vi.fn(() => ({ object: anybody }) as unknown as CharacterRig);
@@ -285,5 +287,38 @@ describe('who wears a uniform (trial)', () => {
     downloaded.law = { guard: of('guard'), police: of('police'), swat: of('swat') };
     expect(create(1, { uniform: 'police' })).toBeInstanceOf(GltfCharacter);
     expect(create(1).object).toBe(anybody);
+  });
+});
+
+describe('who the city is drawn with', () => {
+  const some = (name: string) => ({
+    street: [],
+    bodies: [],
+    clips: new Map(),
+    lightSkins: [],
+    name,
+  });
+  const people: CharacterAssets = some('people');
+  const plain: CharacterAssets = some('plain');
+  const broken = () => Promise.reject(new Error('blocked'));
+  beforeEach(() => void vi.spyOn(console, 'warn').mockImplementation(() => undefined));
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is people in real clothes, and the plain figures are not downloaded as well', async () => {
+    const load = { people: () => Promise.resolve(people), plain: vi.fn(broken) };
+    expect(await loadCharacters(false, load)).toBe(people);
+    expect(load.plain).not.toHaveBeenCalled();
+  });
+
+  it('is the plain figures when asked for, without downloading the people', async () => {
+    const load = { people: vi.fn(broken), plain: () => Promise.resolve(plain) };
+    expect(await loadCharacters(true, load)).toBe(plain);
+    expect(load.people).not.toHaveBeenCalled();
+  });
+
+  it('is the plain figures when the people cannot be loaded, and nobody when those cannot', async () => {
+    const load = { people: broken, plain: () => Promise.resolve(plain) };
+    expect(await loadCharacters(false, load)).toBe(plain);
+    expect(await loadCharacters(false, { people: broken, plain: broken })).toBeUndefined();
   });
 });

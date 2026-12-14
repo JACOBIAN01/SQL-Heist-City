@@ -14,7 +14,7 @@ const { chromium } = createRequire(new URL('../../package.json', import.meta.url
  * their picture begins (px from the top): just above the hair.
  */
 const PEOPLE = { hoodie: 84, denim: 84, jacket: 78, leather: 104, cardigan: 104, blonde: 100 };
-const PAGE = 'http://localhost:5173/character.html?people=dressed&strip=1&zoom=12&at=0.5&who=';
+const PAGE = 'http://localhost:5173/character.html?strip=1&zoom=12&at=0.5&who=';
 /** Twice the size it is shown at, for sharp screens. */
 const SIZE = 192;
 const out = fileURLToPath(
