@@ -138,15 +138,20 @@ const texture = async (file, size, quality, seeThrough = false) => {
     );
 };
 /**
- * The three materials a person can have. Strands of hair, beard edges and lashes are flat cards cut
- * out by their texture: seen from both sides, too fine to simplify, and not worth drawing far away.
+ * The materials a person can have. Strands of hair, beard edges and lashes are flat cards cut out by
+ * their texture: seen from both sides, too fine to simplify, and not worth drawing far away.
  */
 const KINDS = {
   body: { size: COLOUR_SIZE, roughness: 0.85 },
   head: { size: HEAD_SIZE, roughness: 0.65 },
+  helmet: { size: HEAD_SIZE / 2, roughness: 0.6 },
+  equipment: { size: HEAD_SIZE, roughness: 0.75 },
+  /** The gun in an officer's holster; the one in the hand is ours. */
+  pistol: { size: HEAD_SIZE / 4, roughness: 0.6 },
   opacity: { size: HEAD_SIZE, roughness: 0.75, strands: true },
 };
-const kindOf = (material) => /_(body|head|opacity)/.exec(material.name)[1];
+const kindOf = (material) =>
+  new RegExp(`_(${Object.keys(KINDS).join('|')})`).exec(material.name)[1];
 doc.createExtension(EXTTextureWebP).setRequired(true);
 
 await MeshoptSimplifier.ready;
@@ -194,7 +199,9 @@ for (const [m, material] of materials.entries()) {
     .setBaseColorTexture(await texture(`${material.name}_color.tga`, size, 82, strands));
   if (strands) look.setAlphaMode('MASK').setAlphaCutoff(0.4).setDoubleSided(true);
   else if (!street)
-    look.setNormalTexture(await texture(`${material.name}_normal.tga`, NORMAL_SIZE, 80));
+    look.setNormalTexture(
+      await texture(`${material.name}_normal.tga`, Math.min(size, NORMAL_SIZE), 80),
+    );
   const accessor = (type, array) =>
     doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
   const prim = doc
