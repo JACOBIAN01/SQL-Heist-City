@@ -810,3 +810,4 @@ The people look and move as if they belong in the city.
 | # | Subphase | Done when | Status |
 |---|---|---|---|
 | 48.1 | Trial: one dressed person with recorded motion, behind `?people=dressed` | the owner has seen him walk, sprint, aim and ride | 🟨 a man in a hoodie (Microsoft Rocketbox, MIT) with recorded walk and runs, a shouldered rifle and a seat on the motorbike; ~560 kB, no slower than today's character on an M1 |
+| 48.2 | A crew of six who are easy to tell apart | the owner has seen them | 🟨 three men and three women, picked by player number; you see yourself as others see you. 3.2 MB in all, no slower on an M1. The far copy of the 48.1 man had lost its head: fixed and tested |
