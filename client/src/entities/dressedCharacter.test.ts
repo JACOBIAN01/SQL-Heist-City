@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Group, Object3D, Vector3, type AnimationClip } from 'three';
+import { AnimationMixer, Group, Object3D, Vector3, type AnimationClip } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MOVES } from '../world/crowd/bakePedestrian';
 import { thresholdsFor } from './animation';
 import { CREW, clipsFor } from './characterAssets';
 import { GltfCharacter, LOD_SUFFIX } from './GltfCharacter';
@@ -96,6 +97,18 @@ describe.each(CREW)('the crew (trial): %s', (who) => {
     expect(light.every((n) => n.skin !== undefined)).toBe(true);
     const meshes = (body as unknown as { meshes: { primitives: unknown[] }[] }).meshes;
     expect(meshes.every((m) => m.primitives.length === 1)).toBe(true);
+  });
+
+  it('fits under the roof of a car in the pose the crowd bakes for drivers', () => {
+    const root = skeleton(body);
+    const mixer = new AnimationMixer(root);
+    const clip = clipsFor(root, [...ours, ...recorded]).get(MOVES.sit.clip);
+    if (!clip) throw new Error('no clip for the seat');
+    mixer.clipAction(clip).play();
+    mixer.setTime(0);
+    root.updateMatrixWorld(true);
+    const head = root.getObjectByName('Head')?.getWorldPosition(new Vector3());
+    expect(head?.y).toBeLessThan(0.95);
   });
 
   it('stands on the ground, upright, whichever set the clip is from', () => {
