@@ -86,6 +86,7 @@ describe('bank guards (29.3)', () => {
     expect(match.heist.guards.count).toBe(expected);
     for (const g of match.heist.guards.all()) {
       expect(g.isGuard).toBe(true);
+      expect(g.uniform).toBe('guard');
       expect(g.weaponId).toBe('pistol');
       expect(g.alive).toBe(true);
     }

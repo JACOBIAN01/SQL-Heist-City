@@ -18,6 +18,7 @@ import {
   type GameEvent,
   type HitKind,
   type ServerMessage,
+  UNIFORMS,
 } from './gameMessages';
 export { CodecError };
 
@@ -156,7 +157,7 @@ function eventBytes(event: GameEvent): number {
     case 'blast':
       return 1 + 12;
     case 'joined':
-      return 1 + 2 + stringBytes(event.name);
+      return 1 + 2 + stringBytes(event.name) + 1;
     case 'left':
       return 1 + 2;
   }
@@ -214,7 +215,10 @@ export function encodeServerMessage(
           w.u8(EventType.Blast).f32(ev.x).f32(ev.y).f32(ev.z);
           break;
         case 'joined':
-          w.u8(EventType.Joined).u16(ev.id).string(ev.name);
+          w.u8(EventType.Joined)
+            .u16(ev.id)
+            .string(ev.name)
+            .u8(ev.uniform ? UNIFORMS.indexOf(ev.uniform) + 1 : 0);
           break;
         case 'left':
           w.u8(EventType.Left).u16(ev.id);
@@ -312,9 +316,12 @@ export function decodeServerMessage(bytes: Uint8Array, snapshots?: SnapshotDecod
         case EventType.Blast:
           event = { e: 'blast', x: r.f32(), y: r.f32(), z: r.f32() };
           break;
-        case EventType.Joined:
-          event = { e: 'joined', id: r.u16(), name: r.string(MAX_NAME_LENGTH) };
+        case EventType.Joined: {
+          const [id, name] = [r.u16(), r.string(MAX_NAME_LENGTH)];
+          const uniform = UNIFORMS[r.u8() - 1];
+          event = { e: 'joined', id, name, ...(uniform ? { uniform } : {}) };
           break;
+        }
         case EventType.Left:
           event = { e: 'left', id: r.u16() };
           break;

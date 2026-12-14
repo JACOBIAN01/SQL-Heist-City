@@ -310,6 +310,8 @@ export const heistSettingsSchema = z.object({
       helicopterSight: z.number().positive().max(150).default(32),
       /** From this many stars, two officers hold a roadblock ahead of you. */
       roadblockFromStars: z.number().int().min(1).max(6).default(4),
+      /** From this many stars the officers sent out wear SWAT gear: how hot it is, at a glance. Looks only. */
+      swatFromStars: z.number().int().min(1).max(6).default(4),
       /** With this much intel on the bank you robbed, you are told where the roadblocks are (Phase 31.3). */
       intelRevealLevel: z.number().int().min(1).max(3).default(1),
       /** With this much, a roadblock is held by one officer instead of two. */
@@ -346,6 +348,7 @@ export const heistSettingsSchema = z.object({
       helicopterHeight: 38,
       helicopterSight: 32,
       roadblockFromStars: 4,
+      swatFromStars: 4,
       intelRevealLevel: 1,
       intelThinLevel: 3,
       activeRange: 220,

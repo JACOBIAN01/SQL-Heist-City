@@ -239,10 +239,16 @@ export interface BlastEvent {
   readonly z: number;
 }
 
+/** Whose side somebody computer-driven is on, as their clothes show it. The order is the wire format. */
+export const UNIFORMS = ['guard', 'police', 'swat'] as const;
+export type Uniform = (typeof UNIFORMS)[number];
+
 export interface PlayerJoinedEvent {
   readonly e: 'joined';
   readonly id: number;
   readonly name: string;
+  /** Only for guards and officers. Names prove nothing: a student may call themselves "Police". */
+  readonly uniform?: Uniform;
 }
 
 export interface PlayerLeftEvent {

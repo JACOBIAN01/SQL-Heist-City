@@ -173,6 +173,7 @@ export class GuardSystem {
           },
           console_.y,
           s.weapon,
+          'guard',
         );
         this.guards.push({
           player,

@@ -172,6 +172,30 @@ describe('the police (29.4)', () => {
     expect(police.officers()).toHaveLength(0);
   });
 
+  it('come in uniform, in SWAT gear once it is hot enough, whoever asks and whenever', () => {
+    const { match, join, seconds, police } = setup({ perStar: 1, swatFromStars: 3 });
+    const a = join({ x: 0, z: 0 });
+    const uniforms = (c: FakeConnection) =>
+      c.sent.flatMap((m) =>
+        m.t === 'event' && m.event.e === 'joined' && m.event.name === 'Police'
+          ? [m.event.uniform]
+          : [],
+      );
+    for (let i = 0; i < 2; i++) police.crime(a.player, 'lock');
+    seconds(8);
+    expect(new Set(uniforms(a.connection))).toEqual(new Set(['police']));
+    a.connection.clear();
+    police.crime(a.player, 'lock');
+    seconds(8);
+    expect(new Set(uniforms(a.connection))).toEqual(new Set(['swat']));
+    // Somebody who comes later is told too; a student who calls themselves Police has no uniform.
+    const late = new FakeConnection();
+    const joined = match.join(PROTOCOL_VERSION, 'Police', late);
+    expect(joined.ok).toBe(true);
+    expect(new Set(uniforms(late))).toEqual(new Set(['police', 'swat']));
+    expect(uniforms(a.connection).at(-1)).toBeUndefined();
+  });
+
   it('are off when the settings say so, and in a tutorial room', () => {
     const off = setup({ enabled: false });
     const a = off.join();
