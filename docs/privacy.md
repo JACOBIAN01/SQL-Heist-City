@@ -62,7 +62,7 @@ What a student has earned toward their rank (Phase 26): XP from solving question
 | `updated_at` | When it last changed | technical | with the account |
 
 ### `player_loadout`
-Which unlocked cosmetics a student wears (outfit, mask, car paint), so other players see them.
+Which unlocked cosmetics a student wears (which of the game's people they play as, outfit, mask, car paint), so other players see them.
 
 | Column | What it holds | Kind | Kept |
 |---|---|---|---|
