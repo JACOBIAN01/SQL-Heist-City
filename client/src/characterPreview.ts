@@ -1,6 +1,7 @@
 import {
   AmbientLight,
   BoxGeometry,
+  Color,
   DirectionalLight,
   Mesh,
   MeshBasicMaterial,
@@ -12,12 +13,19 @@ import {
 import { MASK_SHAPES, type MaskShape } from '@heist/shared';
 import { CharacterModel, PALETTES } from './entities/CharacterModel';
 import type { CharacterRig } from './entities/CharacterRig';
-import { loadCharacterAssets, gltfCharacterFactory } from './entities/characterAssets';
+import {
+  loadCharacterAssets,
+  loadDressedAssets,
+  gltfCharacterFactory,
+} from './entities/characterAssets';
 import { thresholdsFor, type MotionState } from './entities/animation';
 import { createGun } from './entities/GunModel';
+import { motorbikeTemplate } from './vehicles/motorbike';
 
 // Development page: both kinds of body, seen from the front, wearing the look in the address.
 // ?pose=strafe|back|run|lean|dead|punch|down shows how they move; &gun puts a rifle up.
+// ?people=dressed shows the trial people; &clip=<name> plays one clip, &strip=<n> as n moments of it,
+// &side looks from the side; ?pose=ride sits on a motorbike.
 const params = new URLSearchParams(location.search);
 const shape = params.get('mask') as MaskShape | null;
 const look = {
@@ -40,24 +48,44 @@ camera.position.set(0, 1.4, -6.5);
 camera.lookAt(0, 1.0, 0);
 const zoom = params.get('zoom');
 if (zoom) {
+  scene.background = new Color(0x9aa4ad);
   camera.position.set(0, 1.65, -Number(zoom));
   camera.lookAt(0, 1.62, 0);
 }
 
 const thresholds = thresholdsFor(4.2, 6.8);
-const rigs: CharacterRig[] = [
-  new CharacterModel(PALETTES[0] ?? { shirt: 0, trousers: 0, skin: 0 }, thresholds),
-];
+const strip = Number(params.get('strip') ?? 0);
+if (strip) {
+  // Far enough back for the whole row; a light wall, so dark clothes show.
+  scene.background = new Color(0x9aa4ad);
+  camera.position.set(
+    0,
+    1.2,
+    -Math.max(5, (strip * 1.35) / (2 * Math.tan(Math.PI / 12) * camera.aspect)),
+  );
+  camera.lookAt(0, 0.9, 0);
+}
+const rigs: CharacterRig[] = strip
+  ? []
+  : [new CharacterModel(PALETTES[0] ?? { shirt: 0, trousers: 0, skin: 0 }, thresholds)];
+let clipSeconds = 1;
 
 try {
-  const factory = gltfCharacterFactory(await loadCharacterAssets(), thresholds);
-  rigs.push(factory(0), factory(1));
+  const dressed = params.get('people') === 'dressed';
+  const standard = await loadCharacterAssets();
+  const assets = dressed ? await loadDressedAssets(standard) : standard;
+  const clip = assets.clips.get(params.get('clip') ?? '');
+  clipSeconds = clip?.duration ?? 1;
+  // Standing still is one clip; whatever plays in its place can be looked at on its own.
+  const clips = clip ? new Map(assets.clips).set('Idle_Loop', clip) : assets.clips;
+  const factory = gltfCharacterFactory({ ...assets, clips }, thresholds);
+  for (let i = 0; i < (strip || 2); i++) rigs.push(factory(strip ? 0 : i));
 } catch (error) {
   console.warn('glTF characters unavailable', error);
 }
 rigs.forEach((rig, i) => {
   // A body at yaw 0 faces −z, toward the camera.
-  rig.object.rotation.y = 0;
+  rig.object.rotation.y = params.has('side') ? -Math.PI / 2 : 0;
   rig.object.position.x = (i - (rigs.length - 1) / 2) * 1.3;
   rig.setLook?.(look);
   scene.add(rig.object);
@@ -79,6 +107,7 @@ if (params.has('axes')) {
 }
 const ground = { crouching: false, onGround: true };
 const POSES: Readonly<Record<string, MotionState>> = {
+  ride: { ...ground, speed: 0, crouching: true },
   strafe: { ...ground, speed: 4.2, heading: Math.PI / 2 },
   back: { ...ground, speed: 4.2, heading: Math.PI },
   run: { ...ground, speed: 6.8, heading: 0 },
@@ -88,6 +117,15 @@ const pose = params.get('pose') ?? '';
 const still: MotionState = POSES[pose] ?? { ...ground, speed: 0 };
 const gunUp = params.has('gun');
 if (gunUp) for (const rig of rigs) rig.holdItem(createGun('rifle'));
+if (pose === 'ride')
+  for (const rig of rigs) {
+    // As RemoteVehicles.riders seats them: a little behind the middle of the bike, feet off the road.
+    const bike = motorbikeTemplate();
+    bike.position.set(0, -0.28, -0.2);
+    rig.object.add(bike);
+    rig.object.position.y = 0.28;
+    rig.ride?.(true);
+  }
 if (pose === 'dead') for (const rig of rigs) rig.collapse?.();
 if (pose === 'punch' && !params.has('at'))
   setInterval(() => rigs.forEach((rig) => rig.punch?.()), 600);
@@ -98,11 +136,15 @@ if (frozen !== undefined)
     for (let i = 0; i < 30; i++) rig.update(still, 1 / 60);
     if (pose === 'punch') rig.punch?.();
     if (pose === 'down') rig.collapse?.(true);
-    for (let i = 0; i < frozen * 60; i++) rig.update(still, 1 / 60);
+    for (let i = 0; i < frozen * 60; i++) {
+      if (gunUp) rig.raise();
+      rig.update(still, 1 / 60);
+    }
   }
+if (strip) rigs.forEach((rig, i) => rig.update(still, (i / strip) * clipSeconds));
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
-  const dt = frozen !== undefined ? 0 : Math.min(0.05, (now - last) / 1000); // a background tab draws rarely
+  const dt = strip || frozen !== undefined ? 0 : Math.min(0.05, (now - last) / 1000); // a background tab draws rarely
   last = now;
   for (const rig of rigs) {
     if (gunUp) rig.raise();
