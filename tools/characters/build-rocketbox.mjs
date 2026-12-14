@@ -1,0 +1,226 @@
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { Document, NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions';
+import { compactPrimitive, dedup, prune, simplifyPrimitive, weld } from '@gltf-transform/functions';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import sharp from 'sharp';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { TGALoader } from 'three/examples/jsm/loaders/TGALoader.js';
+import { fitSkeleton, ourBone, readFbx, readSkeleton } from './rocketbox.mjs';
+
+// usage: node build-rocketbox.mjs <folder with the .fbx and .tga files> <name> <skeleton.glb> <out.glb> [triangles]
+const [, , folder, name, skeletonFile, outFile, trianglesArg] = process.argv;
+if (!outFile)
+  throw new Error(
+    'usage: build-rocketbox.mjs <folder> <name> <skeleton.glb> <out.glb> [triangles]',
+  );
+const TRIANGLES = Number(trianglesArg ?? 5000);
+/** Texture sides: clothes fill the screen when a player is close, skin shading does not need as much. */
+const COLOUR_SIZE = 1024;
+const HEAD_SIZE = 512;
+const NORMAL_SIZE = 512;
+
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+const reference = readSkeleton(await io.read(skeletonFile));
+const scene = readFbx(join(folder, `${name}.fbx`));
+let skinned;
+scene.traverse((node) => {
+  if (node.isSkinnedMesh) skinned = node;
+});
+const { geometry, skeleton } = skinned;
+
+// 1. Joints, where the mesh was bound to them (cm → m). The mesh is stored lying down (3ds Max
+// is z-up) and the file's pose stands it up; that has to be one turn, the same for every bone.
+const CM = 0.01;
+const standing = skeleton.bones.map((bone, i) =>
+  new Matrix4().multiplyMatrices(bone.matrixWorld, skeleton.boneInverses[i]),
+);
+const upright = standing[0].clone().multiply(skinned.bindMatrix);
+for (const [i, m] of standing.entries())
+  if (m.elements.some((e, k) => Math.abs(e - standing[0].elements[k]) > 0.05))
+    throw new Error(`${skeleton.bones[i].name} is not in the pose the mesh was bound in`);
+const joints = new Map();
+for (const bone of skeleton.bones) {
+  const ours = ourBone(bone.name);
+  if (ours)
+    joints.set(ours, {
+      at: new Vector3().setFromMatrixPosition(bone.matrixWorld).multiplyScalar(CM),
+    });
+}
+
+// 2. Clips move the hips up and down in our man's metres. Building the body at his hip height under
+// a root that scales it back keeps the feet on the ground without touching the clips.
+const hipOf = (bones) => bones.get('thigh_l').at.y;
+const scale = hipOf(joints) / hipOf(reference);
+for (const joint of joints.values()) joint.at.divideScalar(scale);
+const hips = (bones) =>
+  bones.get('thigh_l').at.clone().add(bones.get('thigh_r').at).multiplyScalar(0.5);
+joints.get('pelvis').at.copy(hips(joints)).add(reference.get('pelvis').at).sub(hips(reference));
+const fitted = fitSkeleton(reference, joints);
+
+// 3. Skeleton nodes and inverse bind matrices.
+const doc = new Document();
+const buffer = doc.createBuffer();
+const nodes = new Map();
+const gltfScene = doc.createScene(name);
+const order = [...fitted.values()];
+const inverses = [];
+for (const bone of order) {
+  const node = doc.createNode(bone.name === 'head' ? 'Head' : bone.name);
+  nodes.set(bone.name, node);
+  const world = new Matrix4().compose(bone.at, bone.turn, new Vector3(1, 1, 1));
+  const parent = fitted.get(bone.parent);
+  const local = parent
+    ? new Matrix4()
+        .compose(parent.at, parent.turn, new Vector3(1, 1, 1))
+        .invert()
+        .multiply(world)
+    : world.clone();
+  const [t, r] = [new Vector3(), new Quaternion()];
+  local.decompose(t, r, new Vector3());
+  node.setTranslation(t.toArray()).setRotation(r.toArray());
+  if (parent) nodes.get(bone.parent).addChild(node);
+  else gltfScene.addChild(node.setScale([scale, scale, scale]));
+  inverses.push(...world.clone().invert().toArray());
+}
+const skin = doc
+  .createSkin(name)
+  .setInverseBindMatrices(
+    doc.createAccessor().setType('MAT4').setArray(new Float32Array(inverses)).setBuffer(buffer),
+  );
+for (const bone of order) skin.addJoint(nodes.get(bone.name));
+const jointIndex = new Map(order.map((bone, i) => [bone.name, i]));
+
+// The face's bones are not ours: their share of a vertex goes to the bone above them.
+const slot = skeleton.bones.map((bone) => {
+  for (let b = bone; b; b = b.parent) {
+    const ours = b.isBone && ourBone(b.name);
+    if (ours) return jointIndex.get(ours);
+  }
+  return jointIndex.get('pelvis');
+});
+
+// 4. Vertices, one primitive per material.
+const { position, normal, uv, skinIndex, skinWeight } = geometry.attributes;
+const materials = [skinned.material].flat();
+const groups = geometry.groups.length
+  ? geometry.groups
+  : [{ start: 0, count: position.count, materialIndex: 0 }];
+
+const readTga = (file) => {
+  const bytes = readFileSync(file);
+  const image = new TGALoader().parse(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
+  );
+  return sharp(Buffer.from(image.data), {
+    raw: { width: image.width, height: image.height, channels: 4 },
+  });
+};
+const texture = async (file, size, quality) =>
+  doc
+    .createTexture(file.replace('.tga', ''))
+    .setMimeType('image/webp')
+    .setImage(
+      await readTga(join(folder, file))
+        .removeAlpha()
+        .resize(size, size, { kernel: 'lanczos3' })
+        .webp({ quality, effort: 6, smartSubsample: true })
+        .toBuffer(),
+    );
+doc.createExtension(EXTTextureWebP).setRequired(true);
+
+await MeshoptSimplifier.ready;
+const mesh = doc.createMesh(name);
+const far = doc.createMesh(`${name}_LOD`);
+const v = new Vector3();
+let [full, near, distant] = [0, 0, 0];
+for (const [m, material] of materials.entries()) {
+  const picked = [];
+  for (const g of groups)
+    if (g.materialIndex === m) for (let i = g.start; i < g.start + g.count; i++) picked.push(i);
+  if (picked.length === 0) continue;
+  const n = picked.length;
+  const [pos, nor, tex] = [
+    new Float32Array(n * 3),
+    new Float32Array(n * 3),
+    new Float32Array(n * 2),
+  ];
+  const [jnt, wgt] = [new Uint8Array(n * 4), new Float32Array(n * 4)];
+  picked.forEach((from, i) => {
+    v.fromBufferAttribute(position, from).applyMatrix4(upright);
+    v.multiplyScalar(CM / scale).toArray(pos, i * 3);
+    v.fromBufferAttribute(normal, from)
+      .transformDirection(upright)
+      .toArray(nor, i * 3);
+    tex.set([uv.getX(from), 1 - uv.getY(from)], i * 2);
+    const share = new Map();
+    for (let k = 0; k < 4; k++) {
+      const w = skinWeight.getComponent(from, k);
+      const s = slot[skinIndex.getComponent(from, k)];
+      if (w > 0) share.set(s, (share.get(s) ?? 0) + w);
+    }
+    const total = [...share.values()].reduce((a, b) => a + b, 0);
+    [...share].forEach(([s, w], k) => {
+      jnt[i * 4 + k] = s;
+      wgt[i * 4 + k] = w / total;
+    });
+  });
+  const kind = /head/.test(material.name) ? 'head' : 'body';
+  const look = doc
+    .createMaterial(`rocketbox_${kind}`)
+    .setMetallicFactor(0)
+    .setRoughnessFactor(kind === 'head' ? 0.65 : 0.85)
+    .setBaseColorTexture(
+      await texture(`${material.name}_color.tga`, kind === 'head' ? HEAD_SIZE : COLOUR_SIZE, 82),
+    )
+    .setNormalTexture(await texture(`${material.name}_normal.tga`, NORMAL_SIZE, 80));
+  const accessor = (type, array) =>
+    doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
+  const prim = doc
+    .createPrimitive()
+    .setMaterial(look)
+    .setIndices(
+      accessor(
+        'SCALAR',
+        Uint32Array.from({ length: n }, (_, i) => i),
+      ),
+    )
+    .setAttribute('POSITION', accessor('VEC3', pos))
+    .setAttribute('NORMAL', accessor('VEC3', nor))
+    .setAttribute('TEXCOORD_0', accessor('VEC2', tex))
+    .setAttribute('JOINTS_0', accessor('VEC4', jnt))
+    .setAttribute('WEIGHTS_0', accessor('VEC4', wgt));
+  mesh.addPrimitive(prim);
+}
+
+// 5. Simplify, and add the far copy the game swaps to (same `_LOD` name as the other characters).
+await doc.transform(weld(), dedup());
+const count = (p) => p.getIndices().getCount() / 3;
+for (const prim of mesh.listPrimitives()) full += count(prim);
+for (const prim of mesh.listPrimitives()) {
+  const light = doc.createPrimitive().setMaterial(prim.getMaterial());
+  light.setIndices(prim.getIndices().clone());
+  for (const s of prim.listSemantics()) light.setAttribute(s, prim.getAttribute(s).clone());
+  simplifyPrimitive(light, { simplifier: MeshoptSimplifier, ratio: 1500 / full, error: 0.03 });
+  compactPrimitive(light);
+  far.addPrimitive(light);
+  if (full > TRIANGLES)
+    simplifyPrimitive(prim, {
+      simplifier: MeshoptSimplifier,
+      ratio: TRIANGLES / full,
+      error: 0.004,
+    });
+  compactPrimitive(prim);
+  near += count(prim);
+  distant += count(light);
+}
+// Beside the skeleton, not under it: a skinned mesh takes its place from its bones alone.
+for (const m of [mesh, far])
+  gltfScene.addChild(doc.createNode(m.getName()).setMesh(m).setSkin(skin));
+await doc.transform(prune({ keepLeaves: true }));
+await io.write(outFile, doc);
+console.log(
+  `${outFile}: ${full} → ${near} triangles, ${distant} far away; built at ${(1 / scale).toFixed(3)}× ` +
+    `and scaled back; ${(statSync(outFile).size / 1024).toFixed(0)} kB`,
+);
