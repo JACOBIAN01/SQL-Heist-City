@@ -4,6 +4,7 @@ import {
   Bone,
   BufferAttribute,
   BufferGeometry,
+  DataUtils,
   Group,
   InstancedMesh,
   MeshStandardMaterial,
@@ -15,7 +16,7 @@ import {
   Texture,
 } from 'three';
 import { DEFAULT_ATMOSPHERE_SETTINGS, mapById, type CityLayout } from '@heist/shared';
-import { bakePedestrian } from './bakePedestrian';
+import { SEAT, bakePedestrian } from './bakePedestrian';
 import { CrowdModel } from './CrowdModel';
 import { CrowdRenderer } from './CrowdRenderer';
 import type { Figure } from './PedestrianMesh';
@@ -126,6 +127,22 @@ describe('people in real clothes', () => {
     expect(trousers.size).toBeGreaterThan(2);
   });
 
+  it('sit at the wheel with their legs inside the car', () => {
+    const clips = new Map([[SEAT.clip, new AnimationClip(SEAT.clip, 0, [])]]);
+    const { poses, moves } = bakePedestrian(dressed(), clips);
+    const { width, data } = poses.image;
+    const height = (move: 'sit' | 'idle') =>
+      DataUtils.fromHalfFloat((data as Uint16Array)[moves[move].start * 2 * width * 4 + 1] ?? NaN);
+    expect(height('sit')).toBeCloseTo(SEAT.floor, 2); // would be 0.42 m below the road
+    expect(height('idle')).toBe(0);
+    expect(moves.sit.seconds).toBeGreaterThan(0);
+  });
+
+  it('keep to the uniform when they have one', () => {
+    const region = bakePedestrian(dressed(), new Map(), true).geometry.getAttribute('region');
+    expect(new Set(region.array as Float32Array)).toEqual(new Set([DRESSED.asIs, DRESSED.head]));
+  });
+
   it('say so when a texture is missing, instead of walking about black', () => {
     const body = dressed();
     body.remove(body.children.at(-1) as SkinnedMesh);
@@ -197,5 +214,23 @@ describe('CrowdRenderer', () => {
     ]);
     const people = scene.children.find((c) => c.name === 'pedestrians') as InstancedMesh;
     expect(people.count).toBe(1);
+  });
+
+  it('puts an officer in a patrol car once there is one, and anybody until then', () => {
+    const { scene, renderer } = setup(() => ({ ...crowdSettings(), drawRadius: 1 }));
+    const { template, clips } = body();
+    const counts = () => {
+      renderer.update({ x: 0, z: 0 }, 0.016, [
+        { id: 1, x: 5, z: 0, yaw: 0 },
+        { id: 2, x: 6, z: 0, yaw: 0, officer: true },
+      ]);
+      return scene.children
+        .filter((c) => c.name === 'pedestrians')
+        .map((c) => (c as InstancedMesh).count);
+    };
+    renderer.setBodies([bakePedestrian(template, clips)]);
+    expect(counts()).toEqual([2]);
+    renderer.setOfficer(bakePedestrian(template, clips));
+    expect(counts()).toEqual([1, 1]);
   });
 });

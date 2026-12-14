@@ -43,6 +43,8 @@ export interface SeatedDriver {
   readonly z: number;
   /** The car's yaw: 0 faces −z. */
   readonly yaw: number;
+  /** An officer in a patrol car. */
+  readonly officer?: boolean;
 }
 
 /**
@@ -52,6 +54,7 @@ export interface SeatedDriver {
 export class CrowdRenderer {
   private readonly boxes: InstancedMesh;
   private bodies: readonly PedestrianMesh[] = [];
+  private officer: PedestrianMesh | undefined;
   private readonly dummy = new Object3D();
   private readonly colour = new Color();
   private time = 0;
@@ -77,6 +80,12 @@ export class CrowdRenderer {
     this.bodies = baked.map((b) => new PedestrianMesh(this.scene, b, this.capacity));
   }
 
+  /** Who sits in patrol cars from now on; before, it is anybody. */
+  setOfficer(baked: BakedPedestrian): void {
+    this.officer?.dispose();
+    this.officer = new PedestrianMesh(this.scene, baked, this.capacity);
+  }
+
   /** Places everyone in range. Call once a frame, after the model moved on. */
   update(
     viewer: { x: number; z: number },
@@ -87,7 +96,8 @@ export class CrowdRenderer {
     this.time += dtSeconds;
     let near = 0;
     let far = 0;
-    for (const b of this.bodies) b.begin();
+    const kinds = this.officer ? [...this.bodies, this.officer] : this.bodies;
+    for (const b of kinds) b.begin();
     for (const p of this.model.near(viewer, drawRadius)) {
       const body = this.bodies[p.id % Math.max(1, this.bodies.length)];
       if (body && Math.hypot(p.x - viewer.x, p.z - viewer.z) <= detailRadius) {
@@ -97,7 +107,10 @@ export class CrowdRenderer {
     }
     for (const d of drivers) {
       if (Math.hypot(d.x - viewer.x, d.z - viewer.z) > DRIVER_SEEN) continue;
-      this.bodies[d.id % Math.max(1, this.bodies.length)]?.add({
+      const body =
+        (d.officer ? this.officer : undefined) ??
+        this.bodies[d.id % Math.max(1, this.bodies.length)];
+      body?.add({
         x: d.x,
         y: 0.05,
         z: d.z,
@@ -108,7 +121,7 @@ export class CrowdRenderer {
         seed: d.id,
       });
     }
-    for (const b of this.bodies) b.end();
+    for (const b of kinds) b.end();
     this.boxes.count = far;
     this.boxes.instanceMatrix.needsUpdate = true;
     if (this.boxes.instanceColor) this.boxes.instanceColor.needsUpdate = true;
@@ -141,6 +154,7 @@ export class CrowdRenderer {
 
   dispose(): void {
     for (const b of this.bodies) b.dispose();
+    this.officer?.dispose();
     this.boxes.removeFromParent();
     this.boxes.geometry.dispose();
     (this.boxes.material as MeshLambertMaterial).dispose();

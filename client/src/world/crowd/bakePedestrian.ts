@@ -24,10 +24,16 @@ export const MOVES = {
   walk: { clip: 'Walk_Loop', frames: 14, loop: true },
   run: { clip: 'Sprint_Loop', frames: 12, loop: true },
   down: { clip: 'Death01', frames: 16, loop: false },
-  /** At the wheel: all that shows is head, shoulders and arms. Lower than the seat of a motorbike, or the head is in the roof. */
+  /** At the wheel: all that shows is head, shoulders and arms. */
   sit: { clip: 'Crouch_Idle_Loop', frames: 1, loop: true },
 } as const;
 export type Move = keyof typeof MOVES;
+/**
+ * A better seat, for people who have it: hands on the wheel instead of elbows through the door. It was
+ * made for a high chair, so it goes this much (m) lower, or the head would be in the roof. Then the
+ * legs are folded up to the `floor` (m above the road), or the feet would hang out below the car.
+ */
+export const SEAT = { clip: 'Driving_Loop', lower: 0.42, floor: 0.32 } as const;
 
 export interface MoveFrames {
   readonly start: number;
@@ -57,6 +63,8 @@ const HAIR = 4;
 export function bakePedestrian(
   template: Object3D,
   clips: ReadonlyMap<string, AnimationClip>,
+  /** In uniform: nobody's clothes get a colour of their own. */
+  uniformed = false,
 ): BakedPedestrian {
   const root = clone(template);
   const skinned: SkinnedMesh[] = [];
@@ -80,7 +88,9 @@ export function bakePedestrian(
     const own = g.getAttribute('_region');
     const regionOf = painted
       ? (i: number) => (own ? Math.round(own.getX(i)) : HAIR)
-      : dressedRegion(mesh);
+      : uniformed && !isHead(mesh)
+        ? () => DRESSED.asIs
+        : dressedRegion(mesh);
     const at = g.getAttribute('uv');
     for (let i = 0; i < count; i++) {
       region[base + i] = regionOf(i);
@@ -97,8 +107,11 @@ export function bakePedestrian(
   const mixer = new AnimationMixer(root);
   let row = 0;
   for (const [name, { clip: clipName, frames, loop }] of Object.entries(MOVES)) {
-    const clip = clips.get(clipName);
-    const seconds = clip?.duration ?? 1;
+    const seat = name === 'sit' ? clips.get(SEAT.clip) : undefined;
+    const clip = seat ?? clips.get(clipName);
+    root.position.y = seat ? -SEAT.lower : 0;
+    // A single pose lasts no time at all, and playing it divides by this.
+    const seconds = clip?.duration || 1;
     moves[name as Move] = { start: row, count: frames, seconds, loop };
     mixer.stopAllAction();
     if (clip) mixer.clipAction(clip).play();
@@ -108,7 +121,7 @@ export function bakePedestrian(
         Math.min(seconds - 1e-3, (f / (loop ? frames : Math.max(1, frames - 1))) * seconds),
       );
       root.updateMatrixWorld(true);
-      writePose(parts, data, row * 2 * vertices * 4, vertices);
+      writePose(parts, data, row * 2 * vertices * 4, vertices, seat ? SEAT.floor : -Infinity);
     }
   }
   mixer.stopAllAction();
@@ -200,6 +213,7 @@ function writePose(
   data: Uint16Array,
   offset: number,
   stride: number,
+  floor: number,
 ): void {
   let o = offset;
   const one = DataUtils.toHalfFloat(1);
@@ -226,7 +240,7 @@ function writePose(
       at.fromBufferAttribute(position as BufferAttribute, i).applyMatrix4(sum);
       normal.fromBufferAttribute(normals as BufferAttribute, i).transformDirection(sum);
       data[o] = DataUtils.toHalfFloat(at.x);
-      data[o + 1] = DataUtils.toHalfFloat(at.y);
+      data[o + 1] = DataUtils.toHalfFloat(Math.max(at.y, floor));
       data[o + 2] = DataUtils.toHalfFloat(at.z);
       data[o + 3] = one;
       const n = o + stride * 4;
