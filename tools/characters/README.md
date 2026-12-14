@@ -1,6 +1,6 @@
 # Character asset build
 
-Turns the free [Quaternius](https://quaternius.com) CC0 packs into the small, game-ready files in `client/public/characters/`. Run it only when the characters change; it is not part of `npm run ci` and its dependencies are not installed by the repo.
+Builds the small, game-ready files in `client/public/characters/`: first the plain figures (they stand in when the people cannot be loaded) and the shared moves, from the free [Quaternius](https://quaternius.com) CC0 packs; then the people in real clothes, below. Run it only when the characters change; it is not part of `npm run ci` and its dependencies are not installed by the repo.
 
 Inputs (free downloads, CC0):
 - **Universal Base Characters [Standard]** — `Superhero_Male_FullBody.gltf`, `Superhero_Female_FullBody.gltf`, hairstyles, textures
@@ -21,7 +21,7 @@ Note: the packs reference a couple of textures under slightly different names (`
 
 `build-lod.mjs` adds a light copy of the body and hair (`*_LOD`, ~1.5–1.9k triangles instead of ~5k, eyes dropped) to a built character file, skinned to the same skeleton. Every clone in the game then carries both versions, and players beyond 25 m from the camera show the light one (`GltfCharacter.setFar`). It edits the file in place and is safe to run again.
 
-## People in real clothes (trial)
+## People in real clothes
 Puts a person from the [Microsoft Rocketbox library](https://github.com/microsoft/Microsoft-Rocketbox) (MIT) on the skeleton all our clips are made for. Needs nothing but the files themselves; `three` comes from the repository's own `npm install`.
 
 Put these in one folder:
