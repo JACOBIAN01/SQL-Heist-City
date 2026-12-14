@@ -3,10 +3,17 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { AnimationMixer, Group, Object3D, Vector3, type AnimationClip } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { UNIFORMS } from '@heist/shared';
+import { PEOPLE, UNIFORMS } from '@heist/shared';
 import { MOVES, SEAT } from '../world/crowd/bakePedestrian';
 import { thresholdsFor } from './animation';
-import { CREW, STREET, clipsFor, inUniform, type LawBodies } from './characterAssets';
+import {
+  STREET,
+  clipsFor,
+  gltfCharacterFactory,
+  inUniform,
+  portraitOf,
+  type LawBodies,
+} from './characterAssets';
 import type { CharacterRig } from './CharacterRig';
 import { GltfCharacter, LOD_SUFFIX } from './GltfCharacter';
 import { createGun } from './GunModel';
@@ -59,7 +66,7 @@ async function clipsOf(file: string): Promise<AnimationClip[]> {
 const look = { shirt: 0, trousers: 0, shoes: 0 };
 const still = { speed: 0, crouching: false, onGround: true };
 
-describe.each(CREW)('the crew (trial): %s', (who) => {
+describe.each(PEOPLE)('the crew (trial): %s', (who) => {
   const body = jsonOf(`dressed/${who}.glb`);
   let ours: AnimationClip[];
   let recorded: AnimationClip[];
@@ -241,16 +248,42 @@ describe.each(UNIFORMS)('the law (trial): %s', (uniform) => {
   });
 });
 
+describe('who you are (trial)', () => {
+  const bodies = PEOPLE.map((who) => Object.assign(new Group(), { name: who }));
+  const assets = { bodies, people: PEOPLE, street: [], clips: new Map(), lightSkins: [] };
+  const create = gltfCharacterFactory(assets);
+  const whoIs = (c: CharacterRig) =>
+    PEOPLE.find((who) => c.object.name === who || c.object.getObjectByName(who));
+
+  it('is who you chose, whatever your number, and by number otherwise', () => {
+    expect(PEOPLE.map((person) => whoIs(create(2, { person })))).toEqual(PEOPLE);
+    expect(PEOPLE.map((_, i) => whoIs(create(i + 6)))).toEqual(PEOPLE);
+  });
+
+  it('makes no difference to the bodies of the normal game', () => {
+    const { people: _, ...two } = { ...assets, bodies: bodies.slice(0, 2) };
+    expect(whoIs(gltfCharacterFactory(two)(1, { person: 'blonde' }))).toBe('denim');
+  });
+
+  it('can be seen before choosing: everybody has a small portrait', () => {
+    for (const who of PEOPLE) {
+      const file = bytes(portraitOf(who).replace('/characters/', ''));
+      expect(file.subarray(8, 12).toString('latin1')).toBe('WEBP');
+      expect(file.length).toBeLessThan(8 * 1024);
+    }
+  });
+});
+
 describe('who wears a uniform (trial)', () => {
   it('is in their own clothes until the uniforms arrive, and students always', () => {
     const anybody = new Group();
     const plain = vi.fn(() => ({ object: anybody }) as unknown as CharacterRig);
     const downloaded: { law?: LawBodies } = {};
     const create = inUniform(plain, () => downloaded.law, new Map(), thresholdsFor(4.2, 6.8));
-    expect(create(1, 'police').object).toBe(anybody);
+    expect(create(1, { uniform: 'police' }).object).toBe(anybody);
     const of = (uniform: string) => skeleton(jsonOf(`dressed/law/${uniform}.glb`));
     downloaded.law = { guard: of('guard'), police: of('police'), swat: of('swat') };
-    expect(create(1, 'police')).toBeInstanceOf(GltfCharacter);
+    expect(create(1, { uniform: 'police' })).toBeInstanceOf(GltfCharacter);
     expect(create(1).object).toBe(anybody);
   });
 });

@@ -1,5 +1,5 @@
 import type { Scene } from 'three';
-import type { EntityState, GameEvent, LookView, Uniform } from '@heist/shared';
+import type { EntityState, GameEvent, LookView, Person, Uniform } from '@heist/shared';
 import { Flag, RISE_STEPS, SIM_DT, WEAPON_IDS, weaponOfFlags } from '@heist/shared';
 import { SnapshotInterpolator } from '../net/SnapshotInterpolator';
 import { BodyFacing } from '../game/BodyFacing';
@@ -12,6 +12,7 @@ interface Remote {
   model: CharacterRig;
   /** What the body was made in. */
   uniform: Uniform | undefined;
+  person: Person | undefined;
   /** Wire index of the gun currently drawn in the hand (0 = none). */
   weapon: number;
   name: string;
@@ -84,7 +85,11 @@ export class RemotePlayers {
   /** The table of looks the server sent: everyone drawn now, and anyone drawn later, wears theirs. */
   setLooks(table: Readonly<Record<string, LookView>>): void {
     this.looks = new Map(Object.entries(table).map(([id, look]) => [Number(id), look]));
-    for (const [id, remote] of this.remotes) remote.model.setLook?.(this.looks.get(id) ?? {});
+    for (const [id, remote] of this.remotes) {
+      const look = this.looks.get(id) ?? {};
+      if (look.person !== remote.person) this.rebody(id, remote);
+      else remote.model.setLook?.(look);
+    }
   }
 
   /** What a player wears, for things that follow them (their car's paint). */
@@ -105,15 +110,17 @@ export class RemotePlayers {
   /** Another body in the same place. What it holds and whether it lies down follows with the next frame. */
   private rebody(id: number, remote: Remote): void {
     const old = remote.model.object;
+    const look = this.looks.get(id) ?? {};
     remote.uniform = this.uniforms.get(id);
-    remote.model = this.createRig(id, remote.uniform);
+    remote.person = look.person;
+    remote.model = this.createRig(id, { uniform: remote.uniform, person: remote.person });
     const { object } = remote.model;
     object.position.copy(old.position);
     object.rotation.copy(old.rotation);
     object.visible = old.visible;
     this.scene.remove(old);
     this.scene.add(object);
-    remote.model.setLook?.(this.looks.get(id) ?? {});
+    remote.model.setLook?.(look);
     remote.weapon = 0;
     remote.far = false;
     remote.down = false;
@@ -251,11 +258,13 @@ export class RemotePlayers {
 
   private spawn(id: number): Remote {
     const uniform = this.uniforms.get(id);
-    const model = this.createRig(id, uniform);
+    const look = this.looks.get(id);
+    const model = this.createRig(id, { uniform, person: look?.person });
     const remote: Remote = {
       buffer: new SnapshotInterpolator(),
       model,
       uniform,
+      person: look?.person,
       weapon: 0,
       name: this.names.get(id) ?? `Player ${id}`,
       position: { x: 0, y: 0, z: 0 },
@@ -266,7 +275,6 @@ export class RemotePlayers {
       alive: true,
       down: false,
     };
-    const look = this.looks.get(id);
     if (look) model.setLook?.(look);
     this.scene.add(remote.model.object);
     this.remotes.set(id, remote);

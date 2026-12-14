@@ -57,8 +57,8 @@ describe('RemotePlayers', () => {
   it('dresses guards and officers, also when their clothes or the news come late', () => {
     const scene = new Scene();
     const made: (string | undefined)[] = [];
-    const remotes = new RemotePlayers(scene, (_seed, uniform) => {
-      made.push(uniform);
+    const remotes = new RemotePlayers(scene, (_seed, wish) => {
+      made.push(wish?.uniform);
       return new CharacterModel({ shirt: 0, trousers: 0, skin: 0 }, thresholdsFor(4, 7));
     });
     remotes.onEvent({ e: 'joined', id: 2, name: 'Guard', uniform: 'guard' });
@@ -79,6 +79,28 @@ describe('RemotePlayers', () => {
     remotes.onEvent({ e: 'joined', id: 2, name: 'Police' }); // a student who took the number, and that name
     expect(remotes.uniformOf(2)).toBeUndefined();
     expect(scene.children).toHaveLength(1);
+  });
+
+  it('makes somebody the person they choose to be, then and when they come back into view', () => {
+    const scene = new Scene();
+    const made: (string | undefined)[] = [];
+    const remotes = new RemotePlayers(scene, (_seed, wish) => {
+      made.push(wish?.person);
+      return new CharacterModel({ shirt: 0, trousers: 0, skin: 0 }, thresholdsFor(4, 7));
+    });
+    remotes.onSnapshot(0, [entity(2, 3)]);
+    remotes.update(0, 0.016, 0);
+    remotes.setLooks({ 2: { person: 'denim' } });
+    expect(made).toEqual([undefined, 'denim']);
+    expect(scene.children).toHaveLength(1);
+    expect(scene.children[0]?.position.x).toBeCloseTo(3);
+    remotes.setLooks({ 2: { person: 'denim', outfit: 0xff0000 } }); // other clothes, same body
+    expect(made).toHaveLength(2);
+    remotes.onSnapshot(50, [], [2]);
+    remotes.onSnapshot(100, [entity(2, 3)]);
+    expect(made).toEqual([undefined, 'denim', 'denim']);
+    remotes.setLooks({});
+    expect(made.at(-1)).toBeUndefined();
   });
 
   it('removes players the server says left the area of interest', () => {

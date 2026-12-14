@@ -3,12 +3,14 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { thresholdsFor, type AnimationThresholds } from './animation';
 import type { CharacterFactory } from './CharacterRig';
 import { PALETTES } from './CharacterModel';
-import type { Uniform } from '@heist/shared';
+import { PEOPLE, type Person, type Uniform } from '@heist/shared';
 import { GltfCharacter } from './GltfCharacter';
 
 export interface CharacterAssets {
   /** Body templates (male, female) to clone per player. */
   readonly bodies: readonly Object3D[];
+  /** Who each body is, where a player can choose to be them. */
+  readonly people?: readonly Person[];
   /** Body templates for passers-by and drivers; they move by the same clips. */
   readonly street: readonly Object3D[];
   readonly clips: ReadonlyMap<string, AnimationClip>;
@@ -43,8 +45,9 @@ export async function loadCharacterAssets(baseUrl = '/characters/'): Promise<Cha
   };
 }
 
-/** The crew: one is picked by player number, so a squad of five is five different people. */
-export const CREW = ['hoodie', 'denim', 'jacket', 'leather', 'cardigan', 'blonde'] as const;
+/** A small picture of somebody you can be. */
+export const portraitOf = (person: Person): string =>
+  `/characters/dressed/portraits/${person}.webp`;
 
 /** The people of the street. Nobody in the crew looks like them, so a stranger is a stranger. */
 export const STREET = ['checked', 'purple', 'windbreaker', 'green'] as const;
@@ -65,13 +68,14 @@ export async function loadDressedAssets(
     );
   const [animations, bodies, street] = await Promise.all([
     gltf.loadAsync(`${baseUrl}animations.glb`),
-    people(CREW),
+    people(PEOPLE),
     people(STREET),
   ]);
   const [first] = bodies;
   if (!first) throw new Error('the crew did not load');
   return {
     bodies,
+    people: PEOPLE,
     street,
     // Everybody has the same bones.
     clips: clipsFor(first, [...standard.clips.values(), ...animations.animations]),
@@ -105,9 +109,11 @@ export function gltfCharacterFactory(
   assets: CharacterAssets,
   thresholds: AnimationThresholds = thresholdsFor(4.2, 6.8),
 ): CharacterFactory {
-  return (seed) => {
+  return (seed, wish) => {
     const index = Math.abs(Math.trunc(seed));
-    const body = index % assets.bodies.length;
+    // Nobody chosen: by player number, so a squad of five is five different people.
+    const chosen = wish?.person ? (assets.people?.indexOf(wish.person) ?? -1) : -1;
+    const body = chosen >= 0 ? chosen : index % assets.bodies.length;
     const palette = PALETTES[index % PALETTES.length] ?? PALETTES[0];
     const lighter = Math.floor(index / assets.bodies.length) % 2 === 1;
     const template = assets.bodies[body];
@@ -151,9 +157,9 @@ export function inUniform(
   clips: CharacterAssets['clips'],
   thresholds: AnimationThresholds,
 ): CharacterFactory {
-  return (seed, uniform) => {
-    const body = uniform && law()?.[uniform];
-    if (!body) return plain(seed);
+  return (seed, wish) => {
+    const body = wish?.uniform && law()?.[wish.uniform];
+    if (!body) return plain(seed, wish);
     return new GltfCharacter(body, clips, { shirt: 0, trousers: 0, shoes: SHOES }, thresholds);
   };
 }

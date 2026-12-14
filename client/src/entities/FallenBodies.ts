@@ -44,7 +44,7 @@ export class FallenBodies {
     uniform?: Uniform,
   ): void {
     if (this.bodies.length >= MAX_BODIES) this.drop(0);
-    const rig = this.createRig(id, uniform);
+    const rig = this.createRig(id, { uniform, person: look?.person });
     if (look) rig.setLook?.(look);
     rig.object.position.set(at.x, at.y, at.z);
     rig.object.rotation.y = yaw;

@@ -55,7 +55,7 @@ import { StreetLife } from './world/crowd/StreetLife';
 import { bakePedestrian } from './world/crowd/bakePedestrian';
 import { foeMarkers, mateMarkers } from './ui/minimap/minimapModel';
 import type { ProgressMessage, ReviewMessage, RoundMessage } from '@heist/shared';
-import type { LookView } from '@heist/shared';
+import type { LookView, Person } from '@heist/shared';
 import { SettingsPanel } from './ui/settings/SettingsPanel';
 import { startSettings } from './settings/bootstrap';
 import { Coach } from './ui/hud/Coach';
@@ -84,6 +84,7 @@ import {
   loadLaw,
   type LawBodies,
   gltfCharacterFactory,
+  portraitOf,
 } from './entities/characterAssets';
 import type { CharacterFactory } from './entities/CharacterRig';
 import { BackgroundLoads } from './net/BackgroundLoads';
@@ -454,8 +455,11 @@ const hud = new Hud(document.body, () => {
 const rankView = new RankView(document.body);
 const skillTree = new SkillTreeView(i18n);
 document.body.appendChild(skillTree.root);
-const wardrobeView = new WardrobeView(i18n, (slot, id) =>
-  client.sendJson({ t: 'set_look', slot, id }),
+const wardrobeView = new WardrobeView(
+  i18n,
+  (slot, id) => client.sendJson({ t: 'set_look', slot, id }),
+  // Who to be is only a question where there are people to choose from.
+  players?.people ? portraitOf : undefined,
 );
 document.body.appendChild(wardrobeView.root);
 const contractsView = new ContractsView(i18n);
@@ -662,12 +666,21 @@ function callInTheLaw(): void {
     (error: unknown) => console.warn('uniforms unavailable, guards look like anybody', error),
   );
 }
-/** Which person you are: in the crew, the one everybody else sees you as. */
-let myPerson = 0;
+/** Which person you are: the one everybody else sees you as, by player number or by choice. */
+let mySeed = 0;
+let myPerson: Person | undefined;
+function beMyself(): void {
+  const person = looksTable[String(client.playerId)]?.person;
+  if (players === assets || (client.playerId === mySeed && person === myPerson)) return;
+  mySeed = client.playerId;
+  myPerson = person;
+  me.become(createRig(mySeed, { person }));
+  dressForInspection();
+}
 /** Somebody was put down: they fall where they stood. Drivers are inside a car, so nothing falls. */
 function layDown(id: number): void {
   if (id === client.playerId) {
-    if (!myCar.aboard) fallen.add(myPerson, drawPos, me.yaw, looksTable[String(id)]);
+    if (!myCar.aboard) fallen.add(mySeed, drawPos, me.yaw, looksTable[String(id)]);
     return;
   }
   const at = remotes.positionOf(id);
@@ -788,11 +801,7 @@ client.subscribe({
   welcome: (message) => {
     const next = followServerMap(MAP.id, message.mapId, location.search);
     if (next) location.search = next;
-    if (players !== assets && message.playerId !== myPerson) {
-      myPerson = message.playerId;
-      me.become(createRig(myPerson));
-      dressForInspection();
-    }
+    beMyself();
     callInTheLaw();
   },
   snapshot: (snapshot) => {
@@ -982,6 +991,7 @@ client.subscribe({
     } else if (message.t === 'looks') {
       looksTable = message.looks;
       remotes.setLooks(message.looks);
+      beMyself();
       me.setLook(looksTable[String(client.playerId)] ?? {});
     } else if (message.t === 'skills') {
       skillTree.update(message.skills);

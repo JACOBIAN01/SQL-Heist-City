@@ -1,6 +1,7 @@
 import {
   COSMETIC_SLOTS,
   type CosmeticView,
+  type Person,
   type SeasonMessage,
   type WardrobeMessage,
 } from '@heist/shared';
@@ -26,6 +27,8 @@ export class WardrobeView {
   constructor(
     private readonly i18n: I18n,
     private readonly choose: (slot: CosmeticView['slot'], id: string | null) => void,
+    /** A picture of each person you can be; without it the game has nobody to choose from. */
+    private readonly portraitOf?: (person: Person) => string,
   ) {
     i18n.onChange(() => this.draw());
     this.draw();
@@ -67,7 +70,7 @@ export class WardrobeView {
       ),
       h('p', { class: 'skills-help', text: this.t('wardrobe.help') }),
       ...this.seasonSection(),
-      ...COSMETIC_SLOTS.map((slot) => {
+      ...COSMETIC_SLOTS.filter((slot) => slot !== 'person' || this.portraitOf).map((slot) => {
         const worn = this.last?.choice[slot];
         return h(
           'div',
@@ -82,7 +85,7 @@ export class WardrobeView {
                   'li',
                   { class: 'skills-node' },
                   h('button', {
-                    text: this.t('wardrobe.takeOff'),
+                    text: this.t(slot === 'person' ? 'wardrobe.anybody' : 'wardrobe.takeOff'),
                     on: { click: () => this.choose(slot, null) },
                   }),
                 )
@@ -125,6 +128,24 @@ export class WardrobeView {
     ];
   }
 
+  /** The name beside it says the same, so it is decoration for a screen reader. */
+  private pictureOf(i: CosmeticView): HTMLElement {
+    if (i.person && this.portraitOf)
+      return h('img', {
+        class: 'wardrobe-portrait',
+        attrs: {
+          src: this.portraitOf(i.person),
+          alt: '',
+          loading: 'lazy',
+          width: '96',
+          height: '96',
+        },
+      });
+    const swatch = h('span', { class: 'wardrobe-swatch', attrs: { 'aria-hidden': 'true' } });
+    swatch.style.background = hex(i.color);
+    return swatch;
+  }
+
   private item(i: CosmeticView, worn: boolean): HTMLElement {
     const need = i.needs
       ? [
@@ -137,18 +158,24 @@ export class WardrobeView {
           .filter(Boolean)
           .join(' · ')
       : '';
-    const swatch = h('span', { class: 'wardrobe-swatch', attrs: { 'aria-hidden': 'true' } });
-    swatch.style.background = hex(i.color);
     return h(
       'li',
       {
         class: `skills-node ${i.unlocked ? (worn ? 'skills-mastered' : 'skills-open') : 'skills-locked'}`,
         attrs: { 'data-cosmetic': i.id, 'data-unlocked': String(i.unlocked) },
       },
-      h('div', { class: 'skills-name' }, swatch, ` ${i.name}`),
+      h('div', { class: 'skills-name' }, this.pictureOf(i), ` ${i.name}`),
       i.unlocked
         ? h('button', {
-            text: worn ? this.t('wardrobe.worn') : this.t('wardrobe.wear'),
+            text: this.t(
+              i.person
+                ? worn
+                  ? 'wardrobe.chosen'
+                  : 'wardrobe.choose'
+                : worn
+                  ? 'wardrobe.worn'
+                  : 'wardrobe.wear',
+            ),
             attrs: { 'aria-pressed': String(worn) },
             on: { click: () => !worn && this.choose(i.slot, i.id) },
           })

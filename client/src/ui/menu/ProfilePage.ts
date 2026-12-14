@@ -90,8 +90,10 @@ export class ProfilePage {
     (bar.firstElementChild as HTMLElement).style.width = `${Math.round(share * 100)}%`;
 
     const mastered = p.skills.filter((s) => s.state === 'mastered');
-    const worn = p.wardrobe.items.filter((i) => p.wardrobe.choice[i.slot] === i.id);
-    const unlocked = p.wardrobe.items.filter((i) => i.unlocked).length;
+    // Who you are is a choice, not something earned.
+    const earned = p.wardrobe.items.filter((i) => i.slot !== 'person');
+    const worn = earned.filter((i) => p.wardrobe.choice[i.slot] === i.id);
+    const unlocked = earned.filter((i) => i.unlocked).length;
     this.radars.update({
       t: 'profile',
       all: { rcsbe: p.mastery.rcsbe, bloom: p.mastery.bloom },
@@ -148,7 +150,7 @@ export class ProfilePage {
       h('h3', { text: this.t('profilePage.wardrobe') }),
       h('p', {
         class: 'skills-help',
-        text: this.t('profilePage.unlocked', { done: unlocked, total: p.wardrobe.items.length }),
+        text: this.t('profilePage.unlocked', { done: unlocked, total: earned.length }),
       }),
       h('p', {
         class: 'skills-help',

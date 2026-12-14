@@ -2,6 +2,7 @@ import axe from 'axe-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_PROGRESSION_SETTINGS as S,
+  PEOPLE,
   progressView,
   skillTree,
   wardrobe,
@@ -51,8 +52,31 @@ describe('WardrobeView', () => {
     expect(choose).toHaveBeenCalledWith('outfit', null);
   });
 
+  it('asks who you are only where there are people to choose from', () => {
+    const choose = vi.fn();
+    const plain = new WardrobeView(new I18n('en'), choose);
+    plain.update(message());
+    expect(plain.root.querySelector('[data-slot="person"]')).toBeNull();
+
+    const v = new WardrobeView(new I18n('en'), choose, (person) => `/p/${person}.webp`);
+    document.body.append(v.root);
+    v.update(message({ person: 'person-denim' }));
+    const row = v.root.querySelector('[data-slot="person"]') as HTMLElement;
+    expect(row.querySelectorAll('img')).toHaveLength(PEOPLE.length);
+    const button = (id: string) => row.querySelector(`[data-cosmetic="${id}"] button`);
+    expect(button('person-denim')?.textContent).toBe('Chosen');
+    (button('person-blonde') as HTMLButtonElement).click();
+    expect(choose).toHaveBeenLastCalledWith('person', 'person-blonde');
+    [...row.querySelectorAll('button')].find((b) => b.textContent === 'Anybody')?.click();
+    expect(choose).toHaveBeenLastCalledWith('person', null);
+  });
+
   it('passes the structural accessibility check', async () => {
-    const v = new WardrobeView(new I18n('en'), () => {});
+    const v = new WardrobeView(
+      new I18n('en'),
+      () => {},
+      (person) => `/p/${person}.webp`,
+    );
     document.body.append(v.root);
     v.hidden = false;
     v.update(message());

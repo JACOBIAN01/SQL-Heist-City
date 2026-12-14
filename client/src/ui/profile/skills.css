@@ -121,6 +121,18 @@
   border: 1px solid #fff;
   vertical-align: -0.1em;
 }
+[data-slot='person'] .skills-node {
+  min-width: 6.5rem;
+  text-align: center;
+}
+.wardrobe-portrait {
+  display: block;
+  width: 96px;
+  height: 96px;
+  margin: 0 auto 0.3rem;
+  object-fit: cover;
+  background: var(--gx-raised);
+}
 .skills-node button {
   margin-top: 0.3rem;
 }
