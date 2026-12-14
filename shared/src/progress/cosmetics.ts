@@ -1,4 +1,10 @@
-import type { Cosmetic, CosmeticSlot, MaskShape, ProgressionSettings } from '../config/progression';
+import type {
+  Cosmetic,
+  CosmeticSlot,
+  MaskShape,
+  Person,
+  ProgressionSettings,
+} from '../config/progression';
 import { COSMETIC_SLOTS } from '../config/progression';
 import type { SkillView } from './skills';
 import type { ProgressView } from './xp';
@@ -8,6 +14,8 @@ export type LookChoice = Partial<Record<CosmeticSlot, string>>;
 
 /** A choice resolved to what the renderer needs; this is what other players are sent. */
 export interface LookView {
+  /** Who they are; without it, one of the people by player number. */
+  readonly person?: Person;
   readonly outfit?: number;
   readonly mask?: { readonly shape: MaskShape; readonly color: number };
   readonly paint?: number;
@@ -20,6 +28,7 @@ export interface CosmeticView {
   readonly name: string;
   readonly color: number;
   readonly shape?: MaskShape;
+  readonly person?: Person;
   readonly unlocked: boolean;
   /** For a locked one: what is missing (a rank name, a skill's name), for the client to word in the player's language. */
   readonly needs?: {
@@ -66,6 +75,7 @@ export function wardrobe(
       name: c.name,
       color: c.color,
       ...(c.shape ? { shape: c.shape } : {}),
+      ...(c.person ? { person: c.person } : {}),
       unlocked: Object.keys(needs).length === 0,
       ...(Object.keys(needs).length ? { needs } : {}),
     };
@@ -86,10 +96,12 @@ export function validChoice(choice: LookChoice, items: readonly CosmeticView[]):
 /** A choice as the renderer needs it. */
 export function lookOf(choice: LookChoice, catalog: readonly Cosmetic[]): LookView {
   const by = (slot: CosmeticSlot) => catalog.find((c) => c.id === choice[slot] && c.slot === slot);
+  const person = by('person')?.person;
   const outfit = by('outfit');
   const mask = by('mask');
   const paint = by('paint');
   return {
+    ...(person ? { person } : {}),
     ...(outfit ? { outfit: outfit.color } : {}),
     ...(mask ? { mask: { shape: mask.shape ?? 'bandana', color: mask.color } } : {}),
     ...(paint ? { paint: paint.color } : {}),

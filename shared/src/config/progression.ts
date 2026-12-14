@@ -94,10 +94,13 @@ function treeProblem(tree: readonly SkillNode[]): string | undefined {
   return tree.every((n) => visit(n.id)) ? undefined : 'the tree has a loop';
 }
 
-export const COSMETIC_SLOTS = ['outfit', 'mask', 'paint'] as const;
+export const COSMETIC_SLOTS = ['person', 'outfit', 'mask', 'paint'] as const;
 export type CosmeticSlot = (typeof COSMETIC_SLOTS)[number];
 export const MASK_SHAPES = ['bandana', 'visor', 'balaclava', 'clown'] as const;
 export type MaskShape = (typeof MASK_SHAPES)[number];
+/** The people a player can be. Whoever has not chosen is one of them by player number, in this order. */
+export const PEOPLE = ['hoodie', 'denim', 'jacket', 'leather', 'cardigan', 'blonde'] as const;
+export type Person = (typeof PEOPLE)[number];
 
 /**
  * A cosmetic (Phase 26.3): earned by rank or by mastering a skill, never bought or won from a
@@ -107,10 +110,12 @@ export const cosmeticSchema = z.object({
   id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   slot: z.enum(COSMETIC_SLOTS),
   name: z.string().min(1).max(40),
-  /** Shirt colour (outfit), mask colour, or car colour (paint), as 0xRRGGBB. */
+  /** Shirt colour (outfit), mask colour, or car colour (paint), as 0xRRGGBB; a person's own clothes. */
   color: z.number().int().min(0).max(0xffffff),
   /** Mask masks only: which shape. */
   shape: z.enum(MASK_SHAPES).optional(),
+  /** People only: which one. */
+  person: z.enum(PEOPLE).optional(),
   unlock: z
     .object({
       /** A rank name from `ranks`; reaching it unlocks the item. */
@@ -133,7 +138,19 @@ const item = (
   shape?: MaskShape,
 ): Cosmetic => ({ id, slot, name, color, unlock, ...(shape ? { shape } : {}) });
 
+/** Who to be is a choice, not a reward: free for everybody from the start. */
+const somebody = (person: Person, name: string, color: number): Cosmetic => ({
+  ...item(`person-${person}`, 'person', name, color, {}),
+  person,
+});
+
 export const DEFAULT_COSMETICS: readonly Cosmetic[] = [
+  somebody('hoodie', 'Grey hoodie', 0x756f65),
+  somebody('denim', 'Denim jacket', 0x353d44),
+  somebody('jacket', 'Zip jacket', 0x1b1b18),
+  somebody('leather', 'Leather jacket', 0x2e1f18),
+  somebody('cardigan', 'Cardigan', 0x514539),
+  somebody('blonde', 'Summer jacket', 0x3e3d38),
   item('outfit-street', 'outfit', 'Street grey', 0x7f8c8d, {}),
   item('outfit-crimson', 'outfit', 'Crimson jacket', 0xc0392b, { rank: 'Lookout' }),
   item('outfit-teal', 'outfit', 'Teal hoodie', 0x16a085, { rank: 'Runner' }),
