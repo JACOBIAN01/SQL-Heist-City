@@ -235,6 +235,16 @@ function sectionFrom<T>(
 }
 
 /**
+ * A catalogue saved before there were people to choose from names nobody. Who to be is free for
+ * everybody, so it gets the standard people instead of an empty row in the wardrobe.
+ */
+function withPeople(settings: ProgressionSettings): ProgressionSettings {
+  if (settings.cosmetics.some((c) => c.slot === 'person')) return settings;
+  const people = DEFAULT_PROGRESSION_SETTINGS.cosmetics.filter((c) => c.slot === 'person');
+  return { ...settings, cosmetics: [...people, ...settings.cosmetics] };
+}
+
+/**
  * How each stored settings section turns into values: stored JSON over the
  * defaults, and the defaults again when the stored value is missing or invalid.
  * The game's reader and the admin's editor both use these, so they cannot disagree.
@@ -257,7 +267,7 @@ export const settingsParsers = {
   analyticsFrom: (raw: unknown): AnalyticsSettings =>
     sectionFrom(raw, analyticsSettingsSchema, DEFAULT_ANALYTICS_SETTINGS),
   progressionFrom: (raw: unknown): ProgressionSettings =>
-    sectionFrom(raw, progressionSettingsSchema, DEFAULT_PROGRESSION_SETTINGS),
+    withPeople(sectionFrom(raw, progressionSettingsSchema, DEFAULT_PROGRESSION_SETTINGS)),
   modesFrom: (raw: unknown): ModesSettings =>
     sectionFrom(raw, modesSettingsSchema, DEFAULT_MODES_SETTINGS),
   storyFrom: (raw: unknown): StorySettings =>

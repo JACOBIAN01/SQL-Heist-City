@@ -3,6 +3,7 @@ import {
   DEFAULT_CHALLENGE_SETTINGS,
   DEFAULT_COMBAT_SETTINGS,
   DEFAULT_HEIST_SETTINGS,
+  DEFAULT_PROGRESSION_SETTINGS,
   DEFAULT_TUTORIAL_SETTINGS,
 } from '@heist/shared';
 import { openDatabase } from '../db/database';
@@ -11,6 +12,7 @@ import {
   COMBAT_SETTINGS_KEY,
   combatFrom,
   HEIST_SETTINGS_KEY,
+  PROGRESSION_SETTINGS_KEY,
   SqliteSettingsReader,
   TUTORIAL_SETTINGS_KEY,
 } from './SettingsReader';
@@ -46,6 +48,25 @@ describe('SqliteSettingsReader', () => {
       '{"lockoutSec": -1',
     );
     expect(reader.challengeSettings()).toEqual(DEFAULT_CHALLENGE_SETTINGS);
+  });
+
+  it('adds the people you can be to a catalogue saved before there were any', () => {
+    const { db, reader } = setup();
+    const ids = () => reader.progressionSettings().cosmetics.map((c) => c.id);
+    const save = (cosmetics: readonly unknown[]) =>
+      db
+        .prepare('INSERT OR REPLACE INTO settings VALUES (?, ?)')
+        .run(PROGRESSION_SETTINGS_KEY, JSON.stringify({ cosmetics }));
+    const [hoodie, ...others] = DEFAULT_PROGRESSION_SETTINGS.cosmetics.filter(
+      (c) => c.slot === 'person',
+    );
+    const coat = { id: 'outfit-coat', slot: 'outfit', name: 'Coat', color: 1 };
+
+    save([coat]);
+    expect(ids()).toEqual([hoodie?.id, ...others.map((c) => c.id), 'outfit-coat']);
+    // A catalogue that names people is left as its admin made it.
+    save([hoodie, coat]);
+    expect(ids()).toEqual([hoodie?.id, 'outfit-coat']);
   });
 
   it('reads heist settings with the same override and fallback rules', () => {
