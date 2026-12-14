@@ -5,8 +5,8 @@ import type { CharacterRig } from '../entities/CharacterRig';
 import { CameraFeel } from '../render/CameraFeel';
 import { OwnBody, type OwnBodyFrame } from './OwnBody';
 
-function setup() {
-  const rig = {
+const fakeRig = () =>
+  ({
     object: new Object3D(),
     animation: 'idle' as const,
     holdItem: vi.fn(),
@@ -21,7 +21,10 @@ function setup() {
     rise: vi.fn(),
     stand: vi.fn(),
     update: vi.fn(),
-  } satisfies CharacterRig;
+  }) satisfies CharacterRig;
+
+function setup() {
+  const rig = fakeRig();
   const scene = new Scene();
   const feel = new CameraFeel();
   const body = new OwnBody(scene, rig, feel, 0);
@@ -39,6 +42,24 @@ function setup() {
 }
 
 describe('OwnBody', () => {
+  it('becomes somebody else with the same gun and bag, where they stood', () => {
+    const { rig, scene, body, frame } = setup();
+    body.hold(4);
+    body.setCarrying(true);
+    body.update(frame(), 0.016);
+    const other = fakeRig();
+    body.become(other);
+    expect(scene.children).toEqual([other.object]);
+    expect(rig.object.parent).toBeNull();
+    expect(other.object.position.toArray()).toEqual([1, 2, 3]);
+    expect(other.holdItem).toHaveBeenCalledOnce();
+    expect(other.setCarrying).toHaveBeenCalledWith(true);
+    expect(body.held).toBe(4);
+    body.update(frame(), 0.016);
+    expect(other.update).toHaveBeenCalledOnce();
+    expect(rig.update).toHaveBeenCalledOnce();
+  });
+
   it('is drawn where the prediction says, and not at the wheel or dead', () => {
     const { rig, body, frame } = setup();
     body.update(frame(), 0.016);

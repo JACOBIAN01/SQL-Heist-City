@@ -51,17 +51,39 @@ export class OwnBody {
   private gunUpLeft = 0;
   private down = false;
   private hp = 0;
+  private look: LookView = {};
+  private carrying = false;
 
   constructor(
     scene: Scene,
-    readonly rig: CharacterRig,
+    private worn: CharacterRig,
     private readonly feel: CameraFeel,
     startYaw: number,
     /** Added to the facing, to inspect poses from the side (?turn). */
     private readonly extraTurn = 0,
   ) {
     this.facing = new BodyFacing(startYaw);
-    scene.add(rig.object);
+    scene.add(worn.object);
+  }
+
+  get rig(): CharacterRig {
+    return this.worn;
+  }
+
+  /** Another person's body from now on: the one everybody else sees you as. */
+  become(rig: CharacterRig): void {
+    const old = this.worn.object;
+    rig.object.position.copy(old.position);
+    rig.object.rotation.copy(old.rotation);
+    old.parent?.add(rig.object);
+    old.removeFromParent();
+    this.worn = rig;
+    const { weapon } = this;
+    this.weapon = 0;
+    this.hold(weapon);
+    rig.setLook?.(this.look);
+    rig.setCarrying(this.carrying);
+    if (this.down) rig.collapse?.(true);
   }
 
   get yaw(): number {
@@ -81,10 +103,12 @@ export class OwnBody {
   }
 
   setLook(look: LookView): void {
+    this.look = look;
     this.rig.setLook?.(look);
   }
 
   setCarrying(carrying: boolean): void {
+    this.carrying = carrying;
     this.rig.setCarrying(carrying);
   }
 
