@@ -9,11 +9,6 @@ import {
 } from 'three';
 import type { BakedPedestrian, Move } from './bakePedestrian';
 
-const SKINS = [0xf0c8a4, 0xd9a27a, 0xb07a52, 0x8a5a3a, 0x5e3b26];
-const TROUSERS = [0x2c3e50, 0x3b3b40, 0x5b4a3a, 0x1f2a44, 0x6b6f76];
-const HAIR = [0x1b1410, 0x3a2616, 0x6b4423, 0x9a9a9a, 0x2a1c14];
-const SHOES = 0x1d1d20;
-
 /** One figure to draw this frame. */
 export interface Figure {
   readonly x: number;
@@ -25,7 +20,7 @@ export interface Figure {
   /** Seconds into the move. */
   readonly time: number;
   readonly shirt: number;
-  /** Picks skin, trousers and hair. */
+  /** Picks what is their own: skin, trousers and hair, or how their clothes are washed. */
   readonly seed: number;
 }
 
@@ -33,7 +28,7 @@ export interface Figure {
  * Every passer-by of one build, animated, in one draw call (43.1). The poses are read from the
  * texture {@link bakePedestrian} made; an instance only says which two it is between.
  * Pattern: Flyweight — Why: a hundred people share one body and one set of moves; what is their
- * own is a place, a moment and four colours.
+ * own is a place, a moment and a few colours (see PedestrianPaint).
  */
 export class PedestrianMesh {
   readonly mesh: InstancedMesh;
@@ -51,10 +46,10 @@ export class PedestrianMesh {
     const attribute = () =>
       new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
     this.frame = attribute();
-    this.colours = [attribute(), attribute(), attribute(), attribute()];
+    this.colours = baked.paint.attributes.map(attribute);
     const geometry = baked.geometry;
     geometry.setAttribute('aFrame', this.frame);
-    ['aSkin', 'aShirt', 'aTrousers', 'aHair'].forEach((name, i) =>
+    baked.paint.attributes.forEach((name, i) =>
       geometry.setAttribute(name, this.colours[i] as InstancedBufferAttribute),
     );
     this.mesh = new InstancedMesh(geometry, material(baked), capacity);
@@ -82,9 +77,7 @@ export class PedestrianMesh {
     const from = loop ? Math.floor(along) % count : Math.min(count - 1, Math.floor(along));
     const to = loop ? (from + 1) % count : Math.min(count - 1, from + 1);
     this.frame.setXYZ(i, start + from, start + to, along - Math.floor(along));
-    const pick = (set: readonly number[], salt: number) =>
-      set[(f.seed * salt + (f.seed >> 3)) % set.length] as number;
-    [pick(SKINS, 7), f.shirt, pick(TROUSERS, 5), pick(HAIR, 3)].forEach((hex, k) => {
+    this.baked.paint.colours(f).forEach((hex, k) => {
       this.colour.setHex(hex);
       this.colours[k]?.setXYZ(i, this.colour.r, this.colour.g, this.colour.b);
     });
@@ -109,24 +102,16 @@ export class PedestrianMesh {
 
 function material(baked: BakedPedestrian): MeshLambertMaterial {
   const m = new MeshLambertMaterial({ name: 'pedestrian' });
-  m.customProgramCacheKey = () => 'heist-pedestrian';
-  const shoes = new Color(SHOES);
+  m.customProgramCacheKey = () => `heist-pedestrian-${baked.paint.key}`;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uPoses = { value: baked.poses };
-    shader.uniforms.uShoes = { value: shoes };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
 uniform highp sampler2D uPoses;
-uniform vec3 uShoes;
 attribute float region;
 attribute vec3 aFrame;
-attribute vec3 aSkin;
-attribute vec3 aShirt;
-attribute vec3 aTrousers;
-attribute vec3 aHair;
-varying vec3 vPart;
 vec3 posed(float frame, int row) {
   return texelFetch(uPoses, ivec2(gl_VertexID, int(frame + 0.5) * 2 + row), 0).xyz;
 }`,
@@ -137,15 +122,9 @@ vec3 posed(float frame, int row) {
       )
       .replace(
         '#include <begin_vertex>',
-        `vec3 transformed = mix(posed(aFrame.x, 0), posed(aFrame.y, 0), aFrame.z);
-vPart = region < 0.5 ? aSkin : region < 1.5 ? aShirt : region < 2.5 ? aTrousers : region < 3.5 ? uShoes : aHair;`,
+        'vec3 transformed = mix(posed(aFrame.x, 0), posed(aFrame.y, 0), aFrame.z);',
       );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPart;')
-      .replace(
-        '#include <color_fragment>',
-        '#include <color_fragment>\ndiffuseColor.rgb *= vPart;',
-      );
+    baked.paint.patch(shader);
   };
   return m;
 }

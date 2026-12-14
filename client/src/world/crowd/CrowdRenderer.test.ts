@@ -5,16 +5,20 @@ import {
   BufferAttribute,
   Group,
   InstancedMesh,
+  MeshStandardMaterial,
   PlaneGeometry,
   QuaternionKeyframeTrack,
   Scene,
   Skeleton,
   SkinnedMesh,
+  Texture,
 } from 'three';
 import { DEFAULT_ATMOSPHERE_SETTINGS, mapById, type CityLayout } from '@heist/shared';
 import { bakePedestrian } from './bakePedestrian';
 import { CrowdModel } from './CrowdModel';
 import { CrowdRenderer } from './CrowdRenderer';
+import type { Figure } from './PedestrianMesh';
+import { DRESSED, PaintedBody, RealClothes } from './pedestrianPaint';
 
 const city = mapById('city')?.city as CityLayout;
 const crowdSettings = () => DEFAULT_ATMOSPHERE_SETTINGS.crowd;
@@ -43,6 +47,82 @@ function body() {
   ]);
   return { template: new Group().add(mesh), clips: new Map([[walk.name, walk]]) };
 }
+
+/** Somebody in their own clothes: a head, and one corner each moved by spine, hand, thigh and foot. */
+function dressed() {
+  const bones = ['spine_03', 'hand_l', 'thigh_l', 'foot_l'].map((name) => {
+    const bone = new Bone();
+    bone.name = name;
+    return bone;
+  });
+  const part = (kind: 'head' | 'body') => {
+    const geometry = new PlaneGeometry(1, 1);
+    const joints = new Uint16Array(16);
+    const weights = new Float32Array(16);
+    for (let i = 0; i < 4; i++) {
+      joints.set([0, i, 0, 0], i * 4);
+      weights.set([0.3, 0.7, 0, 0], i * 4);
+    }
+    geometry.setAttribute('skinIndex', new BufferAttribute(joints, 4));
+    geometry.setAttribute('skinWeight', new BufferAttribute(weights, 4));
+    const map = new Texture();
+    map.name = kind;
+    const mesh = new SkinnedMesh(
+      geometry,
+      new MeshStandardMaterial({ name: `rocketbox_${kind}`, map }),
+    );
+    mesh.bind(new Skeleton(bones));
+    return mesh;
+  };
+  return new Group().add(...bones, part('body'), part('head'));
+}
+
+const figure = (over: Partial<Figure>): Figure => ({
+  x: 0,
+  y: 0,
+  z: 0,
+  heading: 0,
+  move: 'walk',
+  time: 0,
+  shirt: 0xc0392b,
+  seed: 1,
+  ...over,
+});
+
+describe('people in real clothes', () => {
+  it('keep their textures, and only top and trousers take a dye', () => {
+    const baked = bakePedestrian(dressed(), new Map());
+    expect(baked.paint).toBeInstanceOf(RealClothes);
+    const { top, asIs, legs, head } = DRESSED;
+    expect([...(baked.geometry.getAttribute('region').array as Float32Array)]).toEqual([
+      ...[top, asIs, legs, asIs],
+      ...[head, head, head, head],
+    ]);
+    expect([...(baked.geometry.getAttribute('uv').array as Float32Array)].slice(0, 4)).toEqual([
+      0, 1, 1, 1,
+    ]);
+  });
+
+  it('wear the colour of the plain figure they are from afar, and differ in the rest', () => {
+    const paint = bakePedestrian(dressed(), new Map()).paint;
+    expect(paint.colours(figure({ shirt: 0x123456 }))[0]).toBe(0x123456);
+    const trousers = new Set([1, 2, 3, 4, 5].map((seed) => paint.colours(figure({ seed }))[1]));
+    expect(trousers.size).toBeGreaterThan(2);
+  });
+
+  it('say so when a texture is missing, instead of walking about black', () => {
+    const body = dressed();
+    body.remove(body.children.at(-1) as SkinnedMesh);
+    expect(() => bakePedestrian(body, new Map())).toThrow(/texture/);
+  });
+
+  it('never share a compiled shader with painted bodies', () => {
+    const { template, clips } = body();
+    const painted = bakePedestrian(template, clips).paint;
+    expect(painted).toBeInstanceOf(PaintedBody);
+    expect(painted.key).not.toBe(bakePedestrian(dressed(), new Map()).paint.key);
+  });
+});
 
 describe('bakePedestrian', () => {
   it('writes every pose of every vertex, positions and normals', () => {

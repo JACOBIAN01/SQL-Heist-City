@@ -10,19 +10,21 @@ import {
   RGBAFormat,
   Vector3,
   type AnimationClip,
+  type MeshStandardMaterial,
   type Object3D,
   type SkinnedMesh,
 } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { LOD_SUFFIX } from '../../entities/GltfCharacter';
+import { DRESSED, PaintedBody, RealClothes, type PedestrianPaint } from './pedestrianPaint';
 
 /** What a passer-by can be seen doing, which clip shows it, and in how many still poses. */
-const MOVES = {
+export const MOVES = {
   idle: { clip: 'Idle_Loop', frames: 8, loop: true },
   walk: { clip: 'Walk_Loop', frames: 14, loop: true },
   run: { clip: 'Sprint_Loop', frames: 12, loop: true },
   down: { clip: 'Death01', frames: 16, loop: false },
-  /** At the wheel: all that shows is head, shoulders and arms. */
+  /** At the wheel: all that shows is head, shoulders and arms. Lower than the seat of a motorbike, or the head is in the roof. */
   sit: { clip: 'Crouch_Idle_Loop', frames: 1, loop: true },
 } as const;
 export type Move = keyof typeof MOVES;
@@ -36,11 +38,13 @@ export interface MoveFrames {
 
 /** A body with its moves worked out beforehand. */
 export interface BakedPedestrian {
-  /** Indexed triangles; `region` says what each vertex is (0 skin, 1 shirt, 2 trousers, 3 shoes, 4 hair). */
+  /** Indexed triangles; `region` says what each vertex is, in the terms of `paint`. */
   readonly geometry: BufferGeometry;
   /** One column per vertex; two rows per frame, the positions and then the normals. */
   readonly poses: DataTexture;
   readonly moves: Readonly<Record<Move, MoveFrames>>;
+  /** Where the colours come from. */
+  readonly paint: PedestrianPaint;
 }
 
 const HAIR = 4;
@@ -65,13 +69,23 @@ export function bakePedestrian(
 
   const vertices = parts.reduce((n, m) => n + m.geometry.getAttribute('position').count, 0);
   const region = new Float32Array(vertices);
+  const uv = new Float32Array(vertices * 2);
+  // Bodies made to be painted say so per vertex; the others come in their own clothes.
+  const painted = parts.some((m) => m.geometry.hasAttribute('_region'));
   const index: number[] = [];
   let base = 0;
   for (const mesh of parts) {
     const g = mesh.geometry;
     const count = g.getAttribute('position').count;
     const own = g.getAttribute('_region');
-    for (let i = 0; i < count; i++) region[base + i] = own ? Math.round(own.getX(i)) : HAIR;
+    const regionOf = painted
+      ? (i: number) => (own ? Math.round(own.getX(i)) : HAIR)
+      : dressedRegion(mesh);
+    const at = g.getAttribute('uv');
+    for (let i = 0; i < count; i++) {
+      region[base + i] = regionOf(i);
+      if (at) uv.set([at.getX(i), at.getY(i)], (base + i) * 2);
+    }
     if (g.index) for (let i = 0; i < g.index.count; i++) index.push(base + g.index.getX(i));
     else for (let i = 0; i < count; i++) index.push(base + i);
     base += count;
@@ -104,11 +118,39 @@ export function bakePedestrian(
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(vertices * 3), 3));
   geometry.setAttribute('normal', new BufferAttribute(new Float32Array(vertices * 3), 3));
   geometry.setAttribute('region', new BufferAttribute(region, 1));
+  if (!painted) geometry.setAttribute('uv', new BufferAttribute(uv, 2));
   geometry.setIndex(index);
   const poses = new DataTexture(data, vertices, rows * 2, RGBAFormat, HalfFloatType);
   poses.minFilter = poses.magFilter = NearestFilter;
   poses.needsUpdate = true;
-  return { geometry, poses, moves };
+  return { geometry, poses, moves, paint: painted ? new PaintedBody() : clothesOf(parts) };
+}
+
+const mapOf = (mesh: SkinnedMesh | undefined) =>
+  (mesh?.material as MeshStandardMaterial | undefined)?.map ?? undefined;
+const isHead = (mesh: SkinnedMesh) => /head/.test((mesh.material as MeshStandardMaterial).name);
+
+function clothesOf(parts: readonly SkinnedMesh[]): RealClothes {
+  const [head, body] = [mapOf(parts.find(isHead)), mapOf(parts.find((m) => !isHead(m)))];
+  if (!head || !body) throw new Error('a person in real clothes needs a head and a body texture');
+  return new RealClothes(head, body);
+}
+
+/** Head, top, trousers or hands, by the bone that moves a vertex most. */
+function dressedRegion(mesh: SkinnedMesh): (vertex: number) => number {
+  if (isHead(mesh)) return () => DRESSED.head;
+  const joints = mesh.geometry.getAttribute('skinIndex');
+  const weights = mesh.geometry.getAttribute('skinWeight');
+  const { bones } = mesh.skeleton;
+  return (i) => {
+    let strongest = 0;
+    for (let k = 1; k < 4; k++)
+      if (weights.getComponent(i, k) > weights.getComponent(i, strongest)) strongest = k;
+    const bone = bones[joints.getComponent(i, strongest)]?.name ?? '';
+    // Shoes keep their colour, as hands do.
+    if (/^(hand|thumb|index|middle|ring|pinky|foot|ball)_/.test(bone)) return DRESSED.asIs;
+    return /^(thigh|calf)_/.test(bone) ? DRESSED.legs : DRESSED.top;
+  };
 }
 
 const bone = new Matrix4();
