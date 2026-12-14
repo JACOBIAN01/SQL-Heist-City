@@ -65,6 +65,11 @@ export class GunHandling {
     return this.blend >= 0.5;
   }
 
+  /** How firmly both hands are on the gun (0–1): not on the sling, nor while one changes the magazine. */
+  get grip(): number {
+    return smooth(this.blend) * (1 - this.dip);
+  }
+
   /** Up/down aim of the player (radians, positive up). */
   setPitch(pitch: number): void {
     this.pitch = Math.max(-1.2, Math.min(1.2, pitch));
