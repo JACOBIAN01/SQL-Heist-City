@@ -3,6 +3,7 @@ import {
   DEFAULT_COSMETICS,
   DEFAULT_PROGRESSION_SETTINGS as S,
   DEFAULT_SKILL_TREE,
+  PEOPLE,
 } from '../config/progression';
 import { lookOf, validChoice, wardrobe } from './cosmetics';
 import { skillTree } from './skills';
@@ -54,6 +55,15 @@ describe('cosmetics', () => {
     expect(lookOf({}, DEFAULT_COSMETICS)).toEqual({});
   });
 
+  it('lets everybody be any of the people from the start', () => {
+    const items = wardrobe(view(0), none, S);
+    for (const person of PEOPLE) {
+      const choice = validChoice({ person: `person-${person}` }, items);
+      expect(lookOf(choice, DEFAULT_COSMETICS)).toEqual({ person });
+    }
+    expect(validChoice({ person: 'outfit-street' }, items)).toEqual({});
+  });
+
   it('only refers to ranks and skills that exist in the shipped settings', () => {
     const ranks = new Set(S.ranks.map((r) => r.name));
     const nodes = new Set(DEFAULT_SKILL_TREE.map((n) => n.id));
@@ -61,12 +71,13 @@ describe('cosmetics', () => {
       if (c.unlock.rank) expect(ranks.has(c.unlock.rank), c.id).toBe(true);
       if (c.unlock.skill) expect(nodes.has(c.unlock.skill), c.id).toBe(true);
     }
-    // Nothing is for sale or random: every item names an earned condition, except the free first outfit.
+    // Nothing is for sale or random: every item names an earned condition, except who you are and
+    // the free first outfit.
     expect(
       DEFAULT_COSMETICS.filter((c) => !c.unlock.rank && !c.unlock.skill && !c.unlock.season).map(
         (c) => c.id,
       ),
-    ).toEqual(['outfit-street']);
+    ).toEqual([...PEOPLE.map((p) => `person-${p}`), 'outfit-street']);
   });
 
   it('never unlocks for a rank name that does not exist', () => {

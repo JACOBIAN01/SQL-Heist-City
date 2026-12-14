@@ -1,6 +1,8 @@
 import {
   CAR_EYE_HEIGHT,
   type ShotResult,
+  type Uniform,
+  type PlayerJoinedEvent,
   type Vec3,
   Button,
   SeededRng,
@@ -539,7 +541,7 @@ export class Match implements MatchApi {
     // Tell the newcomer who is already here, and everyone else about the newcomer.
     for (const other of this.players.values()) {
       if (other.id === id) continue;
-      this.sendTo(player, { t: 'event', event: { e: 'joined', id: other.id, name: other.name } });
+      this.sendTo(player, { t: 'event', event: joinedEvent(other) });
     }
     this.broadcast({ e: 'joined', id, name: player.name }, id);
     this.heist.onJoin(player);
@@ -573,14 +575,15 @@ export class Match implements MatchApi {
   }
 
   /** Adds a stationary target (sandbox only). It has no connection and is never idle-dropped. */
-  addDummy(name: string, spot: SpawnPoint): Player {
+  addDummy(name: string, spot: SpawnPoint, uniform?: Uniform): Player {
     const quiet: PlayerConnection = { send: () => {}, close: () => {} };
     const player = new Player(this.allocateId(), name, quiet, spot, this.now(), this.combat.maxHp);
     this.equipStartingGear(player, true);
     player.isDummy = true;
     player.home = spot;
     this.players.set(player.id, player);
-    this.broadcast({ e: 'joined', id: player.id, name }, player.id);
+    player.uniform = uniform;
+    this.broadcast(joinedEvent(player), player.id);
     return player;
   }
 
@@ -592,8 +595,14 @@ export class Match implements MatchApi {
   }
 
   /** Adds a bank guard (Phase 29.3): a target with a gun, driven by the guard system, never idle-dropped. */
-  addGuard(name: string, spot: SpawnPoint, floor: number, weapon: string): Player {
-    const guard = this.addDummy(name, spot);
+  addGuard(
+    name: string,
+    spot: SpawnPoint,
+    floor: number,
+    weapon: string,
+    uniform?: Uniform,
+  ): Player {
+    const guard = this.addDummy(name, spot, uniform);
     guard.isGuard = true;
     guard.guardWeapon = weapon;
     guard.homeY = floor;
@@ -1391,6 +1400,11 @@ export function flagsOf(player: Player, isProtected = false, aiming = false): nu
   if (player.alive) flags |= Flag.Alive;
   if (player.cash > 0) flags |= Flag.Carrying;
   return flagsWithWeapon(flags, player.weaponWire);
+}
+
+/** How somebody is announced: their name, and what they wear if they are no student. */
+function joinedEvent({ id, name, uniform }: Player): PlayerJoinedEvent {
+  return { e: 'joined', id, name, ...(uniform ? { uniform } : {}) };
 }
 
 /** Printable, trimmed, never empty. Names are shown to other players, so no control characters. */

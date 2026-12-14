@@ -26,6 +26,8 @@ export interface StreetLifeDeps {
   readonly cars: () => Iterable<VehicleWire>;
   /** Where a player stands and looks, as drawn; undefined when out of sight. */
   readonly playerAt: (id: number) => { at: Vec3; yaw: number } | undefined;
+  /** Whether this driver is the police. */
+  readonly isOfficer: (id: number) => boolean;
   readonly onShout: (x: number, z: number) => void;
   /** A car sent a lamp, a bench or a stall flying. */
   readonly onKnock: (x: number, z: number) => void;
@@ -60,6 +62,10 @@ export class StreetLife {
 
   setBodies(baked: readonly BakedPedestrian[]): void {
     this.art.setBodies(baked);
+  }
+
+  setOfficer(baked: BakedPedestrian): void {
+    this.art.setOfficer(baked);
   }
 
   onEvent(event: GameEvent): void {
@@ -130,6 +136,7 @@ export class StreetLife {
         x: car.x - cos * SEAT_LEFT - sin * SEAT_FRONT,
         z: car.z + sin * SEAT_LEFT - cos * SEAT_FRONT,
         yaw: car.yaw,
+        officer: !traffic && this.deps.isOfficer(car.driver),
       };
     }
   }

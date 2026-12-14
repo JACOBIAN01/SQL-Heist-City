@@ -60,6 +60,7 @@ Plain functions: binary codec, RNG helpers, result comparator, math.
 | **Interface segregation (Phase 41)** | `CarSystem` with a narrow `CarHost` | Cars are tested against a small fake instead of a whole Match | — |
 | **Command (Phase 45)** | `PhoneView`, `Hotkeys` | An app is the name of an action, so a key, a pad button, a touch and the phone end in one handler | One more line in `PHONE_APPS` |
 | **Facade (Phases 43–45)** | `StreetLife`, `PoliceScene`, `HackScene` | The game loop passes on events, messages and a frame; which of the crowd, drivers, street furniture, sirens, spikes and stars cares stays inside | — |
+| **Strategy (Phase 48)** | `PedestrianPaint` (`PaintedBody`, `RealClothes`) | Painted bodies and people in real clothes are placed, animated and counted the same way; only the colours differ | New paint class, chosen in `bakePedestrian` |
 | **Flyweight (Phase 43)** | `PedestrianMesh`, `StreetProps` | A hundred people share one body and one texture of poses; a thousand lamps and trees share nine shapes | New `PROP_KINDS` entry with its shape |
 | **Interface segregation (Phase 44)** | `Garage` in `MatchApi` | The police need a car and a seat in it, not the whole car system | — |
 | **Facade (Phases 46–47)** | `Moments`, `Outskirts` | The message loop need not know which messages make a big moment, nor the game how many meshes a countryside is | One more case; one more shape |

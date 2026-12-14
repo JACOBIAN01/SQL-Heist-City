@@ -55,7 +55,7 @@ import { StreetLife } from './world/crowd/StreetLife';
 import { bakePedestrian } from './world/crowd/bakePedestrian';
 import { foeMarkers, mateMarkers } from './ui/minimap/minimapModel';
 import type { ProgressMessage, ReviewMessage, RoundMessage } from '@heist/shared';
-import type { LookView } from '@heist/shared';
+import type { LookView, Person } from '@heist/shared';
 import { SettingsPanel } from './ui/settings/SettingsPanel';
 import { startSettings } from './settings/bootstrap';
 import { Coach } from './ui/hud/Coach';
@@ -77,8 +77,16 @@ import { prepareSounds } from './audio/synth';
 import { CharacterModel, PALETTES } from './entities/CharacterModel';
 import { FallenBodies } from './entities/FallenBodies';
 import { RemotePlayers } from './entities/RemotePlayers';
-import { loadCharacterAssets, gltfCharacterFactory } from './entities/characterAssets';
+import {
+  inUniform,
+  loadCharacters,
+  loadLaw,
+  type LawBodies,
+  gltfCharacterFactory,
+  portraitOf,
+} from './entities/characterAssets';
 import type { CharacterFactory } from './entities/CharacterRig';
+import { dressRehearsal } from './entities/dressRehearsal';
 import { BackgroundLoads } from './net/BackgroundLoads';
 import { SnapshotClock } from './net/SnapshotClock';
 import { thresholdsFor } from './entities/animation';
@@ -384,13 +392,13 @@ const thresholds = thresholdsFor(
   DEFAULT_MOVEMENT_SETTINGS.walkSpeed,
   DEFAULT_MOVEMENT_SETTINGS.sprintSpeed,
 );
-// Real humans if the character files load; the placeholder boxes otherwise (offline, blocked asset, old browser).
-const assets = await loadCharacterAssets().catch((error: unknown) => {
-  console.warn('character models unavailable, using placeholders', error);
-  return undefined;
-});
-const createRig: CharacterFactory = assets
-  ? gltfCharacterFactory(assets, thresholds)
+// Real people if the character files load; the placeholder boxes otherwise (offline, blocked asset, old browser).
+// ?people=plain: the plain figures the game had before, a smaller download.
+const players = await loadCharacters(params.get('people') === 'plain');
+/** Guards and officers in uniform, once downloaded. */
+let law: LawBodies | undefined;
+const createRig: CharacterFactory = players
+  ? inUniform(gltfCharacterFactory(players, thresholds), () => law, players.clips, thresholds)
   : (seed) =>
       new CharacterModel(
         PALETTES[Math.abs(seed) % PALETTES.length] ?? {
@@ -437,8 +445,11 @@ const hud = new Hud(document.body, () => {
 const rankView = new RankView(document.body);
 const skillTree = new SkillTreeView(i18n);
 document.body.appendChild(skillTree.root);
-const wardrobeView = new WardrobeView(i18n, (slot, id) =>
-  client.sendJson({ t: 'set_look', slot, id }),
+const wardrobeView = new WardrobeView(
+  i18n,
+  (slot, id) => client.sendJson({ t: 'set_look', slot, id }),
+  // Who to be is only a question where there are people to choose from.
+  players?.people ? portraitOf : undefined,
 );
 document.body.appendChild(wardrobeView.root);
 const contractsView = new ContractsView(i18n);
@@ -543,6 +554,7 @@ const streetLife = MAP.city
           const at = remotes.positionOf(id);
           return at && { at, yaw: remotes.facingOf(id) };
         },
+        isOfficer: (id) => remotes.uniformOf(id) !== undefined,
         onShout: (x, z) => audio.shout(x, z),
         onKnock: (x, z) => {
           street.sparks(x, 0.6, z, 14, 5);
@@ -552,8 +564,8 @@ const streetLife = MAP.city
       String(MAP.id ?? 'city'),
     )
   : undefined;
-if (streetLife && assets)
-  streetLife.setBodies(assets.bodies.map((body) => bakePedestrian(body, assets.clips)));
+if (streetLife && players)
+  streetLife.setBodies(players.street.map((body) => bakePedestrian(body, players.clips)));
 const leagueView = new LeagueView(i18n);
 document.body.appendChild(leagueView.root);
 /** How everyone looks, as the server last said (cosmetics). */
@@ -630,14 +642,40 @@ const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
 /** ?turn=<radians> turns your body away from the camera, to inspect poses from the side or front. */
 const me = new OwnBody(scene, createRig(0), cameraFeel, spawn.yaw, Number(params.get('turn') ?? 0));
 const fallen = new FallenBodies(scene, createRig);
+let lawCalled = false;
+/** Play has started: now the guards and officers may take up the connection. */
+function callInTheLaw(): void {
+  if (lawCalled || !players?.people) return;
+  lawCalled = true;
+  loadLaw().then(
+    (bodies) => {
+      law = bodies;
+      remotes.redress();
+      streetLife?.setOfficer(bakePedestrian(bodies.police, players.clips, true));
+    },
+    (error: unknown) => console.warn('uniforms unavailable, guards look like anybody', error),
+  );
+}
+/** Which person you are: the one everybody else sees you as, by player number or by choice. */
+let mySeed = 0;
+let myPerson: Person | undefined;
+function beMyself(): void {
+  const person = looksTable[String(client.playerId)]?.person;
+  if (!players?.people || (client.playerId === mySeed && person === myPerson)) return;
+  mySeed = client.playerId;
+  myPerson = person;
+  me.become(createRig(mySeed, { person }));
+  dressForInspection();
+}
 /** Somebody was put down: they fall where they stood. Drivers are inside a car, so nothing falls. */
 function layDown(id: number): void {
   if (id === client.playerId) {
-    if (!myCar.aboard) fallen.add(0, drawPos, me.yaw, looksTable[String(id)]);
+    if (!myCar.aboard) fallen.add(mySeed, drawPos, me.yaw, looksTable[String(id)]);
     return;
   }
   const at = remotes.positionOf(id);
-  if (at && !driverIds.has(id)) fallen.add(id, at, remotes.facingOf(id), remotes.lookOf(id));
+  if (at && !driverIds.has(id))
+    fallen.add(id, at, remotes.facingOf(id), remotes.lookOf(id), remotes.uniformOf(id));
 }
 // The tutorial's card and its "go here" beacon; the server says which step the player is on.
 const guide = tutorial
@@ -753,6 +791,8 @@ client.subscribe({
   welcome: (message) => {
     const next = followServerMap(MAP.id, message.mapId, location.search);
     if (next) location.search = next;
+    beMyself();
+    callInTheLaw();
   },
   snapshot: (snapshot) => {
     me.health(snapshot.self.hp);
@@ -941,6 +981,7 @@ client.subscribe({
     } else if (message.t === 'looks') {
       looksTable = message.looks;
       remotes.setLooks(message.looks);
+      beMyself();
       me.setLook(looksTable[String(client.playerId)] ?? {});
     } else if (message.t === 'skills') {
       skillTree.update(message.skills);
@@ -1275,13 +1316,16 @@ const loop = new FixedStepLoop(SIM_DT, () => {
 
 // ?bag previews the carried bag without carrying cash.
 if (params.has('bag')) me.setCarrying(true);
-// ?lowpoly: show your own player with the light body others see beyond 25 m, to judge the LOD.
-if (params.has('lowpoly')) me.rig.setFar(true);
 
 // ?pose=back|aim previews the slung or drawn gun without a server (for checking how they look).
 const previewPose = params.get('pose');
-if (previewPose === 'back' || previewPose === 'aim')
-  me.rig.holdItem(createGun(params.get('gun') ?? 'rifle'));
+function dressForInspection(): void {
+  // ?lowpoly: your own player with the light body others see beyond 25 m, to judge the LOD.
+  if (params.has('lowpoly')) me.rig.setFar(true);
+  if (previewPose === 'back' || previewPose === 'aim')
+    me.rig.holdItem(createGun(params.get('gun') ?? 'rifle'));
+}
+dressForInspection();
 if (previewPose === 'aim') {
   me.rig.fired();
   for (let i = 0; i < 40; i++) me.rig.update({ speed: 0, crouching: false, onGround: true }, 0.03);
@@ -1580,6 +1624,8 @@ renderer.setAnimationLoop((now) => {
 // Join now (GameClient.connect): on a slow laptop, building the city and compiling its shaders keep
 // the page busy for many seconds, and a socket opened before that could not send its join in time.
 // A hidden tab draws no frames, so it connects after a few seconds anyway.
+const clearStage = players?.people ? dressRehearsal(scene, createRig) : undefined;
 await Promise.race([firstFrame, new Promise((resolve) => setTimeout(resolve, 5000))]);
+clearStage?.();
 void client.connect();
 later.start();

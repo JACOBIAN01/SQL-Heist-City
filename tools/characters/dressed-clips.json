@@ -1,0 +1,12 @@
+{
+  "skeleton": "skeleton.glb",
+  "rocketboxRest": "Male_Adult_18.fbx",
+  "clips": [
+    { "name": "Idle_Loop", "file": "m_idle_breathe_01.fbx" },
+    { "name": "Walk_Loop", "file": "m_walk_neutral_01.fbx", "speed": 1.4 },
+    { "name": "Jog_Fwd_Loop", "file": "m_run_neutral_01.fbx", "speed": 3.6 },
+    { "name": "Sprint_Loop", "file": "m_run_fast_01.fbx", "speed": 5.6 },
+    { "name": "Rifle_Idle_Loop", "file": "rifle-fire.glb", "square": true, "still": true },
+    { "name": "Driving_Loop", "file": "driving.glb", "still": true }
+  ]
+}

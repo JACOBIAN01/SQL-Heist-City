@@ -20,11 +20,16 @@ Files live in `client/src/ui/icons/svg/`.
 [Oswald](https://github.com/googlefonts/OswaldFont), copyright 2016 The Oswald Project Authors, licensed under the [SIL Open Font License 1.1](https://openfontlicense.org). Used for the game's headings, labels and numbers (Phase 39). Bundled unmodified as the Google Fonts latin and latin-ext WOFF2 subsets in `client/src/ui/style/fonts/`, with the licence text beside them (`OFL.txt`). The admin console uses the system font only.
 
 ## Characters and animations
-The player model and its animations are from [Quaternius](https://quaternius.com), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain; credit not required but given gladly):
+### The moves, and the plain figures
+Most of the animations, and the plain man and woman who stand in when the people below cannot be loaded, are from [Quaternius](https://quaternius.com), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain; credit not required but given gladly):
 - **Universal Base Characters** (Superhero male and female, hairstyles)
 - **Universal Animation Library** (idle, walk, jog, sprint, crouch, jump, death, hit, pistol clips)
 
 Modified: simplified to ~5k triangles, body split into recolourable skin/shirt/trousers/shoes parts, textures shrunk to WebP, 13 clips kept. Build steps: `tools/characters/README.md`.
+
+### The people in real clothes
+- **People and recorded idle, walk and runs:** [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) (`Male_Adult_18`, `Male_Adult_12`, `Male_Adult_04`, `Female_Adult_07`, `Female_Adult_09`, `Female_Adult_13` as players; `Delivery_Male_01`, `Male_Adult_17`, `Female_Adult_03`, `Female_Adult_17` in the street; `Police_Male_06`, `Police_Male_02`, `Security_Male_01` as officer, SWAT and bank guard; `m_idle_breathe_01`, `m_walk_neutral_01`, `m_run_neutral_01`, `m_run_fast_01`), MIT licence, copyright (c) 2020 Microsoft. The licence text is beside the files: `client/public/characters/dressed/LICENSE.md`. Modified: rebuilt on our skeleton, simplified to 5–5.7k and 1.5k triangles, textures shrunk to WebP, strides retimed.
+- **Rifle and sitting poses:** [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) (`rifle-fire`, `driving`), CC0 1.0. Modified: one pose kept of each.
 
 ## City kit
 [Downtown City MegaKit [Standard]](https://quaternius.itch.io/downtown-city-megakit) by Quaternius, CC0 1.0. Modified: 66 pieces kept, textures merged into a texture array, AO baked in. Design notes: `city-kit.md`; build steps: `tools/city/README.md`.

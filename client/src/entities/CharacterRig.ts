@@ -1,6 +1,7 @@
 import type { Object3D } from 'three';
-import type { LookView } from '@heist/shared';
+import type { LookView, Person, Uniform } from '@heist/shared';
 import type { AnimationName, MotionState } from './animation';
+import type { Grip } from './RidingReach';
 
 /**
  * What the game needs from a player's body: something to put in the scene and
@@ -32,8 +33,8 @@ export interface CharacterRig {
   reload?(changing: boolean): void;
   /** Throws a punch (rigs without the animation ignore it). */
   punch?(): void;
-  /** Sits on a motorbike: both arms out to the handlebar (rigs without the animation ignore it). */
-  ride?(on: boolean): void;
+  /** Sits on a motorbike and holds on there; undefined is off it (rigs without the animation ignore it). */
+  ride?(grip: Grip | undefined): void;
   /** Takes out the phone, or puts it away (rigs without the animation ignore it). */
   phone?(out: boolean): void;
   /** Falls and stays down until `stand` or `rise`; `quick` is a knockdown rather than a death. */
@@ -45,5 +46,13 @@ export interface CharacterRig {
   update(motion: MotionState, dtSeconds: number): void;
 }
 
-/** Builds a body for a player; `seed` picks the outfit/skin so players look different. */
-export type CharacterFactory = (seed: number) => CharacterRig;
+/** Whose body it is to be, where that is known. */
+export interface BodyWish {
+  /** Guards and officers come in this, if there is a body for it. */
+  readonly uniform?: Uniform | undefined;
+  /** The person a player chose to be. */
+  readonly person?: Person | undefined;
+}
+
+/** Builds a body for a player; without a wish, `seed` picks one so that players look different. */
+export type CharacterFactory = (seed: number, wish?: BodyWish) => CharacterRig;

@@ -15,6 +15,8 @@ type Settings = HeistSettings['police'];
 
 /** The officers and cars after one player. */
 export interface Force {
+  /** How wanted the player is: the hotter, the heavier the gear. */
+  readonly stars: number;
   readonly officers: Officer[];
   readonly patrols: Patrol[];
 }
@@ -87,7 +89,13 @@ export class Dispatch {
   }
 
   spawn(force: Force, s: Settings, spot: SpawnPoint, post: Point | undefined): Player {
-    const player = this.match.addGuard('Police', spot, 0, s.weapon);
+    const player = this.match.addGuard(
+      'Police',
+      spot,
+      0,
+      s.weapon,
+      force.stars >= s.swatFromStars ? 'swat' : 'police',
+    );
     player.isPolice = true;
     force.officers.push({ player, post, npc: newNpcState(spot), detour: undefined });
     return player;

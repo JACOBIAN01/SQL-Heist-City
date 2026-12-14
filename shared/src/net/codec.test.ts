@@ -223,6 +223,8 @@ describe('server messages', () => {
     { e: 'shot', shooter: 3, endX: 0, endY: 0, endZ: 0, hit: 'miss', target: 0 },
     { e: 'kill', killer: 3, victim: 7 },
     { e: 'joined', id: 12, name: 'Ana' },
+    { e: 'joined', id: 13, name: 'Guard', uniform: 'guard' },
+    { e: 'joined', id: 14, name: 'Police', uniform: 'swat' },
     { e: 'left', id: 12 },
   ])('round-trips event %j', (event) => {
     const m: ServerMessage = { t: 'event', event };

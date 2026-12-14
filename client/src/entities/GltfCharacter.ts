@@ -23,11 +23,14 @@ import {
   type MotionState,
 } from './animation';
 import { armClip, splitClip } from './aimLayers';
+import { ArmReach } from './ArmReach';
+import { RidingReach, type Grip } from './RidingReach';
 import { CarriedBag } from './CarriedBag';
 import { createPhone } from './PhoneModel';
 import { GunHandling } from './GunHandling';
 import type { LookView } from '@heist/shared';
 import { createMask } from './masks';
+import { DressedLook } from './DressedLook';
 import type { CharacterRig } from './CharacterRig';
 
 /** What makes one player look different from another. */
@@ -52,6 +55,15 @@ export const CLIP_FOR: Readonly<Record<AnimationName, string>> = {
   crouchWalk: 'Crouch_Fwd_Loop',
   air: 'Jump_Loop',
 };
+
+/** Arms for a small gun, and what a hand on a handlebar or round a phone falls back on. */
+const PISTOL_AIM = 'Pistol_Idle_Loop';
+/** Arms for a gun held in both hands and the seat of a motorbike: only some character files have them. */
+const LONG_GUN_AIM = 'Rifle_Idle_Loop';
+const SEATED = 'Driving_Loop';
+const SMALL_GUN = 'gun-pistol';
+/** Where the left wrist goes on a long gun (gun space: grip at the origin, muzzle toward −z). */
+const FOREGRIP = new Vector3(-0.035, -0.06, -0.2);
 
 /**
  * Ground speed (m/s) each locomotion clip was authored for. Playing a clip
@@ -149,7 +161,14 @@ export class GltfCharacter implements CharacterRig {
       if (n.name) this.bones.set(n.name, n);
     });
     this.mixer = new AnimationMixer(model);
+    const [upper, lower, hand] = ['upperarm_l', 'lowerarm_l', 'hand_l'].map((b) =>
+      this.bones.get(b),
+    );
+    if (upper && lower && hand && clips.has(LONG_GUN_AIM))
+      this.support = new ArmReach(upper, lower, hand);
+    if (clips.has(SEATED)) this.holding = RidingReach.of(this.bones);
 
+    this.dressed = DressedLook.of(model);
     const own = new Map<Material, Material>();
     model.traverse((node) => {
       const mesh = node as Mesh;
@@ -168,18 +187,28 @@ export class GltfCharacter implements CharacterRig {
 
   private clothing: ReturnType<typeof applyClothing> | undefined;
   private ownShirt = 0;
+  /** Instead of `clothing`, for a person in real clothes. */
+  private readonly dressed: DressedLook | undefined;
   private mask: Object3D | undefined;
   private held: Object3D | undefined;
   private readonly nearMeshes: Object3D[] = [];
   private readonly farMeshes: Object3D[] = [];
   private far = false;
   private readonly bones = new Map<string, Object3D>();
-  private aimIdle: AnimationAction | undefined;
+  private aimArms: AnimationAction | undefined;
   private aiming = false;
   private riding = false;
+  private grip: Grip | undefined;
+  /** Hands on the handlebar; like `support`, only where a clip sits the body down on the seat. */
+  private readonly holding: RidingReach | undefined;
   private texting = false;
   private phoneModel: Object3D | undefined;
+  /** The left hand on a long gun; only for characters whose arms are posed for one. */
+  private readonly support: ArmReach | undefined;
+  private readonly foregrip = new Vector3();
   private aimTimer = 0;
+  /** Arms posed for the gun in use rather than for the handlebar. */
+  private armed = false;
   private readonly gun = new GunHandling();
   private flashLeft = 0;
   private readonly backAt = new Vector3();
@@ -207,6 +236,7 @@ export class GltfCharacter implements CharacterRig {
     }
     // The gun is placed in character space every frame (see GunHandling), not parented to a bone.
     this.object.add(item);
+    if (this.aiming) this.playArms();
     this.poseGun();
   }
 
@@ -258,9 +288,14 @@ export class GltfCharacter implements CharacterRig {
     if (changing) this.raise();
   }
 
-  ride(on: boolean): void {
+  ride(grip: Grip | undefined): void {
+    const on = grip !== undefined;
+    this.grip = grip;
+    if (this.holding) this.model.position.z = grip ? -grip.forward : 0;
     if (on === this.riding) return;
     this.riding = on;
+    if (this.aiming) this.playArms();
+    this.play(this.animation);
     // The two-handed aim, without a gun, is just how arms reach a handlebar.
     this.setAiming(on || this.texting || this.aimTimer > 0);
   }
@@ -278,9 +313,23 @@ export class GltfCharacter implements CharacterRig {
     this.aiming = on;
     // Legs keep their locomotion; arms and torso come from (or leave) the aiming clip.
     this.play(this.animation);
-    this.aimIdle ??= this.upperAction('Pistol_Idle_Loop');
-    if (on) this.aimIdle?.reset().fadeIn(DRAW_FADE_SECONDS).play();
-    else this.aimIdle?.fadeOut(LOWER_FADE_SECONDS);
+    if (on) this.playArms();
+    else {
+      this.aimArms?.fadeOut(LOWER_FADE_SECONDS);
+      this.aimArms = undefined;
+    }
+  }
+
+  /** Arms up the way that suits what they reach for. */
+  private playArms(): void {
+    const longGun = this.held !== undefined && this.held.name !== SMALL_GUN;
+    this.armed = this.held !== undefined && this.aimTimer > 0;
+    const wanted =
+      this.riding && !this.armed ? SEATED : longGun && !this.texting ? LONG_GUN_AIM : PISTOL_AIM;
+    const arms = this.upperAction(this.clips.has(wanted) ? wanted : PISTOL_AIM);
+    if (arms === this.aimArms) return;
+    this.aimArms?.fadeOut(DRAW_FADE_SECONDS);
+    this.aimArms = arms?.reset().fadeIn(DRAW_FADE_SECONDS).play();
   }
 
   /** Puts the gun where GunHandling says, using where the upper back and right hand are this frame. */
@@ -305,7 +354,13 @@ export class GltfCharacter implements CharacterRig {
       this.leftHandAt.copy(FALLBACK_LEFT_HAND);
       this.hipAt.copy(FALLBACK_HIP);
     }
-    if (item) this.gun.pose(item, this.backAt, this.handAt);
+    if (item) {
+      this.gun.pose(item, this.backAt, this.handAt);
+      if (this.support && item.name !== SMALL_GUN && !this.riding && !this.down) {
+        item.updateWorldMatrix(false, false);
+        this.support.apply(item.localToWorld(this.foregrip.copy(FOREGRIP)), this.gun.grip);
+      }
+    }
     if (phone?.visible) phone.position.lerpVectors(this.handAt, this.leftHandAt, 0.4).y += 0.06;
     // Hands on the gun: the bag goes onto its strap; otherwise it swings from the left hand.
     if (this.bag.visible)
@@ -330,7 +385,7 @@ export class GltfCharacter implements CharacterRig {
 
   punch(): void {
     if (this.down || this.aiming) return;
-    const clip = this.clips.get('Pistol_Idle_Loop');
+    const clip = this.clips.get(PISTOL_AIM);
     if (!clip) return;
     // Left, right, left…
     this.punchSide = this.punchSide === 'r' ? 'l' : 'r';
@@ -405,8 +460,10 @@ export class GltfCharacter implements CharacterRig {
 
   /** Advances the animation from an untwisted spine. */
   private animate(dtSeconds: number): void {
+    this.holding?.undo();
     if (this.twisted) this.bones.get('spine_01')?.quaternion.copy(this.spineRest);
     this.twisted = false;
+    this.support?.undo();
     this.mixer.update(dtSeconds);
   }
 
@@ -459,6 +516,9 @@ export class GltfCharacter implements CharacterRig {
     if (this.aiming) {
       this.aimTimer -= dtSeconds;
       if (this.aimTimer <= 0 && !this.riding && !this.texting) this.setAiming(false);
+      // Off the handlebar to shoot, and back on it.
+      else if (this.riding && this.armed !== (this.held !== undefined && this.aimTimer > 0))
+        this.playArms();
     }
     this.gun.update(dtSeconds, this.aiming && this.aimTimer > 0);
     this.flashLeft = Math.max(0, this.flashLeft - dtSeconds);
@@ -467,11 +527,13 @@ export class GltfCharacter implements CharacterRig {
     if (flash) flash.visible = this.flashLeft > 0 && this.gun.drawn;
     this.animate(dtSeconds);
     this.turnLegs(legs.turn, motion.lean ?? 0, dtSeconds);
+    if (this.grip) this.holding?.apply(this.object, this.grip, this.held ? this.gun.blend : 0);
     this.poseGun();
   }
 
   private play(name: AnimationName): void {
-    const full = this.clips.get(CLIP_FOR[name]);
+    const seated = this.riding ? this.clips.get(SEATED) : undefined;
+    const full = seated ?? this.clips.get(CLIP_FOR[name]);
     if (!full) return;
     // While aiming only the legs come from locomotion; the aim clip owns the upper body.
     const clip = this.aiming ? this.splitOf(full).lower : full;
@@ -512,6 +574,10 @@ export class GltfCharacter implements CharacterRig {
 
   /** Wears a cosmetic look: the shirt colour is a shader uniform, the mask hangs on the head bone. */
   setLook(look: LookView): void {
+    if (this.dressed) {
+      this.dressed.wear(look);
+      return;
+    }
     this.clothing?.uShirt.value.setHex(look.outfit ?? this.ownShirt);
     this.mask?.removeFromParent();
     this.mask = look.mask ? createMask(look.mask.shape, look.mask.color) : undefined;

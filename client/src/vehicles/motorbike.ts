@@ -14,6 +14,8 @@ const WHEEL_RADIUS = 0.31;
 /** Axles, ahead of and behind the middle (the bike faces −z). */
 const FRONT_AXLE = -0.75;
 const BACK_AXLE = 0.72;
+/** The handlebar: how high, how far ahead of the middle, and from its middle to its ends (m). */
+export const HANDLEBAR = { y: 0.99, z: -0.45, half: 0.33 } as const;
 const PAINT = 0xb3261e;
 const DARK = 0x17181b;
 const METAL = 0x8d9299;
@@ -52,7 +54,11 @@ export function motorbikeTemplate(): Group {
       part(b(0.09, 0.1, 0.8), METAL, [0, 0.4, 0.42]), // swing arm
       part(bar(0.045, 0.75), METAL, [-0.1, 0.62, -0.62], -0.38), // fork
       part(bar(0.045, 0.75), METAL, [0.1, 0.62, -0.62], -0.38),
-      part(bar(0.025, 0.66).rotateZ(Math.PI / 2), DARK, [0, 0.99, -0.45]), // handlebar
+      part(bar(0.025, HANDLEBAR.half * 2).rotateZ(Math.PI / 2), DARK, [
+        0,
+        HANDLEBAR.y,
+        HANDLEBAR.z,
+      ]),
       part(b(0.26, 0.24, 0.16), PAINT, [0, 0.86, -0.66], 0.35), // fairing
       part(b(0.16, 0.12, 0.04), 0xfff3cf, [0, 0.82, -0.77], 0, 1), // headlamp
       part(b(0.14, 0.05, 0.04), 0xd8261c, [0, 0.8, 1.04], 0, 1), // tail lamp

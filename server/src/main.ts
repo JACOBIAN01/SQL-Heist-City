@@ -25,6 +25,7 @@ import {
 import { PgAttemptStore } from './analytics/AttemptStore';
 import { RetentionJob } from './analytics/RetentionJob';
 import { AnalyticsKit } from './analytics/AnalyticsKit';
+import { GuestWardrobe } from './progress/GuestWardrobe';
 import { ClassRooms, type RoomAction } from './classes/ClassRooms';
 import { PgClassResults } from './classes/ClassResults';
 import { PgClassRepository } from './classes/ClassRepository';
@@ -262,7 +263,12 @@ if (workers > 0) {
       : {}),
     ...(auth ? { auth } : {}),
   });
-  analytics?.bind(running.game.match);
+  if (analytics) analytics.bind(running.game.match);
+  else
+    new GuestWardrobe(
+      () => challenges?.progressionSettings() ?? DEFAULT_PROGRESSION_SETTINGS,
+      (message, err) => log.warn(message, { err }),
+    ).bind(running.game.match);
   challenges?.review.bind(running.game.match);
 }
 

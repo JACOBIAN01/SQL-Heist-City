@@ -7,6 +7,7 @@ import {
   type InputCommand,
   type SpawnPoint,
   type SquadRole,
+  type Uniform,
   weaponToWire,
 } from '@heist/shared';
 
@@ -33,6 +34,8 @@ export class Player {
   isGuard = false;
   /** A police officer (Phase 29.4): a guard-like gunman that comes and goes with someone's wanted level. */
   isPolice = false;
+  /** What a guard or an officer wears, for everybody's screen. */
+  uniform: Uniform | undefined;
   /** Somebody being escorted on a contract (Phase 31.2). */
   isVip = false;
   /** A cop in a cops-and-robbers room (Phase 34.1). */

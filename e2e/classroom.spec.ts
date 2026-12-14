@@ -54,7 +54,8 @@ test('a student joins with the code, waits, and is let in when the teacher start
 
   // The page moves into the class's match.
   await expect(page).toHaveURL(new RegExp(`class=${klass.id}`));
-  await expect(page.getByText(/^playing/)).toBeVisible();
+  // The first page to load the city in a run: the client is still being built and there is no graphics card.
+  await expect(page.getByText(/^playing/)).toBeVisible({ timeout: 45_000 });
   await expect(page.locator('body')).toContainText('BANKED');
 
   // The tasks the teacher released are the ones on offer.
