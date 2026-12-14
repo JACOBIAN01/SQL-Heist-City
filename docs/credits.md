@@ -26,8 +26,8 @@ The player model and its animations are from [Quaternius](https://quaternius.com
 
 Modified: simplified to ~5k triangles, body split into recolourable skin/shirt/trousers/shoes parts, textures shrunk to WebP, 13 clips kept. Build steps: `tools/characters/README.md`.
 
-### The crew in real clothes (trial, `?people=dressed`)
-- **People and recorded idle, walk and runs:** [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) (`Male_Adult_18`, `Male_Adult_12`, `Male_Adult_04`, `Female_Adult_07`, `Female_Adult_09`, `Female_Adult_13`, `m_idle_breathe_01`, `m_walk_neutral_01`, `m_run_neutral_01`, `m_run_fast_01`), MIT licence, copyright (c) 2020 Microsoft. The licence text is beside the files: `client/public/characters/dressed/LICENSE.md`. Modified: rebuilt on our skeleton, simplified to 5–5.7k and 1.5k triangles, textures shrunk to WebP, strides retimed.
+### The people in real clothes (trial, `?people=dressed`)
+- **People and recorded idle, walk and runs:** [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) (`Male_Adult_18`, `Male_Adult_12`, `Male_Adult_04`, `Female_Adult_07`, `Female_Adult_09`, `Female_Adult_13` as players; `Delivery_Male_01`, `Male_Adult_17`, `Female_Adult_03`, `Female_Adult_17` in the street; `m_idle_breathe_01`, `m_walk_neutral_01`, `m_run_neutral_01`, `m_run_fast_01`), MIT licence, copyright (c) 2020 Microsoft. The licence text is beside the files: `client/public/characters/dressed/LICENSE.md`. Modified: rebuilt on our skeleton, simplified to 5–5.7k and 1.5k triangles, textures shrunk to WebP, strides retimed.
 - **Rifle and sitting poses:** [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) (`rifle-fire`, `driving`), CC0 1.0. Modified: one pose kept of each.
 
 ## City kit
