@@ -9,16 +9,20 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { TGALoader } from 'three/examples/jsm/loaders/TGALoader.js';
 import { fitSkeleton, ourBone, readFbx, readSkeleton } from './rocketbox.mjs';
 
-// usage: node build-rocketbox.mjs <folder with the .fbx and .tga files> <name> <skeleton.glb> <out.glb> [triangles] [--no-strands]
+// usage: node build-rocketbox.mjs <folder with the .fbx and .tga files> <name> <skeleton.glb> <out.glb> [--no-strands] [--street]
 // --no-strands leaves out the loose hair: on an afro its cards cut dark lines into a cap that is fine without.
-const args = process.argv.slice(2).filter((a) => a !== '--no-strands');
-const noStrands = args.length < process.argv.length - 2;
-const [folder, name, skeletonFile, outFile, trianglesArg] = args;
+// --street makes a passer-by: the light body alone, as the crowd never shows more than that.
+const flags = process.argv.slice(2).filter((a) => a.startsWith('--'));
+const [folder, name, skeletonFile, outFile] = process.argv
+  .slice(2)
+  .filter((a) => !a.startsWith('--'));
 if (!outFile)
   throw new Error(
-    'usage: build-rocketbox.mjs <folder> <name> <skeleton.glb> <out.glb> [triangles] [--no-strands]',
+    'usage: build-rocketbox.mjs <folder> <name> <skeleton.glb> <out.glb> [--no-strands] [--street]',
   );
-const TRIANGLES = Number(trianglesArg ?? 5000);
+const street = flags.includes('--street');
+const noStrands = street || flags.includes('--no-strands');
+const TRIANGLES = 5000;
 const FAR_TRIANGLES = 1500;
 /** Texture sides: clothes fill the screen when a player is close, skin shading does not need as much. */
 const COLOUR_SIZE = 1024;
@@ -189,7 +193,8 @@ for (const [m, material] of materials.entries()) {
     .setRoughnessFactor(roughness)
     .setBaseColorTexture(await texture(`${material.name}_color.tga`, size, 82, strands));
   if (strands) look.setAlphaMode('MASK').setAlphaCutoff(0.4).setDoubleSided(true);
-  else look.setNormalTexture(await texture(`${material.name}_normal.tga`, NORMAL_SIZE, 80));
+  else if (!street)
+    look.setNormalTexture(await texture(`${material.name}_normal.tga`, NORMAL_SIZE, 80));
   const accessor = (type, array) =>
     doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
   const prim = doc
@@ -216,7 +221,7 @@ const solid = parts.filter((p) => !p.strands);
 for (const { prim } of parts) full += count(prim);
 const solidCount = solid.reduce((n, { prim }) => n + count(prim), 0);
 const meshes = parts.map((p) => p.mesh);
-for (const { prim, kind } of solid) {
+for (const { prim, kind, mesh } of solid) {
   const light = doc.createPrimitive().setMaterial(prim.getMaterial());
   light.setIndices(prim.getIndices().clone());
   for (const s of prim.listSemantics()) light.setAttribute(s, prim.getAttribute(s).clone());
@@ -228,6 +233,11 @@ for (const { prim, kind } of solid) {
   compactPrimitive(light);
   meshes.push(doc.createMesh(`${name}_${kind}_LOD`).addPrimitive(light));
   distant += count(light);
+  if (street) {
+    meshes.splice(meshes.indexOf(mesh), 1);
+    mesh.dispose();
+    continue;
+  }
   if (solidCount > TRIANGLES)
     simplifyPrimitive(prim, {
       simplifier: MeshoptSimplifier,
@@ -236,7 +246,7 @@ for (const { prim, kind } of solid) {
     });
   compactPrimitive(prim);
 }
-for (const { prim } of parts) near += count(prim);
+if (!street) for (const { prim } of parts) near += count(prim);
 // Beside the skeleton, not under it: a skinned mesh takes its place from its bones alone.
 for (const m of meshes) gltfScene.addChild(doc.createNode(m.getName()).setMesh(m).setSkin(skin));
 await doc.transform(prune({ keepLeaves: true }));

@@ -41,8 +41,12 @@ node build-clips.mjs     dressed-clips.json <folder>                  ../../clie
 | `leather` | Female_Adult_07 |
 | `cardigan` | Female_Adult_09 |
 | `blonde` | Female_Adult_13 |
+| `checked` | Delivery_Male_01, `--street` |
+| `windbreaker` | Male_Adult_17, `--street` |
+| `purple` | Female_Adult_03, `--street` |
+| `green` | Female_Adult_17, `--street` |
 
-A new person also needs their file name in `CREW` (`client/src/entities/characterAssets.ts`).
+`--street` makes a passer-by: the light body and its colour textures alone, 175–270 kB. A new person also needs their file name in `CREW` or `STREET` (`client/src/entities/characterAssets.ts`).
 
 How it fits: Mesh2Motion's bones have the names and axes of our own, so its clips and ours are interchangeable. Rocketbox's differ (`rocketbox.mjs` has the list), and its people rest with their arms down instead of straight out. `build-rocketbox.mjs` keeps the person's joints and gives them our axes, set so that our clips land where they should. One animation file then serves every person built this way, and a new one costs only their own 400–565 kB. Strands of hair, beard edges and lashes are a cut-out texture on flat cards (a third draw call); the far copy leaves them out.
 
