@@ -87,6 +87,7 @@ import {
   portraitOf,
 } from './entities/characterAssets';
 import type { CharacterFactory } from './entities/CharacterRig';
+import { dressRehearsal } from './entities/dressRehearsal';
 import { BackgroundLoads } from './net/BackgroundLoads';
 import { SnapshotClock } from './net/SnapshotClock';
 import { thresholdsFor } from './entities/animation';
@@ -1634,6 +1635,8 @@ renderer.setAnimationLoop((now) => {
 // Join now (GameClient.connect): on a slow laptop, building the city and compiling its shaders keep
 // the page busy for many seconds, and a socket opened before that could not send its join in time.
 // A hidden tab draws no frames, so it connects after a few seconds anyway.
+const clearStage = players?.people ? dressRehearsal(scene, createRig) : undefined;
 await Promise.race([firstFrame, new Promise((resolve) => setTimeout(resolve, 5000))]);
+clearStage?.();
 void client.connect();
 later.start();
