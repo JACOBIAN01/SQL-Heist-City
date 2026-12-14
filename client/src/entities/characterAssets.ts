@@ -39,8 +39,11 @@ export async function loadCharacterAssets(baseUrl = '/characters/'): Promise<Cha
   };
 }
 
+/** The crew: one is picked by player number, so a squad of five is five different people. */
+export const CREW = ['hoodie', 'denim', 'jacket', 'leather', 'cardigan', 'blonde'] as const;
+
 /**
- * Trial (?people=dressed): somebody in real clothes (Microsoft Rocketbox, MIT), with recorded walks
+ * Trial (?people=dressed): people in real clothes (Microsoft Rocketbox, MIT), with recorded walks
  * and runs and arms posed for a rifle. They are built on the same skeleton as `standard`
  * (tools/characters), so every clip the new file does not replace still plays on them.
  */
@@ -49,13 +52,16 @@ export async function loadDressedAssets(
   baseUrl = '/characters/dressed/',
 ): Promise<CharacterAssets> {
   const gltf = new GLTFLoader();
-  const [hoodie, animations] = await Promise.all([
-    gltf.loadAsync(`${baseUrl}hoodie.glb`),
-    gltf.loadAsync(`${baseUrl}animations.glb`),
-  ]);
+  const [animations, ...crew] = await Promise.all(
+    ['animations', ...CREW].map((file) => gltf.loadAsync(`${baseUrl}${file}.glb`)),
+  );
+  const bodies = crew.map((person) => person.scene);
+  const [first] = bodies;
+  if (!animations || !first) throw new Error('the crew did not load');
   return {
-    bodies: [hoodie.scene],
-    clips: clipsFor(hoodie.scene, [...standard.clips.values(), ...animations.animations]),
+    bodies,
+    // Everybody in the crew has the same bones.
+    clips: clipsFor(first, [...standard.clips.values(), ...animations.animations]),
     lightSkins: [],
   };
 }

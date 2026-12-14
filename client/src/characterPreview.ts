@@ -79,7 +79,9 @@ try {
   // Standing still is one clip; whatever plays in its place can be looked at on its own.
   const clips = clip ? new Map(assets.clips).set('Idle_Loop', clip) : assets.clips;
   const factory = gltfCharacterFactory({ ...assets, clips }, thresholds);
-  for (let i = 0; i < (strip || 2); i++) rigs.push(factory(strip ? 0 : i));
+  // ?who=<n>: which of the people a strip shows.
+  const who = Number(params.get('who') ?? 0);
+  for (let i = 0; i < (strip || assets.bodies.length); i++) rigs.push(factory(strip ? who : i));
 } catch (error) {
   console.warn('glTF characters unavailable', error);
 }

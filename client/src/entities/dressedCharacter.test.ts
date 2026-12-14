@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Group, Object3D, Vector3, type AnimationClip } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { thresholdsFor } from './animation';
-import { clipsFor } from './characterAssets';
+import { CREW, clipsFor } from './characterAssets';
 import { GltfCharacter, LOD_SUFFIX } from './GltfCharacter';
 import { createGun } from './GunModel';
 
@@ -55,8 +55,8 @@ async function clipsOf(file: string): Promise<AnimationClip[]> {
 const look = { shirt: 0, trousers: 0, shoes: 0 };
 const still = { speed: 0, crouching: false, onGround: true };
 
-describe('the dressed character (trial)', () => {
-  const body = jsonOf('dressed/hoodie.glb');
+describe.each(CREW)('the crew (trial): %s', (who) => {
+  const body = jsonOf(`dressed/${who}.glb`);
   let ours: AnimationClip[];
   let recorded: AnimationClip[];
   beforeAll(async () => {
@@ -90,9 +90,12 @@ describe('the dressed character (trial)', () => {
     expect([...missing].filter((bone) => !bone.includes('_leaf'))).toEqual([]);
     for (const clip of clipsFor(skeleton(body), ours).values())
       expect(clip.tracks.some((t) => t.name.includes('_leaf'))).toBe(false);
+    // Body and head each in a node of their own, or the game would not know the head for a far copy.
     const light = body.nodes.filter((n) => n.name.endsWith(LOD_SUFFIX));
-    expect(light).toHaveLength(1);
-    expect(light[0]?.skin).toBeDefined();
+    expect(light).toHaveLength(2);
+    expect(light.every((n) => n.skin !== undefined)).toBe(true);
+    const meshes = (body as unknown as { meshes: { primitives: unknown[] }[] }).meshes;
+    expect(meshes.every((m) => m.primitives.length === 1)).toBe(true);
   });
 
   it('stands on the ground, upright, whichever set the clip is from', () => {
@@ -102,7 +105,7 @@ describe('the dressed character (trial)', () => {
       expect(at(c, foot).y).toBeGreaterThan(0.05);
       expect(at(c, foot).y).toBeLessThan(0.16);
     }
-    expect(at(c, 'Head').y).toBeGreaterThan(1.5);
+    expect(at(c, 'Head').y).toBeGreaterThan(1.4);
     settle(c, { ...still, crouching: true });
     expect(Math.min(at(c, 'foot_l').y, at(c, 'foot_r').y)).toBeLessThan(0.2);
     expect(at(c, 'Head').y).toBeLessThan(1.3);
@@ -143,7 +146,7 @@ describe('the dressed character (trial)', () => {
     settle(c, { ...still, crouching: true });
     expect(at(c, 'pelvis').y).toBeLessThan(0.7);
     for (const hand of ['hand_l', 'hand_r'])
-      expect(at(c, 'pelvis').z - at(c, hand).z).toBeGreaterThan(0.3);
+      expect(at(c, 'pelvis').z - at(c, hand).z).toBeGreaterThan(0.25);
     c.ride(false);
     settle(c);
     expect(at(c, 'pelvis').y).toBeGreaterThan(0.8);

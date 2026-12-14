@@ -393,7 +393,7 @@ const assets = await loadCharacterAssets().catch((error: unknown) => {
   console.warn('character models unavailable, using placeholders', error);
   return undefined;
 });
-// ?people=dressed: players as the trial character in real clothes; the crowd stays as it is.
+// ?people=dressed: players as the trial crew in real clothes; the crowd stays as it is.
 const players =
   assets && params.get('people') === 'dressed'
     ? await loadDressedAssets(assets).catch((error: unknown) => {
@@ -642,10 +642,12 @@ const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
 /** ?turn=<radians> turns your body away from the camera, to inspect poses from the side or front. */
 const me = new OwnBody(scene, createRig(0), cameraFeel, spawn.yaw, Number(params.get('turn') ?? 0));
 const fallen = new FallenBodies(scene, createRig);
+/** Which person you are: in the crew, the one everybody else sees you as. */
+let myPerson = 0;
 /** Somebody was put down: they fall where they stood. Drivers are inside a car, so nothing falls. */
 function layDown(id: number): void {
   if (id === client.playerId) {
-    if (!myCar.aboard) fallen.add(0, drawPos, me.yaw, looksTable[String(id)]);
+    if (!myCar.aboard) fallen.add(myPerson, drawPos, me.yaw, looksTable[String(id)]);
     return;
   }
   const at = remotes.positionOf(id);
@@ -765,6 +767,11 @@ client.subscribe({
   welcome: (message) => {
     const next = followServerMap(MAP.id, message.mapId, location.search);
     if (next) location.search = next;
+    if (players !== assets && message.playerId !== myPerson) {
+      myPerson = message.playerId;
+      me.become(createRig(myPerson));
+      dressForInspection();
+    }
   },
   snapshot: (snapshot) => {
     me.health(snapshot.self.hp);
@@ -1287,13 +1294,16 @@ const loop = new FixedStepLoop(SIM_DT, () => {
 
 // ?bag previews the carried bag without carrying cash.
 if (params.has('bag')) me.setCarrying(true);
-// ?lowpoly: show your own player with the light body others see beyond 25 m, to judge the LOD.
-if (params.has('lowpoly')) me.rig.setFar(true);
 
 // ?pose=back|aim previews the slung or drawn gun without a server (for checking how they look).
 const previewPose = params.get('pose');
-if (previewPose === 'back' || previewPose === 'aim')
-  me.rig.holdItem(createGun(params.get('gun') ?? 'rifle'));
+function dressForInspection(): void {
+  // ?lowpoly: your own player with the light body others see beyond 25 m, to judge the LOD.
+  if (params.has('lowpoly')) me.rig.setFar(true);
+  if (previewPose === 'back' || previewPose === 'aim')
+    me.rig.holdItem(createGun(params.get('gun') ?? 'rifle'));
+}
+dressForInspection();
 if (previewPose === 'aim') {
   me.rig.fired();
   for (let i = 0; i < 40; i++) me.rig.update({ speed: 0, crouching: false, onGround: true }, 0.03);
