@@ -20,7 +20,8 @@ import { SEAT, bakePedestrian } from './bakePedestrian';
 import { CrowdModel } from './CrowdModel';
 import { CrowdRenderer } from './CrowdRenderer';
 import type { Figure } from './PedestrianMesh';
-import { DRESSED, PaintedBody, RealClothes } from './pedestrianPaint';
+import { DRESSED } from '../../entities/clothRegions';
+import { PaintedBody, RealClothes } from './pedestrianPaint';
 
 const city = mapById('city')?.city as CityLayout;
 const crowdSettings = () => DEFAULT_ATMOSPHERE_SETTINGS.crowd;

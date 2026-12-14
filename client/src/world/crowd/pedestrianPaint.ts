@@ -63,9 +63,6 @@ vPart = region < 0.5 ? aSkin : region < 1.5 ? aShirt : region < 2.5 ? aTrousers 
   }
 }
 
-/** What a vertex of a dressed person belongs to. */
-export const DRESSED = { head: 0, top: 1, asIs: 2, legs: 3 } as const;
-
 /**
  * Photographed clothes and faces. Head and body keep their own textures, chosen in the shader: still
  * one draw call. Top and trousers are dyed per person, so that two of the same body are not twins, and the top has the

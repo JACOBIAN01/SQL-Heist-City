@@ -47,11 +47,13 @@ scene.add(sun);
 const camera = new PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 50);
 camera.position.set(0, 1.4, -6.5);
 camera.lookAt(0, 1.0, 0);
+// ?zoom=<m>: how far off the faces; &pan=<m> along the row.
 const zoom = params.get('zoom');
 if (zoom) {
   scene.background = new Color(0x9aa4ad);
-  camera.position.set(0, 1.65, -Number(zoom));
-  camera.lookAt(0, 1.62, 0);
+  const pan = Number(params.get('pan') ?? 0);
+  camera.position.set(pan, 1.65, -Number(zoom));
+  camera.lookAt(pan, 1.62, 0);
 }
 
 const thresholds = thresholdsFor(4.2, 6.8);

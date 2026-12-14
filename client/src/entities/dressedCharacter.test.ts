@@ -93,6 +93,12 @@ describe.each(CREW)('the crew (trial): %s', (who) => {
     expect([...missing].filter((bone) => !bone.includes('_leaf'))).toEqual([]);
     for (const clip of clipsFor(skeleton(body), ours).values())
       expect(clip.tracks.some((t) => t.name.includes('_leaf'))).toBe(false);
+    // Earned colours go on what looks like this.
+    const materials = (body as unknown as { materials: { name: string; extras?: object }[] })
+      .materials;
+    expect(materials.find((m) => m.name === 'rocketbox_body')?.extras).toEqual({
+      garment: [expect.any(Number), expect.any(Number), expect.any(Number)],
+    });
     // Body and head each in a node of their own, or the game would not know the head for a far copy.
     const light = body.nodes.filter((n) => n.name.endsWith(LOD_SUFFIX));
     expect(light).toHaveLength(2);

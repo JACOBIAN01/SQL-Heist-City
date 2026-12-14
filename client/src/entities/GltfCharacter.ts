@@ -29,6 +29,7 @@ import { createPhone } from './PhoneModel';
 import { GunHandling } from './GunHandling';
 import type { LookView } from '@heist/shared';
 import { createMask } from './masks';
+import { DressedLook } from './DressedLook';
 import type { CharacterRig } from './CharacterRig';
 
 /** What makes one player look different from another. */
@@ -165,6 +166,7 @@ export class GltfCharacter implements CharacterRig {
     if (upper && lower && hand && clips.has(LONG_GUN_AIM))
       this.support = new ArmReach(upper, lower, hand);
 
+    this.dressed = DressedLook.of(model);
     const own = new Map<Material, Material>();
     model.traverse((node) => {
       const mesh = node as Mesh;
@@ -183,6 +185,8 @@ export class GltfCharacter implements CharacterRig {
 
   private clothing: ReturnType<typeof applyClothing> | undefined;
   private ownShirt = 0;
+  /** Instead of `clothing`, for a person in real clothes. */
+  private readonly dressed: DressedLook | undefined;
   private mask: Object3D | undefined;
   private held: Object3D | undefined;
   private readonly nearMeshes: Object3D[] = [];
@@ -553,6 +557,10 @@ export class GltfCharacter implements CharacterRig {
 
   /** Wears a cosmetic look: the shirt colour is a shader uniform, the mask hangs on the head bone. */
   setLook(look: LookView): void {
+    if (this.dressed) {
+      this.dressed.wear(look);
+      return;
+    }
     this.clothing?.uShirt.value.setHex(look.outfit ?? this.ownShirt);
     this.mask?.removeFromParent();
     this.mask = look.mask ? createMask(look.mask.shape, look.mask.color) : undefined;
