@@ -802,3 +802,11 @@ Room to drive, once driving is fun.
 | 47.2 | Waterfront and hills | the edge of the city is a place | ✅ a beach, a pier and the sea to the south, hills to climb on the other three sides, trees, lamps and benches; on both maps |
 | 47.3 | Stunt ramps and jumps | landing one is rewarded | ✅ eight ramps; each pays once a round for a clean landing, all eight pay extra |
 | 47.4 | Final pass: full checks, performance, docs | CI green; budgets recorded | ✅ every CI step passes locally (3,057 tests, lint, types, questions, build) and all 8 browser tests; first load 3.6 MB (budget 8), tick 0.65 ms at 100 players and 2.5 ms at 200 (budget 15), 60 fps with up to 180 draw calls and 280,000 triangles. The bots are lighter than people, and no student laptop has been tried: see 40.1 |
+
+---
+## Phase 48 — People in real clothes  🟨 (trial done, waiting on the owner)
+The people look and move as if they belong in the city.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 48.1 | Trial: one dressed person with recorded motion, behind `?people=dressed` | the owner has seen him walk, sprint, aim and ride | 🟨 a man in a hoodie (Microsoft Rocketbox, MIT) with recorded walk and runs, a shouldered rifle and a seat on the motorbike; ~560 kB, no slower than today's character on an M1 |

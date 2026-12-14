@@ -128,6 +128,8 @@ Measured on the default city from the centre: 9 detailed and 40 impostor chunks,
 
 **Round the city (Phase 47, `world/outskirts/`):** `terrain.ts` makes the land as four meshes with vertex colours, its heights from the same `hillAt` the ground is driven on and its grid lined up with the road edges, so roads are part of it and nothing overlaps. `sea.ts` is one plane whose shine moves. `shapes.ts` has the pier, ramps, lane lines, fence and parasols; `planCountry.ts` places trees, lamps and benches, which are street props like those in the city. About a dozen draw calls and under 80,000 triangles in all. Measured live at 60 fps (a 2020+ Mac): 80–180 draw calls, 100,000–280,000 triangles.
 
+**Dressed character (trial, `?people=dressed`):** players as a Rocketbox man in a hoodie (5,000 triangles, 1,500 far away, 2 draw calls, ~560 kB with his clips, fetched only with the switch). He is on the same skeleton, so `GltfCharacter` drives him unchanged; clips his file has (idle, walk, jog, sprint, rifle arms, a seat) replace ours by name, the rest are ours. `ArmReach` (two-bone inverse kinematics) keeps the left hand on a long gun. Not done: clothes colours (cosmetic outfits do nothing to him), the crowd, hands on a motorbike's handlebar. `character.html?people=dressed&clip=<name>&strip=6&side` shows a clip as a row of moments.
+
 **Character LOD:** each character file carries a light `*_LOD` copy of body and hair on the same skeleton (`tools/characters/build-lod.mjs`): 1.5k/1.9k triangles instead of 4.9k/5.7k, with no eyes. `RemotePlayers` switches a player to it beyond 26 m from the camera, and back inside 24 m. `?lowpoly` shows your own player with it.
 
 Preview: `kit.html?city&lod` shows the city as streamed from its centre, with fog off.
