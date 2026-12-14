@@ -79,7 +79,10 @@ import { FallenBodies } from './entities/FallenBodies';
 import { RemotePlayers } from './entities/RemotePlayers';
 import {
   loadCharacterAssets,
+  inUniform,
   loadDressedAssets,
+  loadLaw,
+  type LawBodies,
   gltfCharacterFactory,
 } from './entities/characterAssets';
 import type { CharacterFactory } from './entities/CharacterRig';
@@ -401,8 +404,10 @@ const players =
         return assets;
       })
     : assets;
+/** Guards and officers of the trial, once downloaded. */
+let law: LawBodies | undefined;
 const createRig: CharacterFactory = players
-  ? gltfCharacterFactory(players, thresholds)
+  ? inUniform(gltfCharacterFactory(players, thresholds), () => law, players.clips, thresholds)
   : (seed) =>
       new CharacterModel(
         PALETTES[Math.abs(seed) % PALETTES.length] ?? {
@@ -555,6 +560,7 @@ const streetLife = MAP.city
           const at = remotes.positionOf(id);
           return at && { at, yaw: remotes.facingOf(id) };
         },
+        isOfficer: (id) => remotes.uniformOf(id) !== undefined,
         onShout: (x, z) => audio.shout(x, z),
         onKnock: (x, z) => {
           street.sparks(x, 0.6, z, 14, 5);
@@ -642,6 +648,20 @@ const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
 /** ?turn=<radians> turns your body away from the camera, to inspect poses from the side or front. */
 const me = new OwnBody(scene, createRig(0), cameraFeel, spawn.yaw, Number(params.get('turn') ?? 0));
 const fallen = new FallenBodies(scene, createRig);
+let lawCalled = false;
+/** Play has started: now the trial's guards and officers may take up the connection. */
+function callInTheLaw(): void {
+  if (lawCalled || !players || players === assets) return;
+  lawCalled = true;
+  loadLaw().then(
+    (bodies) => {
+      law = bodies;
+      remotes.redress();
+      streetLife?.setOfficer(bakePedestrian(bodies.police, players.clips, true));
+    },
+    (error: unknown) => console.warn('uniforms unavailable, guards look like anybody', error),
+  );
+}
 /** Which person you are: in the crew, the one everybody else sees you as. */
 let myPerson = 0;
 /** Somebody was put down: they fall where they stood. Drivers are inside a car, so nothing falls. */
@@ -651,7 +671,8 @@ function layDown(id: number): void {
     return;
   }
   const at = remotes.positionOf(id);
-  if (at && !driverIds.has(id)) fallen.add(id, at, remotes.facingOf(id), remotes.lookOf(id));
+  if (at && !driverIds.has(id))
+    fallen.add(id, at, remotes.facingOf(id), remotes.lookOf(id), remotes.uniformOf(id));
 }
 // The tutorial's card and its "go here" beacon; the server says which step the player is on.
 const guide = tutorial
@@ -772,6 +793,7 @@ client.subscribe({
       me.become(createRig(myPerson));
       dressForInspection();
     }
+    callInTheLaw();
   },
   snapshot: (snapshot) => {
     me.health(snapshot.self.hp);
