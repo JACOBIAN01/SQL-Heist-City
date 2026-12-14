@@ -25,7 +25,7 @@ import { motorbikeTemplate } from './vehicles/motorbike';
 // Development page: both kinds of body, seen from the front, wearing the look in the address.
 // ?pose=strafe|back|run|lean|dead|punch|down shows how they move; &gun puts a rifle up.
 // ?people=dressed shows the trial people; &clip=<name> plays one clip, &strip=<n> as n moments of it,
-// &side looks from the side; ?pose=ride sits on a motorbike.
+// &side looks from the side, &back from behind; ?pose=ride sits on a motorbike.
 const params = new URLSearchParams(location.search);
 const shape = params.get('mask') as MaskShape | null;
 const look = {
@@ -87,7 +87,7 @@ try {
 }
 rigs.forEach((rig, i) => {
   // A body at yaw 0 faces −z, toward the camera.
-  rig.object.rotation.y = params.has('side') ? -Math.PI / 2 : 0;
+  rig.object.rotation.y = params.has('side') ? -Math.PI / 2 : params.has('back') ? Math.PI : 0;
   rig.object.position.x = (i - (rigs.length - 1) / 2) * 1.3;
   rig.setLook?.(look);
   scene.add(rig.object);

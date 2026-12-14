@@ -9,11 +9,14 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { TGALoader } from 'three/examples/jsm/loaders/TGALoader.js';
 import { fitSkeleton, ourBone, readFbx, readSkeleton } from './rocketbox.mjs';
 
-// usage: node build-rocketbox.mjs <folder with the .fbx and .tga files> <name> <skeleton.glb> <out.glb> [triangles]
-const [, , folder, name, skeletonFile, outFile, trianglesArg] = process.argv;
+// usage: node build-rocketbox.mjs <folder with the .fbx and .tga files> <name> <skeleton.glb> <out.glb> [triangles] [--no-strands]
+// --no-strands leaves out the loose hair: on an afro its cards cut dark lines into a cap that is fine without.
+const args = process.argv.slice(2).filter((a) => a !== '--no-strands');
+const noStrands = args.length < process.argv.length - 2;
+const [folder, name, skeletonFile, outFile, trianglesArg] = args;
 if (!outFile)
   throw new Error(
-    'usage: build-rocketbox.mjs <folder> <name> <skeleton.glb> <out.glb> [triangles]',
+    'usage: build-rocketbox.mjs <folder> <name> <skeleton.glb> <out.glb> [triangles] [--no-strands]',
   );
 const TRIANGLES = Number(trianglesArg ?? 5000);
 const FAR_TRIANGLES = 1500;
@@ -151,7 +154,7 @@ for (const [m, material] of materials.entries()) {
   const picked = [];
   for (const g of groups)
     if (g.materialIndex === m) for (let i = g.start; i < g.start + g.count; i++) picked.push(i);
-  if (picked.length === 0) continue;
+  if (picked.length === 0 || (noStrands && KINDS[kindOf(material)].strands)) continue;
   const n = picked.length;
   const [pos, nor, tex] = [
     new Float32Array(n * 3),

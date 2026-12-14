@@ -37,7 +37,7 @@ node build-clips.mjs     dressed-clips.json <folder>                  ../../clie
 |---|---|
 | `hoodie` | Male_Adult_18 |
 | `denim` | Male_Adult_12 |
-| `jacket` | Male_Adult_04 |
+| `jacket` | Male_Adult_04, built with `--no-strands` |
 | `leather` | Female_Adult_07 |
 | `cardigan` | Female_Adult_09 |
 | `blonde` | Female_Adult_13 |
