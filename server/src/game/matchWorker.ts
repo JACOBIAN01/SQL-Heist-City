@@ -10,6 +10,7 @@ import {
 } from '@heist/shared';
 import { existsSync } from 'node:fs';
 import { AnalyticsKit } from '../analytics/AnalyticsKit';
+import { GuestWardrobe } from '../progress/GuestWardrobe';
 import { buildChallengeStack, type ChallengeStack } from '../composition';
 import { sandboxSizingFromEnv } from '../sql/sandboxSizing';
 import { PgDatabase } from '../pg/PgDatabase';
@@ -100,7 +101,12 @@ const game = startGame(http, data.settings, mapByName(data.map), {
     : {}),
 });
 
-analytics?.bind(game.match);
+if (analytics) analytics.bind(game.match);
+else
+  new GuestWardrobe(
+    () => stack?.progressionSettings() ?? DEFAULT_PROGRESSION_SETTINGS,
+    (message, err) => log.warn(message, { err }),
+  ).bind(game.match);
 stack?.review.bind(game.match);
 if (data.classConfig) {
   const classId = data.classConfig.classId;

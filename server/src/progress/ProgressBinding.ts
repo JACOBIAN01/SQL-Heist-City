@@ -3,7 +3,6 @@ import {
   dayOf,
   seasonView,
   skillTree,
-  type LookView,
   type ProgressionSettings,
   type SeasonMessage,
   type StorySettings,
@@ -22,6 +21,7 @@ import type { Match } from '../game/Match';
 import type { Player } from '../game/Player';
 import { LoadoutKeeper, type Wardrobe } from './LoadoutKeeper';
 import type { LoadoutStore } from './LoadoutStore';
+import { LooksTable } from './LooksTable';
 import { ProgressKeeper } from './ProgressKeeper';
 import type { ProgressStore } from './ProgressStore';
 
@@ -58,10 +58,7 @@ export class ProgressBinding {
   readonly loadout: LoadoutKeeper;
   readonly contracts: ContractKeeper;
   private match: Match | undefined;
-  /** How everyone in the match looks, by player id. */
-  private readonly looks = new Map<number, LookView>();
-  /** Players the table of looks has been sent about. */
-  private readonly told = new Set<number>();
+  private readonly looks = new LooksTable();
 
   constructor(private readonly deps: ProgressBindingDeps) {
     this.keeper = new ProgressKeeper(
@@ -227,8 +224,7 @@ export class ProgressBinding {
 
   playerLeft(match: Match, player: Player): void {
     if (player.accountId !== undefined) this.keeper.forget(player.accountId);
-    this.told.delete(player.id);
-    if (this.looks.delete(player.id)) this.broadcastLooks(match);
+    this.looks.left(match, player);
   }
 
   /** Re-checks what a student can wear after their progress moved, and shows the result. */
@@ -242,20 +238,6 @@ export class ProgressBinding {
   }
 
   private show(match: Match, player: Player, w: Wardrobe): void {
-    match.sendJson(player, { t: 'wardrobe', items: w.items, choice: w.choice });
-    const look = this.loadout.lookOf(w.choice);
-    const was = JSON.stringify(this.looks.get(player.id) ?? {});
-    this.looks.set(player.id, look);
-    // Everyone is told when a look changes (and a newcomer gets the whole table).
-    if (was !== JSON.stringify(look) || !this.told.has(player.id)) {
-      this.told.add(player.id);
-      this.broadcastLooks(match);
-    }
-  }
-
-  private broadcastLooks(match: Match): void {
-    const looks: Record<string, LookView> = {};
-    for (const [id, look] of this.looks) looks[String(id)] = look;
-    match.broadcastJson({ t: 'looks', looks });
+    this.looks.show(match, player, w, this.loadout.lookOf(w.choice));
   }
 }
