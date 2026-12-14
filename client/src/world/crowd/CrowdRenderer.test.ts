@@ -3,6 +3,7 @@ import {
   AnimationClip,
   Bone,
   BufferAttribute,
+  BufferGeometry,
   Group,
   InstancedMesh,
   MeshStandardMaterial,
@@ -48,25 +49,33 @@ function body() {
   return { template: new Group().add(mesh), clips: new Map([[walk.name, walk]]) };
 }
 
-/** Somebody in their own clothes: a head, and one corner each moved by spine, hand, thigh and foot. */
+/**
+ * Somebody in their own clothes. Every piece is a square whose corners hang on the bones given:
+ * the shirt and the trousers share the hips, and the cuffs of the shirt hang on the hand.
+ */
 function dressed() {
-  const bones = ['spine_03', 'hand_l', 'thigh_l', 'foot_l'].map((name) => {
+  const names = ['pelvis', 'spine_03', 'hand_l', 'thigh_l', 'foot_l'];
+  const bones = names.map((name) => {
     const bone = new Bone();
     bone.name = name;
     return bone;
   });
-  const part = (kind: 'head' | 'body') => {
-    const geometry = new PlaneGeometry(1, 1);
-    const joints = new Uint16Array(16);
-    const weights = new Float32Array(16);
-    for (let i = 0; i < 4; i++) {
-      joints.set([0, i, 0, 0], i * 4);
-      weights.set([0.3, 0.7, 0, 0], i * 4);
-    }
+  const part = (kind: 'head' | 'body', pieces: readonly (readonly string[])[]) => {
+    const n = pieces.length * 4;
+    const geometry = new BufferGeometry();
+    const joints = new Uint16Array(n * 4);
+    const weights = new Float32Array(n * 4);
+    pieces.flat().forEach((bone, i) => {
+      joints[i * 4] = names.indexOf(bone);
+      weights[i * 4] = 1;
+    });
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3));
+    geometry.setAttribute('normal', new BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    geometry.setAttribute('uv', new BufferAttribute(new Float32Array(n * 2).fill(0.25), 2));
     geometry.setAttribute('skinIndex', new BufferAttribute(joints, 4));
     geometry.setAttribute('skinWeight', new BufferAttribute(weights, 4));
+    geometry.setIndex(pieces.flatMap((_, k) => [0, 1, 2, 2, 1, 3].map((v) => k * 4 + v)));
     const map = new Texture();
-    map.name = kind;
     const mesh = new SkinnedMesh(
       geometry,
       new MeshStandardMaterial({ name: `rocketbox_${kind}`, map }),
@@ -74,7 +83,17 @@ function dressed() {
     mesh.bind(new Skeleton(bones));
     return mesh;
   };
-  return new Group().add(...bones, part('body'), part('head'));
+  return new Group().add(
+    ...bones,
+    part('body', [
+      ['spine_03', 'spine_03', 'pelvis', 'hand_l'], // shirt
+      ['pelvis', 'pelvis', 'pelvis', 'thigh_l'], // trousers
+      ['hand_l', 'hand_l', 'hand_l', 'spine_03'], // hand
+      ['foot_l', 'foot_l', 'foot_l', 'foot_l'], // shoe
+      ['pelvis', 'pelvis', 'pelvis', 'pelvis'], // belt
+    ]),
+    part('head', [['spine_03', 'spine_03', 'spine_03', 'spine_03']]),
+  );
 }
 
 const figure = (over: Partial<Figure>): Figure => ({
@@ -90,17 +109,14 @@ const figure = (over: Partial<Figure>): Figure => ({
 });
 
 describe('people in real clothes', () => {
-  it('keep their textures, and only top and trousers take a dye', () => {
+  it('keep their textures, and only whole tops and trousers take a dye', () => {
     const baked = bakePedestrian(dressed(), new Map());
     expect(baked.paint).toBeInstanceOf(RealClothes);
     const { top, asIs, legs, head } = DRESSED;
-    expect([...(baked.geometry.getAttribute('region').array as Float32Array)]).toEqual([
-      ...[top, asIs, legs, asIs],
-      ...[head, head, head, head],
-    ]);
-    expect([...(baked.geometry.getAttribute('uv').array as Float32Array)].slice(0, 4)).toEqual([
-      0, 1, 1, 1,
-    ]);
+    expect([...(baked.geometry.getAttribute('region').array as Float32Array)]).toEqual(
+      [top, legs, asIs, asIs, asIs, head].flatMap((region) => [region, region, region, region]),
+    );
+    expect(baked.geometry.getAttribute('uv').getX(0)).toBe(0.25);
   });
 
   it('wear the colour of the plain figure they are from afar, and differ in the rest', () => {

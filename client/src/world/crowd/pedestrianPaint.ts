@@ -67,9 +67,8 @@ vPart = region < 0.5 ? aSkin : region < 1.5 ? aShirt : region < 2.5 ? aTrousers 
 export const DRESSED = { head: 0, top: 1, asIs: 2, legs: 3 } as const;
 
 /**
- * Photographed clothes and faces. Head and body keep their own textures (the ones players of that
- * person use, so nothing is uploaded twice), chosen in the shader: still one draw call. Top and
- * trousers are dyed per person, so that two of the same body are not twins, and the top has the
+ * Photographed clothes and faces. Head and body keep their own textures, chosen in the shader: still
+ * one draw call. Top and trousers are dyed per person, so that two of the same body are not twins, and the top has the
  * colour of the plain figure they are from afar.
  */
 export class RealClothes implements PedestrianPaint {
@@ -121,9 +120,11 @@ varying float vHead;`,
         `#include <color_fragment>
 vec3 face = texture2D(uHead, vCloth).rgb;
 vec3 cloth = texture2D(uBody, vCloth).rgb;
-// Folds and seams show through as light and dark; a bare neck or arm (reddish) takes no dye.
+// Folds and seams show through as light and dark; bare skin takes no dye. It is reddish, but unlike red
+// cloth it has clearly more green than blue.
 float light = dot(cloth, vec3(0.3, 0.6, 0.1));
 float bare = smoothstep(0.35, 0.6, (cloth.r - cloth.b) / max(cloth.r, 0.001)) * step(0.05, cloth.r);
+bare *= smoothstep(0.1, 0.25, (cloth.g - cloth.b) / max(cloth.r - cloth.b, 0.001));
 vec3 dyed = vDye.rgb * (0.12 + 1.6 * light);
 cloth = mix(cloth, dyed, vDye.a * (1.0 - bare) * float(${DYE}));
 diffuseColor.rgb *= vHead > 0.5 ? face : cloth;`,
