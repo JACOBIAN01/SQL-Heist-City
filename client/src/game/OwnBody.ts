@@ -155,7 +155,7 @@ export class OwnBody {
     const { seat } = frame;
     const at = seat ?? frame.at;
     rig.object.position.set(at.x, at.y, at.z);
-    rig.ride?.(seat !== undefined);
+    rig.ride?.(seat?.grip);
     // On the ground you lie the way you fell.
     const gunUp = frame.aiming || this.gunUpLeft > 0;
     // In cover the back is to the wall: the body faces straight out until the gun comes up.

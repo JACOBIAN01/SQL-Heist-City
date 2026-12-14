@@ -11,6 +11,8 @@ import {
 } from '@heist/shared';
 import type { CarAssets } from './carAssets';
 import { leanOf, rollOf, type CarModel } from './CarModel';
+import { HANDLEBAR } from './motorbike';
+import type { Grip } from '../entities/RidingReach';
 
 /** Which model draws each kind; a car's variant picks among them. */
 export const MODELS_FOR: Readonly<Record<VehicleKind, readonly string[]>> = {
@@ -30,6 +32,25 @@ const DRAW_DISTANCE = 110;
 const MAX_SAMPLES = 8;
 /** Where a rider's feet would be (m above the road) when they sit on a motorbike. */
 const SEAT_HEIGHT = 0.28;
+/** How far behind the middle of the bike its driver and who rides along sit (m). */
+const DRIVER_BACK = 0.2;
+const PASSENGER_BACK = 0.65;
+/** Wrists a little behind and above the bar, so that the fists close round it. */
+export const ON_THE_BAR: Grip = {
+  x: HANDLEBAR.half - 0.07,
+  y: HANDLEBAR.y - SEAT_HEIGHT + 0.03,
+  z: HANDLEBAR.z - DRIVER_BACK + 0.08,
+  stoop: 0.45,
+  forward: 0.28,
+};
+/** Either side of the driver's waist. */
+export const ON_THE_DRIVER: Grip = {
+  x: 0.17,
+  y: 0.72,
+  z: DRIVER_BACK - PASSENGER_BACK,
+  stoop: 0.12,
+  forward: 0.42,
+};
 
 /** Somebody on a motorbike, as drawn. */
 export interface RiderPose {
@@ -38,6 +59,8 @@ export interface RiderPose {
   readonly z: number;
   readonly yaw: number;
   readonly lean: number;
+  /** What their hands are on. */
+  readonly grip: Grip;
 }
 
 interface Sample {
@@ -168,16 +191,17 @@ export class RemoteVehicles {
     for (const { drawn } of this.cars.values()) {
       if (drawn.kind !== 'motorbike') continue;
       const lean = rollOf(drawn, this.settings.kinds.motorbike);
-      const seat = (id: number, behind: number) =>
+      const seat = (id: number, behind: number, grip: Grip) =>
         out.set(id, {
           x: drawn.x + Math.sin(drawn.yaw) * behind,
           y: drawn.y + SEAT_HEIGHT,
           z: drawn.z + Math.cos(drawn.yaw) * behind,
           yaw: drawn.yaw,
           lean,
+          grip,
         });
-      if (drawn.driver) seat(drawn.driver, 0.2);
-      for (const id of drawn.passengers ?? []) if (id) seat(id, 0.65);
+      if (drawn.driver) seat(drawn.driver, DRIVER_BACK, ON_THE_BAR);
+      for (const id of drawn.passengers ?? []) if (id) seat(id, PASSENGER_BACK, ON_THE_DRIVER);
     }
     return out;
   }

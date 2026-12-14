@@ -39,6 +39,15 @@ export class ArmReach {
     this.hand.quaternion.copy(this.before[2]);
   }
 
+  /** Whether the arm is long enough to bring the hand to `target` (world). */
+  canReach(target: Vector3): boolean {
+    const { a, b, c } = this;
+    a.setFromMatrixPosition(this.upper.matrixWorld);
+    b.setFromMatrixPosition(this.lower.matrixWorld);
+    c.setFromMatrixPosition(this.hand.matrixWorld);
+    return a.distanceTo(target) < (a.distanceTo(b) + b.distanceTo(c)) * LONGEST;
+  }
+
   /** Brings the hand `weight` (0–1) of the way to `target` (world). World matrices must be up to date. */
   apply(target: Vector3, weight: number): void {
     this.undo();

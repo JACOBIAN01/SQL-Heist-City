@@ -16,7 +16,7 @@ import { carAssetsFrom } from './carAssets';
 import { CHASE_RIG, ChaseCamera } from './ChaseCamera';
 import { motorbikeTemplate } from './motorbike';
 import { OwnCar } from './OwnCar';
-import { RemoteVehicles } from './RemoteVehicles';
+import { ON_THE_BAR, ON_THE_DRIVER, RemoteVehicles } from './RemoteVehicles';
 
 const open: GameMap = { id: 'open', halfSize: 300, boxes: [], spawns: [] };
 const { kinds } = DEFAULT_VEHICLE_SETTINGS;
@@ -145,6 +145,8 @@ describe('the motorbike (41.8)', () => {
     const riders = v.riders(new Map());
     expect([...riders.keys()]).toEqual([4, 9]);
     expect(riders.get(9)?.z).toBeGreaterThan(riders.get(4)?.z ?? 0);
+    expect(riders.get(4)?.grip).toBe(ON_THE_BAR);
+    expect(riders.get(9)?.grip).toBe(ON_THE_DRIVER);
   });
 });
 

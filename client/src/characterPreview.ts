@@ -22,11 +22,12 @@ import {
 import { thresholdsFor, type MotionState } from './entities/animation';
 import { createGun } from './entities/GunModel';
 import { motorbikeTemplate } from './vehicles/motorbike';
+import { ON_THE_BAR, ON_THE_DRIVER } from './vehicles/RemoteVehicles';
 
 // Development page: both kinds of body, seen from the front, wearing the look in the address.
 // ?pose=strafe|back|run|lean|dead|punch|down shows how they move; &gun puts a rifle up.
 // ?people=dressed shows the trial people; &clip=<name> plays one clip, &strip=<n> as n moments of it,
-// &side looks from the side, &back from behind; ?pose=ride sits on a motorbike.
+// &side looks from the side, &back from behind; ?pose=ride sits on a motorbike (&behind as a passenger).
 const params = new URLSearchParams(location.search);
 const shape = params.get('mask') as MaskShape | null;
 const look = {
@@ -97,6 +98,8 @@ rigs.forEach((rig, i) => {
   rig.setLook?.(look);
   scene.add(rig.object);
 });
+// For measuring in the browser's console.
+(window as unknown as { __rigs: unknown }).__rigs = rigs;
 if (params.has('axes')) {
   // Which way are the head bone's axes? red = +x, green = +y, blue = +z, 0.2 m out.
   for (const rig of rigs.slice(1)) {
@@ -129,9 +132,13 @@ if (pose === 'ride')
     // As RemoteVehicles.riders seats them: a little behind the middle of the bike, feet off the road.
     const bike = motorbikeTemplate();
     bike.position.set(0, -0.28, -0.2);
+    // The game paints it; here the colours baked into it will do.
+    bike.traverse((n) => {
+      if ((n as Mesh).isMesh) (n as Mesh).material = new MeshBasicMaterial({ vertexColors: true });
+    });
     rig.object.add(bike);
     rig.object.position.y = 0.28;
-    rig.ride?.(true);
+    rig.ride?.(params.has('behind') ? ON_THE_DRIVER : ON_THE_BAR);
   }
 if (pose === 'dead') for (const rig of rigs) rig.collapse?.();
 if (pose === 'punch' && !params.has('at'))

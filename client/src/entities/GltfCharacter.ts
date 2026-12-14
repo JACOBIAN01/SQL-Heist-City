@@ -24,6 +24,7 @@ import {
 } from './animation';
 import { armClip, splitClip } from './aimLayers';
 import { ArmReach } from './ArmReach';
+import { RidingReach, type Grip } from './RidingReach';
 import { CarriedBag } from './CarriedBag';
 import { createPhone } from './PhoneModel';
 import { GunHandling } from './GunHandling';
@@ -165,6 +166,7 @@ export class GltfCharacter implements CharacterRig {
     );
     if (upper && lower && hand && clips.has(LONG_GUN_AIM))
       this.support = new ArmReach(upper, lower, hand);
+    if (clips.has(SEATED)) this.holding = RidingReach.of(this.bones);
 
     this.dressed = DressedLook.of(model);
     const own = new Map<Material, Material>();
@@ -196,12 +198,17 @@ export class GltfCharacter implements CharacterRig {
   private aimArms: AnimationAction | undefined;
   private aiming = false;
   private riding = false;
+  private grip: Grip | undefined;
+  /** Hands on the handlebar; like `support`, only where a clip sits the body down on the seat. */
+  private readonly holding: RidingReach | undefined;
   private texting = false;
   private phoneModel: Object3D | undefined;
   /** The left hand on a long gun; only for characters whose arms are posed for one. */
   private readonly support: ArmReach | undefined;
   private readonly foregrip = new Vector3();
   private aimTimer = 0;
+  /** Arms posed for the gun in use rather than for the handlebar. */
+  private armed = false;
   private readonly gun = new GunHandling();
   private flashLeft = 0;
   private readonly backAt = new Vector3();
@@ -281,7 +288,10 @@ export class GltfCharacter implements CharacterRig {
     if (changing) this.raise();
   }
 
-  ride(on: boolean): void {
+  ride(grip: Grip | undefined): void {
+    const on = grip !== undefined;
+    this.grip = grip;
+    if (this.holding) this.model.position.z = grip ? -grip.forward : 0;
     if (on === this.riding) return;
     this.riding = on;
     if (this.aiming) this.playArms();
@@ -313,7 +323,9 @@ export class GltfCharacter implements CharacterRig {
   /** Arms up the way that suits what they reach for. */
   private playArms(): void {
     const longGun = this.held !== undefined && this.held.name !== SMALL_GUN;
-    const wanted = this.riding ? SEATED : longGun && !this.texting ? LONG_GUN_AIM : PISTOL_AIM;
+    this.armed = this.held !== undefined && this.aimTimer > 0;
+    const wanted =
+      this.riding && !this.armed ? SEATED : longGun && !this.texting ? LONG_GUN_AIM : PISTOL_AIM;
     const arms = this.upperAction(this.clips.has(wanted) ? wanted : PISTOL_AIM);
     if (arms === this.aimArms) return;
     this.aimArms?.fadeOut(DRAW_FADE_SECONDS);
@@ -448,6 +460,7 @@ export class GltfCharacter implements CharacterRig {
 
   /** Advances the animation from an untwisted spine. */
   private animate(dtSeconds: number): void {
+    this.holding?.undo();
     if (this.twisted) this.bones.get('spine_01')?.quaternion.copy(this.spineRest);
     this.twisted = false;
     this.support?.undo();
@@ -503,6 +516,9 @@ export class GltfCharacter implements CharacterRig {
     if (this.aiming) {
       this.aimTimer -= dtSeconds;
       if (this.aimTimer <= 0 && !this.riding && !this.texting) this.setAiming(false);
+      // Off the handlebar to shoot, and back on it.
+      else if (this.riding && this.armed !== (this.held !== undefined && this.aimTimer > 0))
+        this.playArms();
     }
     this.gun.update(dtSeconds, this.aiming && this.aimTimer > 0);
     this.flashLeft = Math.max(0, this.flashLeft - dtSeconds);
@@ -511,6 +527,7 @@ export class GltfCharacter implements CharacterRig {
     if (flash) flash.visible = this.flashLeft > 0 && this.gun.drawn;
     this.animate(dtSeconds);
     this.turnLegs(legs.turn, motion.lean ?? 0, dtSeconds);
+    if (this.grip) this.holding?.apply(this.object, this.grip, this.held ? this.gun.blend : 0);
     this.poseGun();
   }
 

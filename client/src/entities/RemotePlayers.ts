@@ -200,7 +200,7 @@ export class RemotePlayers {
       const at = seat ?? pose;
       remote.model.object.visible = alive && (seat !== undefined || !hidden?.has(id));
       remote.model.object.position.set(at.x, at.y, at.z);
-      remote.model.ride?.(seat !== undefined);
+      remote.model.ride?.(seat?.grip);
       remote.position = { x: at.x, y: at.y, z: at.z };
       remote.flags = pose.flags;
       remote.hp = pose.hp;

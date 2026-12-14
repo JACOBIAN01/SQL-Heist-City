@@ -10,6 +10,7 @@ import { CREW, STREET, clipsFor, inUniform, type LawBodies } from './characterAs
 import type { CharacterRig } from './CharacterRig';
 import { GltfCharacter, LOD_SUFFIX } from './GltfCharacter';
 import { createGun } from './GunModel';
+import { ON_THE_BAR, ON_THE_DRIVER } from '../vehicles/RemoteVehicles';
 
 interface GltfJson {
   nodes: {
@@ -149,16 +150,39 @@ describe.each(CREW)('the crew (trial): %s', (who) => {
     expect(at(c, 'hand_l').distanceTo(at(resting, 'hand_l'))).toBeLessThan(0.1);
   });
 
-  it('sits on a motorbike with both arms out, and stands up from it', () => {
+  it('rides a motorbike with both hands on the bar, and stands up from it', () => {
     const c = person();
-    c.ride(true);
+    c.ride(ON_THE_BAR);
     settle(c, { ...still, crouching: true });
     expect(at(c, 'pelvis').y).toBeLessThan(0.7);
-    for (const hand of ['hand_l', 'hand_r'])
-      expect(at(c, 'pelvis').z - at(c, hand).z).toBeGreaterThan(0.25);
-    c.ride(false);
+    const { x, y, z } = ON_THE_BAR;
+    expect(at(c, 'hand_r').distanceTo(new Vector3(x, y, z))).toBeLessThan(0.01);
+    expect(at(c, 'hand_l').distanceTo(new Vector3(-x, y, z))).toBeLessThan(0.01);
+    const eyes = c.object.getObjectByName('Head')?.getWorldDirection(new Vector3());
+    expect(eyes?.z).toBeLessThan(-0.9); // on the road, however low the back
+    // The same after a minute: nothing laid over the clip may add up.
+    const head = at(c, 'Head');
+    settle(c, { ...still, crouching: true }, 5);
+    expect(at(c, 'Head').distanceTo(head)).toBeLessThan(0.03);
+    c.ride(undefined);
     settle(c);
     expect(at(c, 'pelvis').y).toBeGreaterThan(0.8);
+    expect(Math.abs(at(c, 'pelvis').z)).toBeLessThan(0.1);
+  });
+
+  it('holds the waist in front as a passenger, and takes a hand off only for a gun', () => {
+    const c = person();
+    c.ride(ON_THE_DRIVER);
+    c.holdItem(createGun('pistol'));
+    settle(c, { ...still, crouching: true });
+    const { x, y, z } = ON_THE_DRIVER;
+    expect(at(c, 'hand_r').distanceTo(new Vector3(x, y, z))).toBeLessThan(0.01);
+    c.fired();
+    settle(c, { ...still, crouching: true }, 0.8);
+    expect(at(c, 'hand_r').y).toBeGreaterThan(y + 0.1); // up to aim
+    expect(at(c, 'hand_l').distanceTo(new Vector3(-x, y, z))).toBeLessThan(0.01);
+    settle(c, { ...still, crouching: true }, 3);
+    expect(at(c, 'hand_r').distanceTo(new Vector3(x, y, z))).toBeLessThan(0.01);
   });
 });
 
