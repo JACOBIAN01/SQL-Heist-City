@@ -16,6 +16,7 @@ if (!outFile)
     'usage: build-rocketbox.mjs <folder> <name> <skeleton.glb> <out.glb> [triangles]',
   );
 const TRIANGLES = Number(trianglesArg ?? 5000);
+const FAR_TRIANGLES = 1500;
 /** Texture sides: clothes fill the screen when a player is close, skin shading does not need as much. */
 const COLOUR_SIZE = 1024;
 const HEAD_SIZE = 512;
@@ -117,22 +118,33 @@ const readTga = (file) => {
     raw: { width: image.width, height: image.height, channels: 4 },
   });
 };
-const texture = async (file, size, quality) =>
-  doc
+const texture = async (file, size, quality, seeThrough = false) => {
+  const image = readTga(join(folder, file));
+  return doc
     .createTexture(file.replace('.tga', ''))
     .setMimeType('image/webp')
     .setImage(
-      await readTga(join(folder, file))
-        .removeAlpha()
+      await (seeThrough ? image : image.removeAlpha())
         .resize(size, size, { kernel: 'lanczos3' })
         .webp({ quality, effort: 6, smartSubsample: true })
         .toBuffer(),
     );
+};
+/**
+ * The three materials a person can have. Strands of hair, beard edges and lashes are flat cards cut
+ * out by their texture: seen from both sides, too fine to simplify, and not worth drawing far away.
+ */
+const KINDS = {
+  body: { size: COLOUR_SIZE, roughness: 0.85 },
+  head: { size: HEAD_SIZE, roughness: 0.65 },
+  opacity: { size: HEAD_SIZE, roughness: 0.75, strands: true },
+};
+const kindOf = (material) => /_(body|head|opacity)/.exec(material.name)[1];
 doc.createExtension(EXTTextureWebP).setRequired(true);
 
 await MeshoptSimplifier.ready;
-const mesh = doc.createMesh(name);
-const far = doc.createMesh(`${name}_LOD`);
+/** One mesh each: three.js renames the parts of a shared one, and the game goes by the `_LOD` name. */
+const parts = [];
 const v = new Vector3();
 let [full, near, distant] = [0, 0, 0];
 for (const [m, material] of materials.entries()) {
@@ -166,15 +178,15 @@ for (const [m, material] of materials.entries()) {
       wgt[i * 4 + k] = w / total;
     });
   });
-  const kind = /head/.test(material.name) ? 'head' : 'body';
+  const kind = kindOf(material);
+  const { size, roughness, strands } = KINDS[kind];
   const look = doc
     .createMaterial(`rocketbox_${kind}`)
     .setMetallicFactor(0)
-    .setRoughnessFactor(kind === 'head' ? 0.65 : 0.85)
-    .setBaseColorTexture(
-      await texture(`${material.name}_color.tga`, kind === 'head' ? HEAD_SIZE : COLOUR_SIZE, 82),
-    )
-    .setNormalTexture(await texture(`${material.name}_normal.tga`, NORMAL_SIZE, 80));
+    .setRoughnessFactor(roughness)
+    .setBaseColorTexture(await texture(`${material.name}_color.tga`, size, 82, strands));
+  if (strands) look.setAlphaMode('MASK').setAlphaCutoff(0.4).setDoubleSided(true);
+  else look.setNormalTexture(await texture(`${material.name}_normal.tga`, NORMAL_SIZE, 80));
   const accessor = (type, array) =>
     doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
   const prim = doc
@@ -191,33 +203,39 @@ for (const [m, material] of materials.entries()) {
     .setAttribute('TEXCOORD_0', accessor('VEC2', tex))
     .setAttribute('JOINTS_0', accessor('VEC4', jnt))
     .setAttribute('WEIGHTS_0', accessor('VEC4', wgt));
-  mesh.addPrimitive(prim);
+  parts.push({ prim, kind, strands, mesh: doc.createMesh(`${name}_${kind}`).addPrimitive(prim) });
 }
 
 // 5. Simplify, and add the far copy the game swaps to (same `_LOD` name as the other characters).
 await doc.transform(weld(), dedup());
 const count = (p) => p.getIndices().getCount() / 3;
-for (const prim of mesh.listPrimitives()) full += count(prim);
-for (const prim of mesh.listPrimitives()) {
+const solid = parts.filter((p) => !p.strands);
+for (const { prim } of parts) full += count(prim);
+const solidCount = solid.reduce((n, { prim }) => n + count(prim), 0);
+const meshes = parts.map((p) => p.mesh);
+for (const { prim, kind } of solid) {
   const light = doc.createPrimitive().setMaterial(prim.getMaterial());
   light.setIndices(prim.getIndices().clone());
   for (const s of prim.listSemantics()) light.setAttribute(s, prim.getAttribute(s).clone());
-  simplifyPrimitive(light, { simplifier: MeshoptSimplifier, ratio: 1500 / full, error: 0.03 });
+  simplifyPrimitive(light, {
+    simplifier: MeshoptSimplifier,
+    ratio: FAR_TRIANGLES / solidCount,
+    error: 0.03,
+  });
   compactPrimitive(light);
-  far.addPrimitive(light);
-  if (full > TRIANGLES)
+  meshes.push(doc.createMesh(`${name}_${kind}_LOD`).addPrimitive(light));
+  distant += count(light);
+  if (solidCount > TRIANGLES)
     simplifyPrimitive(prim, {
       simplifier: MeshoptSimplifier,
-      ratio: TRIANGLES / full,
+      ratio: TRIANGLES / solidCount,
       error: 0.004,
     });
   compactPrimitive(prim);
-  near += count(prim);
-  distant += count(light);
 }
+for (const { prim } of parts) near += count(prim);
 // Beside the skeleton, not under it: a skinned mesh takes its place from its bones alone.
-for (const m of [mesh, far])
-  gltfScene.addChild(doc.createNode(m.getName()).setMesh(m).setSkin(skin));
+for (const m of meshes) gltfScene.addChild(doc.createNode(m.getName()).setMesh(m).setSkin(skin));
 await doc.transform(prune({ keepLeaves: true }));
 await io.write(outFile, doc);
 console.log(

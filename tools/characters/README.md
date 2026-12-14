@@ -25,7 +25,7 @@ Note: the packs reference a couple of textures under slightly different names (`
 Puts a person from the [Microsoft Rocketbox library](https://github.com/microsoft/Microsoft-Rocketbox) (MIT) on the skeleton all our clips are made for. Needs nothing but the files themselves; `three` comes from the repository's own `npm install`.
 
 Put these in one folder:
-- from Rocketbox: `<Name>.fbx` and its `*_color.tga` and `*_normal.tga` textures; `m_idle_breathe_01`, `m_walk_neutral_01`, `m_run_neutral_01` and `m_run_fast_01` from `Assets/Animations` (saved without the `.max`)
+- from Rocketbox: `<Name>.fbx` and its `*_color.tga` and `*_normal.tga` textures (a folder per person is tidier); `m_idle_breathe_01`, `m_walk_neutral_01`, `m_run_neutral_01` and `m_run_fast_01` from `Assets/Animations` (saved without the `.max`)
 - from [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) (CC0), `static/assets/human`: `skeleton.glb`, and `rifle-fire.glb` and `driving.glb` from `animations`
 
 ```
@@ -33,6 +33,17 @@ node build-rocketbox.mjs <folder> Male_Adult_18 <folder>/skeleton.glb ../../clie
 node build-clips.mjs     dressed-clips.json <folder>                  ../../client/public/characters/dressed/animations.glb
 ```
 
-How it fits: Mesh2Motion's bones have the names and axes of our own, so its clips and ours are interchangeable. Rocketbox's differ (`rocketbox.mjs` has the list), and its people rest with their arms down instead of straight out. `build-rocketbox.mjs` keeps the person's joints and gives them our axes, set so that our clips land where they should. One animation file then serves every person built this way, and a new one costs only their own ~400 kB.
+| File | Person |
+|---|---|
+| `hoodie` | Male_Adult_18 |
+| `denim` | Male_Adult_12 |
+| `jacket` | Male_Adult_04 |
+| `leather` | Female_Adult_07 |
+| `cardigan` | Female_Adult_09 |
+| `blonde` | Female_Adult_13 |
+
+A new person also needs their file name in `CREW` (`client/src/entities/characterAssets.ts`).
+
+How it fits: Mesh2Motion's bones have the names and axes of our own, so its clips and ours are interchangeable. Rocketbox's differ (`rocketbox.mjs` has the list), and its people rest with their arms down instead of straight out. `build-rocketbox.mjs` keeps the person's joints and gives them our axes, set so that our clips land where they should. One animation file then serves every person built this way, and a new one costs only their own 400–565 kB. Strands of hair, beard edges and lashes are a cut-out texture on flat cards (a third draw call); the far copy leaves them out.
 
 `dressed-clips.json` says which clips to take. `speed` retimes a walk or run so its feet cover the ground at the pace `GltfCharacter` expects (the script measures it from the planted foot), `square` makes the chest face ahead whatever the legs do, `still` keeps one pose.
