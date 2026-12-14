@@ -16,6 +16,7 @@ import type { CharacterRig } from './entities/CharacterRig';
 import {
   loadCharacterAssets,
   loadDressedAssets,
+  loadLaw,
   gltfCharacterFactory,
 } from './entities/characterAssets';
 import { thresholdsFor, type MotionState } from './entities/animation';
@@ -73,7 +74,9 @@ let clipSeconds = 1;
 try {
   const dressed = params.get('people') === 'dressed';
   const standard = await loadCharacterAssets();
-  const assets = dressed ? await loadDressedAssets(standard) : standard;
+  const people = dressed ? await loadDressedAssets(standard) : standard;
+  // ?people=dressed&law: guard, officer and SWAT instead of the crew.
+  const assets = params.has('law') ? { ...people, bodies: Object.values(await loadLaw()) } : people;
   const clip = assets.clips.get(params.get('clip') ?? '');
   clipSeconds = clip?.duration ?? 1;
   // Standing still is one clip; whatever plays in its place can be looked at on its own.

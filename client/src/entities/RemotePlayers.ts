@@ -1,5 +1,5 @@
 import type { Scene } from 'three';
-import type { EntityState, GameEvent, LookView } from '@heist/shared';
+import type { EntityState, GameEvent, LookView, Uniform } from '@heist/shared';
 import { Flag, RISE_STEPS, SIM_DT, WEAPON_IDS, weaponOfFlags } from '@heist/shared';
 import { SnapshotInterpolator } from '../net/SnapshotInterpolator';
 import { BodyFacing } from '../game/BodyFacing';
@@ -9,7 +9,9 @@ import type { CharacterFactory, CharacterRig } from './CharacterRig';
 
 interface Remote {
   readonly buffer: SnapshotInterpolator;
-  readonly model: CharacterRig;
+  model: CharacterRig;
+  /** What the body was made in. */
+  uniform: Uniform | undefined;
   /** Wire index of the gun currently drawn in the hand (0 = none). */
   weapon: number;
   name: string;
@@ -45,6 +47,7 @@ const HOLD_BEFORE_MS = 50;
 export class RemotePlayers {
   private readonly remotes = new Map<number, Remote>();
   private readonly names = new Map<number, string>();
+  private readonly uniforms = new Map<number, Uniform>();
   /** How the server says each player looks (cosmetics), kept for players drawn later. */
   private looks: ReadonlyMap<number, LookView> = new Map();
 
@@ -89,6 +92,33 @@ export class RemotePlayers {
     return this.looks.get(id);
   }
 
+  /** What a guard or an officer wears; undefined for students. */
+  uniformOf(id: number): Uniform | undefined {
+    return this.uniforms.get(id);
+  }
+
+  /** New bodies for everybody in uniform: theirs have only just been downloaded. */
+  redress(): void {
+    for (const [id, remote] of this.remotes) if (remote.uniform) this.rebody(id, remote);
+  }
+
+  /** Another body in the same place. What it holds and whether it lies down follows with the next frame. */
+  private rebody(id: number, remote: Remote): void {
+    const old = remote.model.object;
+    remote.uniform = this.uniforms.get(id);
+    remote.model = this.createRig(id, remote.uniform);
+    const { object } = remote.model;
+    object.position.copy(old.position);
+    object.rotation.copy(old.rotation);
+    object.visible = old.visible;
+    this.scene.remove(old);
+    this.scene.add(object);
+    remote.model.setLook?.(this.looks.get(id) ?? {});
+    remote.weapon = 0;
+    remote.far = false;
+    remote.down = false;
+  }
+
   /** Which way a player's body faces as last drawn (rad). */
   facingOf(id: number): number {
     return this.remotes.get(id)?.facing.yaw ?? 0;
@@ -125,10 +155,16 @@ export class RemotePlayers {
   onEvent(event: GameEvent): void {
     if (event.e === 'joined') {
       this.names.set(event.id, event.name);
+      if (event.uniform) this.uniforms.set(event.id, event.uniform);
+      else this.uniforms.delete(event.id);
       const remote = this.remotes.get(event.id);
-      if (remote) remote.name = event.name;
+      if (remote) {
+        remote.name = event.name;
+        if (remote.uniform !== event.uniform) this.rebody(event.id, remote);
+      }
     } else if (event.e === 'left') {
       this.names.delete(event.id);
+      this.uniforms.delete(event.id);
       this.remove(event.id);
     } else if (event.e === 'shot') {
       this.remotes.get(event.shooter)?.model.fired();
@@ -214,10 +250,12 @@ export class RemotePlayers {
   }
 
   private spawn(id: number): Remote {
-    const model = this.createRig(id);
+    const uniform = this.uniforms.get(id);
+    const model = this.createRig(id, uniform);
     const remote: Remote = {
       buffer: new SnapshotInterpolator(),
       model,
+      uniform,
       weapon: 0,
       name: this.names.get(id) ?? `Player ${id}`,
       position: { x: 0, y: 0, z: 0 },

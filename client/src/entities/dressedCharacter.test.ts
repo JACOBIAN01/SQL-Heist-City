@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { AnimationMixer, Group, Object3D, Vector3, type AnimationClip } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MOVES } from '../world/crowd/bakePedestrian';
+import { UNIFORMS } from '@heist/shared';
+import { MOVES, SEAT } from '../world/crowd/bakePedestrian';
 import { thresholdsFor } from './animation';
-import { CREW, STREET, clipsFor } from './characterAssets';
+import { CREW, STREET, clipsFor, inUniform, type LawBodies } from './characterAssets';
+import type { CharacterRig } from './CharacterRig';
 import { GltfCharacter, LOD_SUFFIX } from './GltfCharacter';
 import { createGun } from './GunModel';
 
@@ -172,6 +174,7 @@ describe.each(STREET)('the street (trial): %s', (who) => {
   });
 
   it('does every move of the crowd, and fits under the roof of a car', async () => {
+    // At the wheel with the recorded seat, lowered as the crowd lowers it.
     const root = skeleton(body);
     const recorded = await Promise.all([
       clipsOf('animations.glb'),
@@ -181,10 +184,43 @@ describe.each(STREET)('the street (trial): %s', (who) => {
     for (const { clip } of Object.values(MOVES))
       expect(clips.get(clip)?.tracks.length, clip).toBeGreaterThan(20);
     const mixer = new AnimationMixer(root);
-    mixer.clipAction(clips.get(MOVES.sit.clip) as AnimationClip).play();
+    mixer.clipAction(clips.get(SEAT.clip) as AnimationClip).play();
     mixer.setTime(0);
+    root.position.y = -SEAT.lower;
     root.updateMatrixWorld(true);
     const head = root.getObjectByName('Head')?.getWorldPosition(new Vector3());
     expect(head?.y).toBeLessThan(0.95);
+  });
+});
+
+describe.each(UNIFORMS)('the law (trial): %s', (uniform) => {
+  const body = jsonOf(`dressed/law/${uniform}.glb`);
+
+  it('has every bone the clips move but the toe tips, and a light copy of every part', async () => {
+    const bones = new Set(body.nodes.map((n) => n.name));
+    const clips = await Promise.all([clipsOf('animations.glb'), clipsOf('dressed/animations.glb')]);
+    const missing = clips
+      .flat()
+      .flatMap((clip) => clip.tracks.map((t) => t.name.slice(0, t.name.lastIndexOf('.'))))
+      .filter((bone) => !bones.has(bone) && !bone.includes('_leaf'));
+    expect(missing).toEqual([]);
+    const worn = body.nodes.filter((n) => n.skin !== undefined);
+    const light = worn.filter((n) => n.name.endsWith(LOD_SUFFIX));
+    expect(light.length).toBeGreaterThan(0);
+    expect(worn).toHaveLength(light.length * 2);
+  });
+});
+
+describe('who wears a uniform (trial)', () => {
+  it('is in their own clothes until the uniforms arrive, and students always', () => {
+    const anybody = new Group();
+    const plain = vi.fn(() => ({ object: anybody }) as unknown as CharacterRig);
+    const downloaded: { law?: LawBodies } = {};
+    const create = inUniform(plain, () => downloaded.law, new Map(), thresholdsFor(4.2, 6.8));
+    expect(create(1, 'police').object).toBe(anybody);
+    const of = (uniform: string) => skeleton(jsonOf(`dressed/law/${uniform}.glb`));
+    downloaded.law = { guard: of('guard'), police: of('police'), swat: of('swat') };
+    expect(create(1, 'police')).toBeInstanceOf(GltfCharacter);
+    expect(create(1).object).toBe(anybody);
   });
 });

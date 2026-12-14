@@ -30,11 +30,19 @@ const kb = (n) => `${(n / 1024).toFixed(1)} kB`;
 for (const [name, gz] of rows) console.log(`${kb(gz).padStart(9)}  ${name}`);
 console.log(`${kb(total).padStart(9)}  total gzipped code (budget ${kb(BUDGET_BYTES)})`);
 
-// Assets: counted as stored (models and WebP barely compress), all of them, as the game loads them all.
+// Assets: counted as stored (models and WebP barely compress). All of them are in the first load but
+// those the game only asks for once play has started (docs/rules.md: the rest streams).
+const STREAMED = [join(publicDir, 'characters/dressed/law/')];
 let assets = 0;
-for (const path of files(publicDir)) assets += statSync(path).size;
+let streamed = 0;
+for (const path of files(publicDir)) {
+  const { size } = statSync(path);
+  if (STREAMED.some((dir) => path.startsWith(dir))) streamed += size;
+  else assets += size;
+}
 const firstLoad = total + assets;
 console.log(`${kb(assets).padStart(9)}  assets (client/public)`);
+console.log(`${kb(streamed).padStart(9)}  fetched after play has started, not in the first load`);
 console.log(
   `${kb(firstLoad).padStart(9)}  first load, code + assets (budget ${kb(FIRST_LOAD_BYTES)})`,
 );

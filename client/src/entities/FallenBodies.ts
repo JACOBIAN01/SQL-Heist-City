@@ -1,5 +1,5 @@
 import type { Scene } from 'three';
-import type { LookView } from '@heist/shared';
+import type { LookView, Uniform } from '@heist/shared';
 import type { CharacterFactory, CharacterRig } from './CharacterRig';
 
 /** How long a body stays where it fell (s), and how many lie about at once. */
@@ -35,15 +35,16 @@ export class FallenBodies {
     return this.bodies.length;
   }
 
-  /** Somebody went down here. `id` and `look` dress the body like the player. */
+  /** Somebody went down here. `id`, `look` and `uniform` dress the body like the player. */
   add(
     id: number,
     at: { readonly x: number; readonly y: number; readonly z: number },
     yaw: number,
     look?: LookView,
+    uniform?: Uniform,
   ): void {
     if (this.bodies.length >= MAX_BODIES) this.drop(0);
-    const rig = this.createRig(id);
+    const rig = this.createRig(id, uniform);
     if (look) rig.setLook?.(look);
     rig.object.position.set(at.x, at.y, at.z);
     rig.object.rotation.y = yaw;

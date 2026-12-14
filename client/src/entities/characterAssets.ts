@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { thresholdsFor, type AnimationThresholds } from './animation';
 import type { CharacterFactory } from './CharacterRig';
 import { PALETTES } from './CharacterModel';
+import type { Uniform } from '@heist/shared';
 import { GltfCharacter } from './GltfCharacter';
 
 export interface CharacterAssets {
@@ -123,5 +124,36 @@ export function gltfCharacterFactory(
       },
       thresholds,
     );
+  };
+}
+
+/** Guards and officers in their own clothes, by uniform. */
+export type LawBodies = Readonly<Record<Uniform, Object3D>>;
+
+/**
+ * The law of the trial. Fetched once play has started (so it costs the first load nothing); until
+ * then, and if it fails, guards and officers look like anybody.
+ */
+export async function loadLaw(baseUrl = '/characters/dressed/law/'): Promise<LawBodies> {
+  const gltf = new GLTFLoader();
+  const body = async (uniform: Uniform) => (await gltf.loadAsync(`${baseUrl}${uniform}.glb`)).scene;
+  const [guard, police, swat] = await Promise.all([body('guard'), body('police'), body('swat')]);
+  return { guard, police, swat };
+}
+
+/**
+ * Pattern: Decorator — Why: who wears a uniform, and that its body may arrive late, is settled here;
+ * the factory for everybody else and those who ask for bodies know nothing of it.
+ */
+export function inUniform(
+  plain: CharacterFactory,
+  law: () => LawBodies | undefined,
+  clips: CharacterAssets['clips'],
+  thresholds: AnimationThresholds,
+): CharacterFactory {
+  return (seed, uniform) => {
+    const body = uniform && law()?.[uniform];
+    if (!body) return plain(seed);
+    return new GltfCharacter(body, clips, { shirt: 0, trousers: 0, shoes: SHOES }, thresholds);
   };
 }

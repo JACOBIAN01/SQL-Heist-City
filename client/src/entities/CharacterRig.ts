@@ -1,5 +1,5 @@
 import type { Object3D } from 'three';
-import type { LookView } from '@heist/shared';
+import type { LookView, Uniform } from '@heist/shared';
 import type { AnimationName, MotionState } from './animation';
 
 /**
@@ -45,5 +45,8 @@ export interface CharacterRig {
   update(motion: MotionState, dtSeconds: number): void;
 }
 
-/** Builds a body for a player; `seed` picks the outfit/skin so players look different. */
-export type CharacterFactory = (seed: number) => CharacterRig;
+/**
+ * Builds a body for a player; `seed` picks the outfit/skin so players look different. Guards and
+ * officers come in `uniform`, if there is a body for it.
+ */
+export type CharacterFactory = (seed: number, uniform?: Uniform) => CharacterRig;

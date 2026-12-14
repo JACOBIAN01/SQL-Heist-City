@@ -1,16 +1,18 @@
 import { Group, Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import type { Uniform } from '@heist/shared';
 import type { CharacterRig } from './CharacterRig';
 import { FallenBodies } from './FallenBodies';
 
 function setup() {
   const scene = new Scene();
   const collapse = vi.fn();
-  const bodies = new FallenBodies(
-    scene,
-    () => ({ object: new Group(), collapse, update: () => {} }) as unknown as CharacterRig,
+  const createRig = vi.fn(
+    (_seed: number, _uniform?: Uniform) =>
+      ({ object: new Group(), collapse, update: () => {} }) as unknown as CharacterRig,
   );
-  return { scene, bodies, collapse };
+  const bodies = new FallenBodies(scene, createRig);
+  return { scene, bodies, collapse, createRig };
 }
 const at = { x: 1, y: 3, z: 2 };
 
@@ -21,6 +23,12 @@ describe('FallenBodies', () => {
     expect(scene.children[0]?.position).toMatchObject(at);
     expect(scene.children[0]?.rotation.y).toBe(0.5);
     expect(collapse).toHaveBeenCalledOnce();
+  });
+
+  it('leaves a fallen officer in uniform', () => {
+    const { bodies, createRig } = setup();
+    bodies.add(7, at, 0, undefined, 'swat');
+    expect(createRig).toHaveBeenCalledWith(7, 'swat');
   });
 
   it('clears bodies away after a while', () => {

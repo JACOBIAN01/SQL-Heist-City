@@ -54,6 +54,33 @@ describe('RemotePlayers', () => {
     expect(scene.children).toHaveLength(0);
   });
 
+  it('dresses guards and officers, also when their clothes or the news come late', () => {
+    const scene = new Scene();
+    const made: (string | undefined)[] = [];
+    const remotes = new RemotePlayers(scene, (_seed, uniform) => {
+      made.push(uniform);
+      return new CharacterModel({ shirt: 0, trousers: 0, skin: 0 }, thresholdsFor(4, 7));
+    });
+    remotes.onEvent({ e: 'joined', id: 2, name: 'Guard', uniform: 'guard' });
+    remotes.onSnapshot(0, [entity(2, 3), entity(3, 5)]);
+    remotes.update(0, 0.016, 0);
+    expect(made).toEqual(['guard', undefined]);
+    expect(remotes.uniformOf(2)).toBe('guard');
+    const before = scene.children[0];
+    remotes.redress(); // the download is in: only the guard changes, on the spot
+    expect(made).toEqual(['guard', undefined, 'guard']);
+    expect(scene.children).toHaveLength(2);
+    expect(scene.children).not.toContain(before);
+    expect(scene.children[1]?.position.x).toBeCloseTo(3);
+    remotes.onEvent({ e: 'joined', id: 3, name: 'Police', uniform: 'swat' }); // after the snapshot
+    expect(made.at(-1)).toBe('swat');
+    remotes.onEvent({ e: 'left', id: 2 });
+    expect(remotes.uniformOf(2)).toBeUndefined();
+    remotes.onEvent({ e: 'joined', id: 2, name: 'Police' }); // a student who took the number, and that name
+    expect(remotes.uniformOf(2)).toBeUndefined();
+    expect(scene.children).toHaveLength(1);
+  });
+
   it('removes players the server says left the area of interest', () => {
     const { scene, remotes } = make();
     remotes.onSnapshot(0, [entity(2, 0), entity(3, 5)]);
