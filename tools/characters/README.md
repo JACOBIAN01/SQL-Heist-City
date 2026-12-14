@@ -45,6 +45,9 @@ node build-clips.mjs     dressed-clips.json <folder>                  ../../clie
 | `windbreaker` | Male_Adult_17, `--street` |
 | `purple` | Female_Adult_03, `--street` |
 | `green` | Female_Adult_17, `--street` |
+| `law/police` | Police_Male_06, `--no-strands` |
+| `law/swat` | Police_Male_02, `--no-strands` |
+| `law/guard` | Security_Male_01, `--no-strands` |
 
 `--street` makes a passer-by: the light body and its colour textures alone, 175–270 kB. A new person also needs their file name in `CREW` or `STREET` (`client/src/entities/characterAssets.ts`).
 

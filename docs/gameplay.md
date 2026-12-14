@@ -248,7 +248,7 @@ A class picks a **mode**; a mode is only settings (`modes` in the admin): which 
 
 **Arrest (44.4).** Below `shootFromStars` (two) officers never shoot. Standing still, or lying on the road, within reach of one for `arrestSeconds` is an arrest: the police keep your guns and `arrestCashShare` of the cash you carry, an open question is over, and you start again at the hospital. Walking off breaks it. It is milder than dying, where all of the cash is dropped.
 
-**The top levels (44.5).** From `roadblockFromStars` officers block the street ahead; from `spikesFromStars` a strip of spikes lies before them: a car that drives over it goes on with flat tyres, at half the speed and grip. It leaves room at the kerb. From `helicopterFromStars` a helicopter searches with a light (two over the city at most): a roof hides you from it, and a car outruns it.
+**The top levels (44.5).** From `roadblockFromStars` officers block the street ahead; from `spikesFromStars` a strip of spikes lies before them: a car that drives over it goes on with flat tyres, at half the speed and grip. It leaves room at the kerb. From `helicopterFromStars` a helicopter searches with a light (two over the city at most): a roof hides you from it, and a car outruns it. From `swatFromStars` (four) the officers sent out are announced in SWAT gear: you can see how hot it is. It is their looks only; health, speed and guns are the same (shown in the trial, `?people=dressed`).
 
 Tutorial and duel rooms have no police. All numbers are settings.
 
