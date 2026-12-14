@@ -26,6 +26,10 @@ The player model and its animations are from [Quaternius](https://quaternius.com
 
 Modified: simplified to ~5k triangles, body split into recolourable skin/shirt/trousers/shoes parts, textures shrunk to WebP, 13 clips kept. Build steps: `tools/characters/README.md`.
 
+### The character in real clothes (trial, `?people=dressed`)
+- **Person and recorded idle, walk and runs:** [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) (`Male_Adult_18`, `m_idle_breathe_01`, `m_walk_neutral_01`, `m_run_neutral_01`, `m_run_fast_01`), MIT licence, copyright (c) 2020 Microsoft. The licence text is beside the files: `client/public/characters/dressed/LICENSE.md`. Modified: rebuilt on our skeleton, simplified to 5k and 1.5k triangles, textures shrunk to WebP, strides retimed.
+- **Rifle and sitting poses:** [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) (`rifle-fire`, `driving`), CC0 1.0. Modified: one pose kept of each.
+
 ## City kit
 [Downtown City MegaKit [Standard]](https://quaternius.itch.io/downtown-city-megakit) by Quaternius, CC0 1.0. Modified: 66 pieces kept, textures merged into a texture array, AO baked in. Design notes: `city-kit.md`; build steps: `tools/city/README.md`.
 

@@ -1,0 +1,151 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Group, Object3D, Vector3, type AnimationClip } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { thresholdsFor } from './animation';
+import { clipsFor } from './characterAssets';
+import { GltfCharacter, LOD_SUFFIX } from './GltfCharacter';
+import { createGun } from './GunModel';
+
+interface GltfJson {
+  nodes: {
+    name: string;
+    children?: number[];
+    translation?: [number, number, number];
+    rotation?: [number, number, number, number];
+    scale?: [number, number, number];
+    skin?: number;
+  }[];
+  scenes: { nodes: number[] }[];
+}
+
+const bytes = (file: string) => readFileSync(join(__dirname, '../../public/characters/', file));
+const jsonOf = (file: string): GltfJson => {
+  const glb = bytes(file);
+  return JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8')) as GltfJson;
+};
+
+/** The shipped body's skeleton without its meshes: textures cannot be decoded here. */
+function skeleton(json: GltfJson): Group {
+  const root = new Group();
+  const build = (index: number): Object3D => {
+    const node = json.nodes[index];
+    const o = new Object3D();
+    if (!node) return o;
+    o.name = node.name;
+    if (node.translation) o.position.fromArray(node.translation);
+    if (node.rotation) o.quaternion.fromArray(node.rotation);
+    if (node.scale) o.scale.fromArray(node.scale);
+    for (const child of node.children ?? []) o.add(build(child));
+    return o;
+  };
+  for (const index of json.scenes[0]?.nodes ?? []) root.add(build(index));
+  return root;
+}
+
+async function clipsOf(file: string): Promise<AnimationClip[]> {
+  const glb = bytes(file);
+  // A buffer of this page's own kind: the loader does not recognise one made by Node.
+  const data = new ArrayBuffer(glb.length);
+  new Uint8Array(data).set(glb);
+  return (await new GLTFLoader().parseAsync(data, '')).animations;
+}
+
+const look = { shirt: 0, trousers: 0, shoes: 0 };
+const still = { speed: 0, crouching: false, onGround: true };
+
+describe('the dressed character (trial)', () => {
+  const body = jsonOf('dressed/hoodie.glb');
+  let ours: AnimationClip[];
+  let recorded: AnimationClip[];
+  beforeAll(async () => {
+    [ours, recorded] = await Promise.all([
+      clipsOf('animations.glb'),
+      clipsOf('dressed/animations.glb'),
+    ]);
+  });
+  const person = () =>
+    new GltfCharacter(
+      skeleton(body),
+      clipsFor(skeleton(body), [...ours, ...recorded]),
+      look,
+      thresholdsFor(4.2, 6.8),
+    );
+  const at = (c: GltfCharacter, name: string) => {
+    c.object.updateMatrixWorld(true);
+    return c.object.getObjectByName(name)?.getWorldPosition(new Vector3()) ?? new Vector3(NaN);
+  };
+  const settle = (c: GltfCharacter, motion = still, seconds = 1) => {
+    for (let t = 0; t < seconds; t += 1 / 60) c.update(motion, 1 / 60);
+  };
+
+  it('has every bone the clips move but the toe tips, and a light copy', () => {
+    const bones = new Set(body.nodes.map((n) => n.name));
+    const missing = new Set(
+      [...ours, ...recorded]
+        .flatMap((clip) => clip.tracks.map((t) => t.name.slice(0, t.name.lastIndexOf('.'))))
+        .filter((bone) => !bones.has(bone)),
+    );
+    expect([...missing].filter((bone) => !bone.includes('_leaf'))).toEqual([]);
+    for (const clip of clipsFor(skeleton(body), ours).values())
+      expect(clip.tracks.some((t) => t.name.includes('_leaf'))).toBe(false);
+    const light = body.nodes.filter((n) => n.name.endsWith(LOD_SUFFIX));
+    expect(light).toHaveLength(1);
+    expect(light[0]?.skin).toBeDefined();
+  });
+
+  it('stands on the ground, upright, whichever set the clip is from', () => {
+    const c = person();
+    settle(c);
+    for (const foot of ['foot_l', 'foot_r']) {
+      expect(at(c, foot).y).toBeGreaterThan(0.05);
+      expect(at(c, foot).y).toBeLessThan(0.16);
+    }
+    expect(at(c, 'Head').y).toBeGreaterThan(1.5);
+    settle(c, { ...still, crouching: true });
+    expect(Math.min(at(c, 'foot_l').y, at(c, 'foot_r').y)).toBeLessThan(0.2);
+    expect(at(c, 'Head').y).toBeLessThan(1.3);
+  });
+
+  it('holds a long gun with both hands, up and down', () => {
+    const c = person();
+    const gun = createGun('rifle') as Group;
+    c.holdItem(gun);
+    for (const pitch of [0, 0.6, -0.6]) {
+      c.setAimPitch(pitch);
+      for (let i = 0; i < 60; i++) {
+        c.raise();
+        c.update(still, 1 / 60);
+      }
+      c.object.updateMatrixWorld(true);
+      const [left, right] = ['hand_l', 'hand_r'].map((h) => gun.worldToLocal(at(c, h)));
+      expect(right?.length()).toBeLessThan(0.02);
+      // Under the barrel, well in front of the grip.
+      expect(left?.distanceTo(new Vector3(-0.035, -0.06, -0.2))).toBeLessThan(0.02);
+    }
+  });
+
+  it('lets go of the gun once it is on the back again', () => {
+    const c = person();
+    const resting = person();
+    c.holdItem(createGun('rifle'));
+    c.fired();
+    settle(c, still, 6);
+    settle(resting, still, 6);
+    expect(at(c, 'hand_l').y).toBeLessThan(1.1);
+    expect(at(c, 'hand_l').distanceTo(at(resting, 'hand_l'))).toBeLessThan(0.1);
+  });
+
+  it('sits on a motorbike with both arms out, and stands up from it', () => {
+    const c = person();
+    c.ride(true);
+    settle(c, { ...still, crouching: true });
+    expect(at(c, 'pelvis').y).toBeLessThan(0.7);
+    for (const hand of ['hand_l', 'hand_r'])
+      expect(at(c, 'pelvis').z - at(c, hand).z).toBeGreaterThan(0.3);
+    c.ride(false);
+    settle(c);
+    expect(at(c, 'pelvis').y).toBeGreaterThan(0.8);
+  });
+});

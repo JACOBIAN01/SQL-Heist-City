@@ -77,7 +77,11 @@ import { prepareSounds } from './audio/synth';
 import { CharacterModel, PALETTES } from './entities/CharacterModel';
 import { FallenBodies } from './entities/FallenBodies';
 import { RemotePlayers } from './entities/RemotePlayers';
-import { loadCharacterAssets, gltfCharacterFactory } from './entities/characterAssets';
+import {
+  loadCharacterAssets,
+  loadDressedAssets,
+  gltfCharacterFactory,
+} from './entities/characterAssets';
 import type { CharacterFactory } from './entities/CharacterRig';
 import { BackgroundLoads } from './net/BackgroundLoads';
 import { SnapshotClock } from './net/SnapshotClock';
@@ -389,8 +393,16 @@ const assets = await loadCharacterAssets().catch((error: unknown) => {
   console.warn('character models unavailable, using placeholders', error);
   return undefined;
 });
-const createRig: CharacterFactory = assets
-  ? gltfCharacterFactory(assets, thresholds)
+// ?people=dressed: players as the trial character in real clothes; the crowd stays as it is.
+const players =
+  assets && params.get('people') === 'dressed'
+    ? await loadDressedAssets(assets).catch((error: unknown) => {
+        console.warn('dressed characters unavailable, using the usual ones', error);
+        return assets;
+      })
+    : assets;
+const createRig: CharacterFactory = players
+  ? gltfCharacterFactory(players, thresholds)
   : (seed) =>
       new CharacterModel(
         PALETTES[Math.abs(seed) % PALETTES.length] ?? {

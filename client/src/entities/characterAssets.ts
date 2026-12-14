@@ -1,10 +1,4 @@
-import {
-  SRGBColorSpace,
-  TextureLoader,
-  type AnimationClip,
-  type Object3D,
-  type Texture,
-} from 'three';
+import { AnimationClip, SRGBColorSpace, TextureLoader, type Object3D, type Texture } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { thresholdsFor, type AnimationThresholds } from './animation';
 import type { CharacterFactory } from './CharacterRig';
@@ -43,6 +37,45 @@ export async function loadCharacterAssets(baseUrl = '/characters/'): Promise<Cha
     clips: new Map(animations.animations.map((clip) => [clip.name, clip])),
     lightSkins: [maleSkin, femaleSkin],
   };
+}
+
+/**
+ * Trial (?people=dressed): somebody in real clothes (Microsoft Rocketbox, MIT), with recorded walks
+ * and runs and arms posed for a rifle. They are built on the same skeleton as `standard`
+ * (tools/characters), so every clip the new file does not replace still plays on them.
+ */
+export async function loadDressedAssets(
+  standard: CharacterAssets,
+  baseUrl = '/characters/dressed/',
+): Promise<CharacterAssets> {
+  const gltf = new GLTFLoader();
+  const [hoodie, animations] = await Promise.all([
+    gltf.loadAsync(`${baseUrl}hoodie.glb`),
+    gltf.loadAsync(`${baseUrl}animations.glb`),
+  ]);
+  return {
+    bodies: [hoodie.scene],
+    clips: clipsFor(hoodie.scene, [...standard.clips.values(), ...animations.animations]),
+    lightSkins: [],
+  };
+}
+
+/**
+ * The clips by name, a later one replacing an earlier, without the tracks for bones this body lacks
+ * (toe tips, which nothing hangs on): three.js warns about each of those for every player.
+ */
+export function clipsFor(
+  body: Object3D,
+  clips: readonly AnimationClip[],
+): ReadonlyMap<string, AnimationClip> {
+  const bones = new Set<string>();
+  body.traverse((node) => bones.add(node.name));
+  return new Map(
+    clips.map((clip) => {
+      const known = clip.tracks.filter((t) => bones.has(t.name.slice(0, t.name.lastIndexOf('.'))));
+      return [clip.name, new AnimationClip(clip.name, clip.duration, known)];
+    }),
+  );
 }
 
 /**
