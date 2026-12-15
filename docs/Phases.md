@@ -818,7 +818,7 @@ The people look and move as if they belong in the city. Built behind a switch (4
 | 48.7 | The standard characters for everybody | no switch; the first load within budget; every check green | ✅ everybody gets them; the plain figures of before are downloaded only if the people cannot be, or with `?people=plain`. First load 6.7 MB of 8 (7.5 before). On an M1 245–257 frames a second (247–264 with the plain figures), 2.2 s to start (1.6 s) from this computer; without a graphics card 9.4 s (11.7 s). A wardrobe catalogue saved before the people gets them by itself. Not tried on a student laptop |
 
 ---
-## Phase 49 — A smaller codebase  🟨 (in progress)
+## Phase 49 — A smaller codebase  ✅ (merged 2026-12-15)
 Requested by the owner (2026-12-15): less code and far fewer admin settings, with nothing a student or teacher can see changed (looks, speed, play). Teacher features all stay. Baseline at the start: 92,000 lines of code and 47,000 of tests; 733 admin settings in 23 sections.
 
 | # | Subphase | Done when | Status |
@@ -828,3 +828,30 @@ Requested by the owner (2026-12-15): less code and far fewer admin settings, wit
 | 49.3 | A smaller admin settings page | the page shows only what is still a setting | ✅ eight cards instead of twenty; the class editor lists the fixed dialect packs |
 | 49.4 | One store for a player's progress | the small per-player stores share one table and one class | ✅ looks, data chips, upgrades and story steps are rows of `player_items` behind `PlayerItems` (migration 26 moves the old rows); XP, contracts, ghosts and the leaderboard keep their own tables, whose shapes differ |
 | 49.5 | Final check | every CI step and browser test green; download size, frame rate and server tick as before; docs true | ✅ CI green (3,071 tests) and 8 of 8 browser tests; `client/` and `shared/` are unchanged, so the download (526.8 kB code, 6,674 kB first load) and the frame rate are as before; tick 0.57 ms at 100 players (was 0.65). 2,000 lines of code and 750 of tests fewer; 23 settings sections down to 8. The container image was not built on the Mac (no Docker there); CI's image smoke test covers it |
+
+---
+## Phase 50 — A simpler console for teachers and admins  🟨 (in progress)
+Requested by the owner (2026-12-15): fewer things to configure, a clear structure, and the look of Newton School of Technology's own platform (white surfaces, Newton blue, amber for what needs attention, dark cards for what is live), formal and enterprise-ready. Today: a sidebar of 13 links, a class page of twelve stacked sections, a question editor that shows SQL and JSON side by side.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 50.1 | The Newton look and a top navigation | five places in the top bar instead of 13 links; an account menu holds the theme, privacy and sign-out; contrast stays WCAG AA in light and dark | ⬜ |
+| 50.2 | A home page that says what needs you | a teacher lands on their classes and the briefs, terms and rooms waiting for them | ⬜ |
+| 50.3 | One class, six tabs | overview, students, questions, rounds, learning and setup; setup shows the four choices most classes make, the rest behind "More options" | ⬜ |
+| 50.4 | Writing a SQL question in three steps | story, tables and the answer, each checked as you go; the rarely used fields folded away; import and export on the question bank | ⬜ |
+| 50.5 | Library and school admin as tabbed pages | pools, concepts and heists in one place; settings in three groups beside users and the audit log | ⬜ |
+| 50.6 | Final check | every CI step and browser test green; every page seen in light, dark and on a phone | ⬜ |
+
+---
+## Phase 51 — The GTA details still missing in play  ⬜
+What open-world crime games do that this game does not yet, in our own words and drawings. Already done in earlier phases: the round radar, wanted stars and search circle, weapon wheel, phone, big moment cards, a getaway opening.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 51.1 | Place names | entering a district shows its name and the street, lower right, as GTA does | ⬜ |
+| 51.2 | The car's name | getting into a car shows what it is | ⬜ |
+| 51.3 | Cash as one green figure that ticks | money gained or lost shows as +$ or −$ under the cash | ⬜ |
+| 51.4 | Mission titles | a heist or a story job opens with its title in large type | ⬜ |
+| 51.5 | Wasted and busted | the screen greys and slows with one large word, then the card | ⬜ |
+| 51.6 | Final check | frame rate and first load as before; every check green | ⬜ |
+
