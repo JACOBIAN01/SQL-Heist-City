@@ -39,7 +39,7 @@ describe('QuestionListPage', () => {
     });
     renderWithProviders(<QuestionListPage />);
     expect(await screen.findByText('Payroll Leak')).toBeTruthy();
-    expect(screen.getByText('disabled')).toBeTruthy();
+    expect(screen.getByText('Off', { selector: '.badge' })).toBeTruthy();
 
     await userEvent.setup().selectOptions(screen.getByLabelText('Tier filter'), '3');
     await screen.findByText('Join It');
@@ -58,8 +58,8 @@ describe('QuestionListPage', () => {
     });
     renderWithProviders(<QuestionListPage />);
     const row = (await screen.findByText('Payroll Leak')).closest('tr') as HTMLElement;
-    await userEvent.setup().click(within(row).getByRole('button', { name: 'Disable' }));
-    expect(await within(row).findByText('disabled')).toBeTruthy();
+    await userEvent.setup().click(within(row).getByRole('button', { name: 'Take off' }));
+    expect(await within(row).findByText('Off')).toBeTruthy();
     expect(calls.map((c) => `${c.method} ${c.path}`)).toContain('POST /questions/1/disable');
   });
 

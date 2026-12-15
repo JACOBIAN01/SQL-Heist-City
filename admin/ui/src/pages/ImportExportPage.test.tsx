@@ -47,6 +47,7 @@ describe('ImportExportPage', () => {
     renderWithProviders(<ImportExportPage />);
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs).toEqual([
+      '/questions',
       '/api/questions/export?format=json',
       '/api/questions/export?format=csv',
     ]);

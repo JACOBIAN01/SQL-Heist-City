@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useImport } from '../api/questions';
 import { ErrorMessage } from '../components/ErrorMessage';
+import { PageHead } from '../components/PageHead';
 
 export function ImportExportPage() {
   const importer = useImport();
@@ -22,7 +23,11 @@ export function ImportExportPage() {
   const report = importer.data;
   return (
     <div className="stack">
-      <h1>Import / Export</h1>
+      <PageHead
+        back={{ to: '/questions', label: 'Questions' }}
+        title="Import or export"
+        description="Move questions in and out of the school's bank as JSON or CSV. An import is checked first; nothing is saved until you say so."
+      />
 
       <div className="card stack">
         <h2>Export</h2>

@@ -1387,3 +1387,23 @@ label.check {
 .night-card button.primary:disabled {
   opacity: 0.45;
 }
+
+/* Quiet per-row actions in long tables (the question bank). */
+.row-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+.row-actions button {
+  padding: 4px 10px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent);
+}
+.row-actions button:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
