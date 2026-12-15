@@ -835,9 +835,9 @@ Requested by the owner (2026-12-15): fewer things to configure, a clear structur
 
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 50.1 | The Newton look and a top navigation | five places in the top bar instead of 13 links; an account menu holds the theme, privacy and sign-out; contrast stays WCAG AA in light and dark | ⬜ |
-| 50.2 | A home page that says what needs you | a teacher lands on their classes and the briefs, terms and rooms waiting for them | ⬜ |
-| 50.3 | One class, six tabs | overview, students, questions, rounds, learning and setup; setup shows the four choices most classes make, the rest behind "More options" | ⬜ |
+| 50.1 | The Newton look and a top navigation | five places in the top bar instead of 13 links; an account menu holds the theme, privacy and sign-out; contrast stays WCAG AA in light and dark | ✅ Home, Classes, Questions, Marking (with the number waiting) and Library, plus School for admins; old addresses redirect; the contrast test covers the new amber and the night cards |
+| 50.2 | A home page that says what needs you | a teacher lands on their classes and the briefs, terms and rooms waiting for them | ✅ "Needs you" lists briefs to mark and terms to accept; classes are night cards that show the room's state |
+| 50.3 | One class, six tabs | overview, students, questions, rounds, learning and setup; setup shows the four choices most classes make, the rest behind "More options" | ✅ each tab has its own address; the overview holds the room, a ready-to-play checklist and the join code |
 | 50.4 | Writing a SQL question in three steps | story, tables and the answer, each checked as you go; the rarely used fields folded away; import and export on the question bank | ⬜ |
 | 50.5 | Library and school admin as tabbed pages | pools, concepts and heists in one place; settings in three groups beside users and the audit log | ⬜ |
 | 50.6 | Final check | every CI step and browser test green; every page seen in light, dark and on a phone | ⬜ |
