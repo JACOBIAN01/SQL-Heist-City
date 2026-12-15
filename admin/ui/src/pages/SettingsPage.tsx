@@ -42,7 +42,7 @@ export function SettingsPage() {
   const isAdmin = useMe().data?.role === 'admin';
   return (
     <div className="stack">
-      <h1>Settings</h1>
+      <h2>Settings</h2>
       {!isAdmin && <p className="muted">Only admins can change these values.</p>}
       <div className="grid-2">
         <ChallengeSettingsCard editable={isAdmin} />

@@ -4,6 +4,7 @@ import type { AdminUser } from '@heist/shared';
 import { api } from '../api/client';
 import { meQueryKey } from '../auth/useMe';
 import { ErrorMessage } from '../components/ErrorMessage';
+import { BrandMark } from '../layout/Shell';
 import { ThemeToggle } from '../theme/ThemeToggle';
 
 export function LoginPage() {
@@ -35,34 +36,43 @@ export function LoginPage() {
       <div className="login-theme">
         <ThemeToggle />
       </div>
-      <form className="card login-card" onSubmit={submit}>
-        <h1>SQL Heist City</h1>
-        <p className="muted">Teacher &amp; admin console</p>
-        <label>
-          Email
-          <input
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </label>
-        <label>
-          Password
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </label>
-        <ErrorMessage error={error} />
-        <button type="submit" className="primary" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
+      <aside className="login-art" aria-hidden="true">
+        <BrandMark />
+        <h2>Every vault opens with a query.</h2>
+        <p>The console for the teachers and administrators of SQL Heist City.</p>
+      </aside>
+      <div className="login-side">
+        <form className="card login-card" onSubmit={submit}>
+          <div className="stack tight">
+            <h1>Sign in</h1>
+            <p className="muted">SQL Heist City, Newton School of Technology</p>
+          </div>
+          <label>
+            Email
+            <input
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </label>
+          <ErrorMessage error={error} />
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

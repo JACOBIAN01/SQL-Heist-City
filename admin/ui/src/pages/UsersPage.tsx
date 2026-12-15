@@ -33,7 +33,7 @@ export function UsersPage() {
 
   return (
     <div className="stack">
-      <h1>Users</h1>
+      <h2>Users</h2>
       <form className="card row" onSubmit={submit}>
         <label>
           Email

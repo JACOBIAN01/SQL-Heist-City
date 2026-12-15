@@ -39,7 +39,7 @@ export function PoolsPage() {
   return (
     <div className="stack">
       <div className="row">
-        <h1>Question pools</h1>
+        <h2>Question pools</h2>
         <span className="spacer" />
         <button className="primary" onClick={() => setForm(EMPTY)}>
           New pool

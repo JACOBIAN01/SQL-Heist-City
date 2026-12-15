@@ -194,7 +194,7 @@ describe('ClassesPage', () => {
     renderWithProviders(<ClassesPage />);
     const user = userEvent.setup();
     expect(await screen.findByText('K7M2QX')).toBeTruthy();
-    expect(screen.getByRole('link', { name: '9B SQL' }).getAttribute('href')).toBe('/classes/7');
+    expect(screen.getByRole('link', { name: /9B SQL/ }).getAttribute('href')).toBe('/classes/7');
     await user.type(screen.getByLabelText('New class name'), '  10A  ');
     await user.click(screen.getByRole('button', { name: 'Create class' }));
     const post = calls.find((c) => c.method === 'POST' && c.path === '/classes');

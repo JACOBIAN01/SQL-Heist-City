@@ -8,60 +8,65 @@ import { admin, fakeApi, renderWithProviders, teacher } from '../testing/render'
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  localStorage.clear();
+  delete document.documentElement.dataset.theme;
 });
 
-function signedInAs(user: AdminUser) {
+function signedInAs(user: AdminUser, waiting = 0) {
   fakeApi({
     'GET /auth/me': () => ({ body: { user } }),
     'GET /questions': () => ({ body: { questions: [] } }),
     'GET /classes': () => ({ body: { classes: [] } }),
+    'GET /briefs': () => ({
+      body: { briefs: Array.from({ length: waiting }, (_, i) => ({ id: String(i) })) },
+    }),
+    'POST /auth/logout': () => ({ status: 204 }),
   });
   renderWithProviders(<App />);
 }
 
-describe('Shell navigation (39.11)', () => {
-  it('groups the sections under Teaching, Content and System', async () => {
-    signedInAs(admin);
-    const teaching = await screen.findByRole('group', { name: 'Teaching' });
-    expect(within(teaching).getByRole('link', { name: 'Classes' })).toBeTruthy();
-    expect(within(teaching).getByRole('link', { name: 'Briefs to mark' })).toBeTruthy();
-    const content = screen.getByRole('group', { name: 'Content' });
-    for (const name of ['Questions', 'Pools', 'My heists', 'Concepts', 'Import / Export'])
-      expect(within(content).getByRole('link', { name })).toBeTruthy();
-    const system = screen.getByRole('group', { name: 'System' });
-    for (const name of ['Settings', 'Audit log', 'Users', 'Privacy'])
-      expect(within(system).getByRole('link', { name })).toBeTruthy();
-  });
-
-  it('keeps the System group for teachers, without the admin-only sections', async () => {
+describe('Top navigation (50.1)', () => {
+  it('gives a teacher five places, and an admin a sixth for the school', async () => {
     signedInAs(teacher);
-    const system = await screen.findByRole('group', { name: 'System' });
-    expect(within(system).getByRole('link', { name: 'Settings' })).toBeTruthy();
-    expect(within(system).queryByRole('link', { name: 'Users' })).toBeNull();
-    expect(within(system).queryByRole('link', { name: 'Audit log' })).toBeNull();
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((a) => a.textContent),
+    ).toEqual(['Home', 'Classes', 'Questions', 'Marking', 'Library']);
+    cleanup();
+    signedInAs(admin);
+    const adminNav = await screen.findByRole('navigation', { name: 'Main' });
+    expect(within(adminNav).getByRole('link', { name: 'School' })).toBeTruthy();
   });
 
-  it('opens the sidebar from the menu button and closes it when a page is picked', async () => {
+  it('counts the briefs waiting beside Marking', async () => {
+    signedInAs(teacher, 3);
+    expect(await screen.findByLabelText('3 waiting')).toBeTruthy();
+  });
+
+  it('opens the places from the menu button on a narrow screen and closes them on a pick', async () => {
     signedInAs(admin);
     const user = userEvent.setup();
     const menu = await screen.findByRole('button', { name: 'Menu' });
-    const sidebar = document.getElementById('sidebar') as HTMLElement;
-    expect(menu.getAttribute('aria-expanded')).toBe('false');
-    expect(sidebar.dataset.open).toBe('false');
-
+    const nav = document.getElementById('primary-nav') as HTMLElement;
+    expect(nav.dataset.open).toBe('false');
     await user.click(menu);
     expect(menu.getAttribute('aria-expanded')).toBe('true');
-    expect(sidebar.dataset.open).toBe('true');
-
-    await user.click(screen.getByRole('link', { name: 'Classes' }));
-    expect(sidebar.dataset.open).toBe('false');
-    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    expect(nav.dataset.open).toBe('true');
+    await user.click(within(nav).getByRole('link', { name: 'Classes' }));
+    expect(nav.dataset.open).toBe('false');
   });
 
-  it('shows who is signed in, with their role', async () => {
+  it('shows who is signed in, the theme and sign-out behind the account button', async () => {
     signedInAs(teacher);
-    expect(await screen.findByText(teacher.email)).toBeTruthy();
-    expect(screen.getByText(teacher.role)).toBeTruthy();
+    const user = userEvent.setup();
+    expect(screen.queryByText(teacher.email)).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Account' }));
+    expect(screen.getByText(teacher.email)).toBeTruthy();
+    expect(screen.getAllByText('Teacher').length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Dark' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
   });
 });

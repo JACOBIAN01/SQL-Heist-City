@@ -42,7 +42,7 @@ const light = tokens(':root {');
 const dark = tokens(":root[data-theme='dark']");
 const systemDark = tokens(':root:not([data-theme])');
 
-describe('admin look tokens (39.10)', () => {
+describe('console look tokens (39.10, 50.1)', () => {
   for (const [name, t] of [
     ['light', light],
     ['dark', { ...light, ...dark }],
@@ -62,11 +62,21 @@ describe('admin look tokens (39.10)', () => {
     });
   }
 
-  it('sidebar text reads on the navy in both themes', () => {
-    for (const nav of [get(light, '--nav-bg'), get(dark, '--nav-bg')]) {
-      expect(contrast(get(light, '--nav-text'), nav)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(get(light, '--nav-heading'), nav)).toBeGreaterThanOrEqual(4.5);
+  it('text on the night cards reads in both themes (50.2)', () => {
+    for (const night of [
+      get(light, '--night'),
+      get(dark, '--night'),
+      get(light, '--night-raised'),
+    ]) {
+      expect(contrast(get(light, '--night-text'), night)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(get(light, '--night-muted'), night)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it('what needs a teacher (amber) reads on panels in both themes (50.1)', () => {
+    for (const t of [light, { ...light, ...dark }])
+      for (const bg of ['--panel', '--bg'])
+        expect(contrast(get(t, '--attention'), get(t, bg))).toBeGreaterThanOrEqual(4.5);
   });
 
   it('follows the OS dark setting with exactly the dark theme (one palette, no drift)', () => {
