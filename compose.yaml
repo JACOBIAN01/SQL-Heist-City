@@ -53,7 +53,6 @@ services:
       TRUST_PROXY: '1'
       INTERNAL_SECRET: ${INTERNAL_SECRET:-local-internal-secret-not-for-production}
       MATCH_WORKERS: ${MATCH_WORKERS:-0}
-    volumes: ['snapshot:/data']
     ports: ['8080:8080']
 
   web:
@@ -109,5 +108,4 @@ services:
 
 volumes:
   pgdata:
-  snapshot:
   caddydata:

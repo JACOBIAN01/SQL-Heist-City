@@ -12,5 +12,10 @@ export interface OpenedStores {
 export async function openStores(): Promise<OpenedStores> {
   const url = databaseUrlFrom(process.env);
   const db = await openPostgres(url);
-  return { stores: pgStores(db), label: `postgres ${new URL(url).host}`, close: () => db.close() };
+  const host = URL.canParse(url) && new URL(url).host;
+  return {
+    stores: pgStores(db),
+    label: `postgres ${host || 'on a local socket'}`,
+    close: () => db.close(),
+  };
 }

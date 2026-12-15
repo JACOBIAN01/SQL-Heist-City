@@ -30,7 +30,7 @@ ghcr.io/jacobian01/sql-heist-city:main node --import tsx admin/src/cli/createUse
 Tags: `sha-<commit>` for every build of `main` (deploys use these: immutable), `main` (latest build of
 main), and on a release tag `1.2.3`, `1.2` and `latest`. The image has build provenance and an SBOM.
 It holds production packages only, runs `node --import tsx` under `tini`, and writes only to `/tmp`
-(and `/data` for the game server's content snapshot), so it runs with a read-only root filesystem.
+(and `/data` in the one-container mode), so it runs with a read-only root filesystem.
 Before anything is published CI starts it that way as each of `server`, `admin` and `web`
 (`scripts/smoke-image.sh`): health check, the image's own `HEALTHCHECK` command, user, a clean exit on
 SIGTERM, and for `web` the page and a compressed script.
@@ -49,9 +49,11 @@ an app" form): give it the image and **container port 8080**, and serve it over 
 talks to its own address only on https; on plain http it looks for the dev ports). Started with no
 argument (`server/src/allInOne/main.ts`) the image:
 
-- keeps everything in `DATA_DIR` (`/data`): the SQLite database `heist.db` and `secrets.json`, the
-  ticket, cookie and internal secrets it generates on the first start (any of them set in the
-  environment wins). **Without a persistent disk at `/data` a restart starts an empty game:**
+- keeps everything in `DATA_DIR` (`/data`): its own PostgreSQL in `/data/pg` (made on the first
+  start, run as a child of the container's main process, reached only through a socket in `/tmp`,
+  stopped last on SIGTERM; with `DATABASE_URL` set it uses that database instead) and
+  `secrets.json`, the ticket, cookie and internal secrets it generates on the first start (any of
+  them set in the environment wins). **Without a persistent disk at `/data` a restart starts an empty game:**
   accounts, progress, classes and the Google client are gone, and a new first admin is made;
 - imports `content/` (existing questions are kept), then starts the game server and the admin on
   loopback ports 18080/18081, and on `PORT` serves the game page itself and passes `/ws`, `/at`,
@@ -74,7 +76,7 @@ argument (`server/src/allInOne/main.ts`) the image:
   on Users survives restarts. `ADMIN_PASSWORD` in the environment wins over the file;
 - accepts its own address as the game page (`GAME_ORIGINS=self`), so it needs no host name.
 
-One container is one game server and SQLite: fine for a school's classes (docs Sizing), not for
+One container is one game server and one PostgreSQL: fine for a school's classes (docs Sizing), not for
 replicas. CI smoke-tests this mode too (`scripts/smoke-image.sh all`).
 
 The pipeline (`.github/workflows/ci.yml`): **verify** (format, lint, types, tests, content, build,
@@ -195,7 +197,6 @@ Set in `deploy/k8s/base/config.env` (non-secret) and the `heist-secrets` Secret.
 | `MATCH_MAP`, `MATCH_MAX_PLAYERS`, `MATCH_DUMMIES` | game | | the open match |
 | `REQUIRE_TICKET` | game | on in production | `1` refuses players without a ticket outside production too |
 | `SANDBOX_PROCESSES`, `SANDBOX_SPARES` | game | CPUs − 1, 2 | SQL sandbox processes per match thread (about 45 MB each); set them in containers, where Node sees the whole node's CPUs |
-| `SNAPSHOT_PATH` | game | `/data/content-snapshot.db` in the image | the local copy of questions and settings |
 | `RATE_LIMITS` | both | built in | JSON over the default limits, e.g. `{"connectionsPerIp":{"burst":600,"perMinute":2000}}` (docs/backend.md) |
 | `LOG_LEVEL` | both | `info` | |
 

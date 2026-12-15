@@ -86,12 +86,8 @@ spec:
             failureThreshold: 3
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
-            - { name: data, mountPath: /data }
       volumes:
         - name: tmp
-          emptyDir: { sizeLimit: 256Mi }
-        # The content snapshot, rebuilt from PostgreSQL at every start.
-        - name: data
           emptyDir: { sizeLimit: 256Mi }
 ---
 apiVersion: v1
