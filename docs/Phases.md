@@ -856,7 +856,7 @@ What open-world crime games do that this game does not yet, in our own words and
 | 51.6 | Final check | frame rate and first load as before; every check green | ✅ first load 6,676 kB of 8,192, code 528.8 kB gzip; the render-budget tests pass |
 
 ---
-## Phase 52 — Python coding questions  ⬜
+## Phase 52 — Python coding questions  🟦 (in progress)
 Requested by the owner (2026-12-15): teachers write coding (DSA) questions beside the SQL ones; Python first, the answer checked by what the program prints. A coding question earns rewards exactly as a SQL question does, and the SQL questions do not change.
 
 **Decisions**
@@ -871,7 +871,7 @@ Requested by the owner (2026-12-15): teachers write coding (DSA) questions besid
 
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 52.1 | The code question as data | `task.kind: "code"` (language, starter, solution, tests with `sample` flags, compare rule) validates in `shared`; a code question needs no tables; import and export carry it; docs/questions.md describes it | ⬜ |
+| 52.1 | The code question as data | `task.kind: "code"` (language, starter, solution, tests with `sample` flags, compare rule) validates in `shared`; a code question needs no tables; import and export carry it; docs/questions.md describes it | ✅ the `code` task validates in `shared` with limits in `shared/src/config/code.ts`; per-student values are `{{name}}` in code (Python uses single braces); the picker never draws a code question until a runner says it can grade one; CSV gained a `task` column, which also fixes choice, fill and brief questions losing their task in CSV |
 | 52.2 | A sealed runner | a `CodeRunner` interface with a Piston client and an in-memory fake for tests; the runner script runs every test in one job with per-test limits; `npm run runner:dev` starts Piston with Python in Docker; `CODE_RUNNER_URL` configures it; a test proves code cannot reach the network or read the server's files | ⬜ |
 | 52.3 | Grading on the server | `CodeTaskHandler`: prepare sends statement, starter and samples; Run checks the samples for free (with the usual cooldown); Submit checks every test; feedback shows samples in full and hidden tests as passed or failed; a runner that is down gives "unavailable" and the picker skips code questions | ⬜ |
 | 52.4 | Different tests for each student | `{param}` in test inputs, expected output from the solution per seed (cached); two students get different hidden tests; the 100-seed QA gate covers code questions | ⬜ |
