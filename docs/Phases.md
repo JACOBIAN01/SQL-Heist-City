@@ -848,10 +848,10 @@ What open-world crime games do that this game does not yet, in our own words and
 
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 51.1 | Place names | entering a district shows its name and the street, lower right, as GTA does | ⬜ |
-| 51.2 | The car's name | getting into a car shows what it is | ⬜ |
-| 51.3 | Cash as one green figure that ticks | money gained or lost shows as +$ or −$ under the cash | ⬜ |
-| 51.4 | Mission titles | a heist or a story job opens with its title in large type | ⬜ |
-| 51.5 | Wasted and busted | the screen greys and slows with one large word, then the card | ⬜ |
+| 51.1 | Place names | entering a district shows its name and the street, lower right, as GTA does | ✅ districts and SQL-named streets (avenues north–south, streets east–west), named once you have held a place for a moment |
+| 51.2 | The car's name | getting into a car shows what it is | ✅ four car names, shown where the place is |
+| 51.3 | Cash as one green figure that ticks | money gained or lost shows as +$ or −$ under the cash | ✅ banked is the large green figure, cash on you a smaller amber line; gains and losses tick as +$ or −$ |
+| 51.4 | Mission titles | a heist or a story job opens with its title in large type | ✅ a side job or the story's next step opens with its title in large amber type |
+| 51.5 | Wasted and busted | the screen greys and slows with one large word, then the card | ✅ "Wasted" and "Busted" over a slow grey and a creeping zoom, then the card |
 | 51.6 | Final check | frame rate and first load as before; every check green | ⬜ |
 
