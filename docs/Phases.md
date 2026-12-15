@@ -840,7 +840,7 @@ Requested by the owner (2026-12-15): fewer things to configure, a clear structur
 | 50.3 | One class, six tabs | overview, students, questions, rounds, learning and setup; setup shows the four choices most classes make, the rest behind "More options" | ✅ each tab has its own address; the overview holds the room, a ready-to-play checklist and the join code |
 | 50.4 | Writing a SQL question in three steps | story, tables and the answer, each checked as you go; the rarely used fields folded away; import and export on the question bank | ✅ the editor walks through story, tables and data, and answer, then Try it; the task kind is a list; import and export are a button on the bank |
 | 50.5 | Library and school admin as tabbed pages | pools, concepts and heists in one place; settings in three groups beside users and the audit log | ✅ Library (pools, concept cards, heists) and School (settings in three groups, people, audit) are tabbed pages; Marking has a page head |
-| 50.6 | Final check | every CI step and browser test green; every page seen in light, dark and on a phone | ⬜ |
+| 50.6 | Final check | every CI step and browser test green; every page seen in light, dark and on a phone | ✅ CI and the 8 end-to-end tests pass; checked in light, dark and on a phone |
 
 ---
 ## Phase 51 — The GTA details still missing in play  ⬜
@@ -853,5 +853,5 @@ What open-world crime games do that this game does not yet, in our own words and
 | 51.3 | Cash as one green figure that ticks | money gained or lost shows as +$ or −$ under the cash | ✅ banked is the large green figure, cash on you a smaller amber line; gains and losses tick as +$ or −$ |
 | 51.4 | Mission titles | a heist or a story job opens with its title in large type | ✅ a side job or the story's next step opens with its title in large amber type |
 | 51.5 | Wasted and busted | the screen greys and slows with one large word, then the card | ✅ "Wasted" and "Busted" over a slow grey and a creeping zoom, then the card |
-| 51.6 | Final check | frame rate and first load as before; every check green | ⬜ |
+| 51.6 | Final check | frame rate and first load as before; every check green | ✅ first load 6,676 kB of 8,192, code 528.8 kB gzip; the render-budget tests pass |
 
