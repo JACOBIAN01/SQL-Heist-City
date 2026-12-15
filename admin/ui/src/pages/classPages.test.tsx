@@ -202,38 +202,40 @@ describe('ClassesPage', () => {
   });
 });
 
-function renderEditor() {
+/** The class page open at one of its tabs ('' is the overview). */
+function renderEditor(tab: '' | 'students' | 'questions' | 'rounds' | 'setup' = '') {
   return renderWithProviders(
     <Routes>
-      <Route path="/classes/:id" element={<ClassEditorPage />} />
+      <Route path="/classes/:id/*" element={<ClassEditorPage />} />
     </Routes>,
-    '/classes/7',
+    tab ? `/classes/7/${tab}` : '/classes/7',
   );
 }
 
 describe('ClassEditorPage', () => {
   it('lets the teacher pick a game mode, saves it, and describes it (28.1)', async () => {
     const calls = api();
-    renderEditor();
+    renderEditor('setup');
     const user = userEvent.setup();
     await screen.findByRole('option', { name: 'Smash and Grab' });
     await user.selectOptions(screen.getByLabelText(/Game mode/), 'smash-and-grab');
     expect(screen.getByText('Five minutes, one bank.')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await user.click(screen.getByRole('button', { name: 'Save setup' }));
     const put = calls.find((c) => c.method === 'PUT' && c.path === '/classes/7');
     expect(put?.body).toMatchObject({ mode: 'smash-and-grab' });
   });
 
   it('closes a bank and saves the settings', async () => {
     const calls = api();
-    renderEditor();
+    renderEditor('setup');
     const user = userEvent.setup();
     expect(await screen.findByText('K7M2QX')).toBeTruthy();
     await user.click(screen.getByLabelText('Bank 4'));
     await user.type(screen.getByLabelText(/Round length/), '8');
+    await user.click(screen.getByText('More options'));
     await screen.findByRole('option', { name: 'PostgreSQL' });
     await user.selectOptions(screen.getByLabelText(/SQL dialect/), 'postgres');
-    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await user.click(screen.getByRole('button', { name: 'Save setup' }));
     await screen.findByText('Saved ✓');
     const put = calls.find((c) => c.method === 'PUT' && c.path === '/classes/7');
     expect(put?.body).toMatchObject({
@@ -247,7 +249,7 @@ describe('ClassEditorPage', () => {
 
   it('shows the released questions ticked, and saves a changed set', async () => {
     const calls = api();
-    renderEditor();
+    renderEditor('questions');
     const user = userEvent.setup();
     const healA = (await screen.findByLabelText('a heal')) as HTMLInputElement;
     expect(healA.checked).toBe(true);
@@ -260,7 +262,7 @@ describe('ClassEditorPage', () => {
 
   it('filters the question list', async () => {
     api();
-    renderEditor();
+    renderEditor('questions');
     const user = userEvent.setup();
     await screen.findByLabelText('a heal');
     await user.type(screen.getByLabelText('Filter questions'), 'b');
@@ -272,7 +274,7 @@ describe('ClassEditorPage', () => {
     const calls = api();
     renderEditor();
     const user = userEvent.setup();
-    expect(await screen.findByText('NOT STARTED')).toBeTruthy();
+    expect(await screen.findByText('Open the room when the class is ready')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Start the match' }));
     await user.click(screen.getByRole('button', { name: 'Lock the room to new students' }));
     expect(calls.some((c) => c.method === 'POST' && c.path === '/classes/7/live/start')).toBe(true);
@@ -282,7 +284,7 @@ describe('ClassEditorPage', () => {
   it('removes a student from the room after confirming', async () => {
     const calls = api();
     vi.stubGlobal('confirm', () => true);
-    renderEditor();
+    renderEditor('students');
     const user = userEvent.setup();
     await screen.findByText('Ana');
     await user.click(screen.getByRole('button', { name: 'Remove' }));
@@ -291,7 +293,7 @@ describe('ClassEditorPage', () => {
 
   it('lists finished rounds and opens one to show its table', async () => {
     api();
-    renderEditor();
+    renderEditor('rounds');
     const user = userEvent.setup();
     expect(await screen.findByText(/Won by Ana/)).toBeTruthy();
     await user.click(screen.getByText('Round 2'));
@@ -302,7 +304,7 @@ describe('ClassEditorPage', () => {
 
   it("sets up a pre-test from the class's questions and opens it", async () => {
     const calls = api();
-    renderEditor();
+    renderEditor('questions');
     const user = userEvent.setup();
     await user.click(await screen.findByLabelText('pre a'));
     await user.click(screen.getByLabelText('pre open'));
@@ -313,7 +315,7 @@ describe('ClassEditorPage', () => {
 
   it('shows the squad list when the class has squads, saves a change, and can balance (27.2)', async () => {
     const calls = api(teacher, { ...record, squadMode: 'teacher' });
-    renderEditor();
+    renderEditor('students');
     const user = userEvent.setup();
     const table = await screen.findByRole('table', { name: 'Squad list' });
     const pick = within(table).getByLabelText('Squad for Ana') as HTMLSelectElement;
@@ -331,14 +333,14 @@ describe('ClassEditorPage', () => {
 
   it('has no squad list for a class that plays as individuals', async () => {
     api();
-    renderEditor();
-    await screen.findByText('K7M2QX');
+    renderEditor('students');
+    await screen.findByText('Ana');
     expect(screen.queryByRole('table', { name: 'Squad list' })).toBeNull();
   });
 
   it('shows the weekly league with learning and cash points apart, and can step a week back (26.6)', async () => {
     api();
-    renderEditor();
+    renderEditor('rounds');
     const user = userEvent.setup();
     const table = await screen.findByRole('table', { name: 'Weekly league' });
     expect(within(table).getByText('Cleo')).toBeTruthy();
@@ -350,14 +352,14 @@ describe('ClassEditorPage', () => {
 
   it('shows who joined, without emails for a teacher', async () => {
     api(teacher);
-    renderEditor();
+    renderEditor('students');
     const row = (await screen.findByText('Ana')).closest('tr') as HTMLElement;
     expect(within(row).queryByText('ana@school.edu')).toBeNull();
   });
 
   it('shows emails to an admin', async () => {
     api(admin);
-    renderEditor();
+    renderEditor('students');
     const row = (await screen.findByText('Ana')).closest('tr') as HTMLElement;
     expect(await within(row).findByText('ana@school.edu')).toBeTruthy();
   });
@@ -366,14 +368,10 @@ describe('ClassEditorPage', () => {
 describe('School terms (21.3, 21.7)', () => {
   it('asks the teacher to tick every statement, including that the game is violent, before accepting', async () => {
     const calls = api(teacher, { ...record, consent: null });
-    renderEditor();
+    renderEditor('setup');
     const user = userEvent.setup();
-    expect(await screen.findByText('NOT ACCEPTED')).toBeTruthy();
+    expect(await screen.findByText('Not accepted yet.')).toBeTruthy();
     expect(screen.getByText(/the game is violent/i)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Start the match' })).toHaveProperty(
-      'disabled',
-      true,
-    );
     const accept = screen.getByRole('button', { name: 'Accept for my school' });
     expect(accept).toHaveProperty('disabled', true);
     const statements = within(screen.getByRole('group', { name: 'School terms' })).getAllByRole(
@@ -390,5 +388,34 @@ describe('School terms (21.3, 21.7)', () => {
       version: CONSENT_VERSION,
       accepted: CONSENT_STATEMENTS.map((s) => s.id),
     });
+  });
+});
+
+describe('Class overview (50.3)', () => {
+  it('cannot start the match before the terms are accepted, and says where to accept them', async () => {
+    api(teacher, { ...record, consent: null });
+    renderEditor();
+    expect(await screen.findByText('Accept the school terms in Setup first.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Start the match' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(screen.getByRole('link', { name: /Accept the school terms/ }).getAttribute('href')).toBe(
+      '/classes/7/setup',
+    );
+  });
+
+  it('shows six tabs, each with its own address', async () => {
+    api();
+    renderEditor();
+    const tabs = await screen.findByRole('navigation', { name: 'Class' });
+    expect(
+      within(tabs)
+        .getAllByRole('link')
+        .map((a) => a.textContent),
+    ).toEqual(['Overview', 'Students', 'Questions', 'Rounds', 'Learning', 'Setup']);
+    expect(within(tabs).getByRole('link', { name: 'Rounds' }).getAttribute('href')).toBe(
+      '/classes/7/rounds',
+    );
   });
 });

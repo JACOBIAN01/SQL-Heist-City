@@ -41,24 +41,22 @@ export function ClassLearningPage() {
   const a = data.data;
   return (
     <div className="stack">
-      <div className="row">
-        <h1>Learning</h1>
+      <div className="row" style={{ alignItems: 'center' }}>
+        <div className="segmented large" role="tablist" aria-label="Learning views">
+          {TABS.map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              className={tab === t ? 'active' : ''}
+              onClick={() => setTab(t)}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
         <span className="spacer" />
         <a href={`/api/classes/${id}/export.csv`}>Download profiles (CSV)</a>
-        <Link to={`/classes/${id}`}>← Class</Link>
-      </div>
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            className={tab === t ? 'active' : ''}
-            onClick={() => setTab(t)}
-          >
-            {t}
-          </button>
-        ))}
       </div>
       {tab === 'Profile' && (
         <div className="grid-2">

@@ -1,6 +1,6 @@
 import { useSection } from '../api/config';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, NavLink, Navigate, Route, Routes, useParams } from 'react-router';
 import {
   CONSENT_STATEMENTS,
   DEFAULT_DIALECT_SETTINGS,
@@ -36,6 +36,8 @@ import { useAssessments, useSaveAssessment } from '../api/analytics';
 import { useCustomHeists } from '../api/customHeists';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { useMe } from '../auth/useMe';
+import { PageHead } from '../components/PageHead';
+import { ClassLearningPage } from './ClassLearningPage';
 
 const USAGE_LABELS: Record<QuestionUsage, string> = {
   vault: 'Vault locks',
@@ -52,12 +54,163 @@ export function ClassEditorPage() {
   const cls = useClass(id);
   if (cls.isPending) return <p className="muted">Loading…</p>;
   if (cls.isError) return <ErrorMessage error={cls.error} />;
-  return <ClassEditor key={cls.data.id} record={cls.data} />;
+  return <ClassWorkspace key={cls.data.id} record={cls.data} />;
 }
 
-function ClassEditor({ record }: { record: ClassRecord }) {
-  const update = useUpdateClass(record.id);
+const CLASS_TABS = [
+  { to: '', label: 'Overview', end: true },
+  { to: 'students', label: 'Students' },
+  { to: 'questions', label: 'Questions' },
+  { to: 'rounds', label: 'Rounds' },
+  { to: 'learning', label: 'Learning' },
+  { to: 'setup', label: 'Setup' },
+];
+
+/**
+ * One class, six tabs (Phase 50.3): what a teacher does during a lesson (overview, students) apart
+ * from what they prepare once (questions, setup) and what they read afterwards (rounds, learning).
+ */
+function ClassWorkspace({ record }: { record: ClassRecord }) {
+  const base = `/classes/${record.id}`;
+  return (
+    <div className="stack">
+      <PageHead
+        back={{ to: '/classes', label: 'Classes' }}
+        title={record.name}
+        description={
+          <>
+            Students join with the code <span className="join-code">{record.code}</span>
+            {record.locked ? '; the room is locked to new students.' : '.'}
+          </>
+        }
+      />
+      <nav className="tabs" aria-label="Class">
+        {CLASS_TABS.map((t) => (
+          <NavLink key={t.label} to={t.to ? `${base}/${t.to}` : base} end={t.end ?? false}>
+            {t.label}
+          </NavLink>
+        ))}
+      </nav>
+      <Routes>
+        <Route index element={<Overview record={record} />} />
+        <Route
+          path="students"
+          element={
+            <div className="stack">
+              <Roster classId={record.id} />
+              {record.squadMode !== 'off' && <Squads classId={record.id} />}
+            </div>
+          }
+        />
+        <Route
+          path="questions"
+          element={
+            <div className="stack">
+              <QuestionRelease classId={record.id} />
+              <Assessments classId={record.id} />
+            </div>
+          }
+        />
+        <Route
+          path="rounds"
+          element={
+            <div className="stack">
+              <Rounds classId={record.id} />
+              <League classId={record.id} />
+            </div>
+          }
+        />
+        <Route path="learning" element={<ClassLearningPage />} />
+        <Route
+          path="setup"
+          element={
+            <div className="stack">
+              <SchoolTerms record={record} />
+              <ClassSetup record={record} />
+            </div>
+          }
+        />
+        <Route path="*" element={<Navigate to={base} replace />} />
+      </Routes>
+    </div>
+  );
+}
+
+/** Before and during a lesson: the room, the code, and whether the class is ready to play. */
+function Overview({ record }: { record: ClassRecord }) {
   const newCode = useNewCode(record.id);
+  const released = useClassQuestions(record.id);
+  const roster = useRoster(record.id);
+  const base = `/classes/${record.id}`;
+  const steps = [
+    {
+      done: consentIsCurrent(record.consent),
+      title: 'Accept the school terms',
+      detail: 'Needed once before students can join.',
+      to: `${base}/setup`,
+    },
+    {
+      done: (released.data?.length ?? 0) > 0,
+      title: 'Release questions',
+      detail: released.data?.length
+        ? `${released.data.length} released.`
+        : 'Without questions, vaults and rewards cannot be earned.',
+      to: `${base}/questions`,
+    },
+    {
+      done: (roster.data?.length ?? 0) > 0,
+      title: 'Students join with the code',
+      detail: roster.data?.length
+        ? `${roster.data.length} joined.`
+        : 'They sign in with Google and type the code.',
+      to: `${base}/students`,
+    },
+  ];
+  return (
+    <div className="grid-2">
+      <LiveRoom record={record} />
+      <div className="card stack">
+        <div className="card-head">
+          <h2>Ready to play</h2>
+        </div>
+        <ul className="todo">
+          {steps.map((s) => (
+            <li key={s.title}>
+              <Link to={s.to}>
+                <span className={`todo-mark${s.done ? ' done' : ''}`} aria-hidden="true" />
+                <span className="todo-text">
+                  <strong>
+                    {s.title}
+                    <span className="sr-only">{s.done ? ' (done)' : ' (to do)'}</span>
+                  </strong>
+                  <span>{s.detail}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className="row" style={{ alignItems: 'center' }}>
+          <span>
+            Join code <code className="join-code big">{record.code}</code>
+          </span>
+          <span className="spacer" />
+          <button
+            onClick={() =>
+              window.confirm('Make a new code? The old one stops working.') && newCode.mutate()
+            }
+          >
+            Make a new code
+          </button>
+        </div>
+        <ErrorMessage error={newCode.error} />
+      </div>
+    </div>
+  );
+}
+
+/** The class's choices: four that most classes change, the rest folded away. */
+function ClassSetup({ record }: { record: ClassRecord }) {
+  const update = useUpdateClass(record.id);
   const [name, setName] = useState(record.name);
   const [banks, setBanks] = useState(record.banksOpen);
   const [seed, setSeed] = useState(record.citySeed ?? '');
@@ -98,69 +251,14 @@ function ClassEditor({ record }: { record: ClassRecord }) {
     });
 
   return (
-    <div className="stack">
-      <div className="row">
-        <h1>{record.name}</h1>
-        <span className="spacer" />
-        <Link to={`/classes/${record.id}/learning`}>Learning &amp; profiles</Link>
-        <Link to="/classes">← All classes</Link>
+    <div className="card stack">
+      <div className="card-head">
+        <h2>Class setup</h2>
       </div>
-
-      <div className="card stack">
-        <h2>Join code</h2>
-        <p>
-          Students type <code className="join-code big">{record.code}</code> to join.
-        </p>
-        <div className="row">
-          <button
-            onClick={() =>
-              window.confirm('Make a new code? The old one stops working.') && newCode.mutate()
-            }
-          >
-            Make a new code
-          </button>
-        </div>
-        <ErrorMessage error={newCode.error} />
-      </div>
-
-      <div className="card stack">
-        <h2>Settings</h2>
+      <div className="grid-2">
         <label>
           Class name
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
-        </label>
-        <fieldset>
-          <legend>Banks open to the class</legend>
-          <p className="muted">
-            A closed bank stays on the map marked CLOSED. Its vault cannot be worked and the round
-            does not wait for it.
-          </p>
-          <div className="row">
-            {BANKS.map((tier) => (
-              <label key={tier} className="check">
-                <input
-                  type="checkbox"
-                  checked={banks.includes(tier)}
-                  onChange={(e) =>
-                    setBanks(
-                      e.target.checked ? [...banks, tier].sort() : banks.filter((b) => b !== tier),
-                    )
-                  }
-                />
-                Bank {tier}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <label>
-          SQL dialect the class learns (the game runs SQLite; others get notes in the pop-up)
-          <select value={dialect} onChange={(e) => setDialect(e.target.value)}>
-            {packNames.map(([id, pack]) => (
-              <option key={id} value={id}>
-                {pack.name}
-              </option>
-            ))}
-          </select>
         </label>
         <label>
           Game mode
@@ -171,78 +269,108 @@ function ClassEditor({ record }: { record: ClassRecord }) {
               </option>
             ))}
           </select>
-          <span className="muted">{allModes.find((m) => m.id === mode)?.description ?? ''}</span>
-        </label>
-        <fieldset>
-          <legend>Squads</legend>
-          <p className="muted">
-            Squads of 3 or 4 share their score: cash, kills and vault locks add up. Off plays as
-            individuals.
-          </p>
-          <div className="row">
-            <label>
-              How squads are formed
-              <select
-                value={squadMode}
-                onChange={(e) => setSquadMode(e.target.value as typeof squadMode)}
-              >
-                <option value="off">No squads</option>
-                <option value="teacher">I choose who is in which</option>
-                <option value="self">Students pick their own</option>
-                <option value="auto">Balanced by mastery</option>
-              </select>
-            </label>
-            <label>
-              Students per squad
-              <select value={squadSize} onChange={(e) => setSquadSize(Number(e.target.value))}>
-                <option value={3}>3</option>
-                <option value={4}>4</option>
-              </select>
-            </label>
-          </div>
-        </fieldset>
-        <label>
-          City seed (the same seed gives the same city; leave empty for the default)
-          <input value={seed} onChange={(e) => setSeed(e.target.value)} maxLength={64} />
+          <span className="hint">{allModes.find((m) => m.id === mode)?.description ?? ''}</span>
         </label>
         <label>
-          Round length in minutes (empty uses the game setting)
+          Round length in minutes
           <input
             type="number"
             min={1}
             max={120}
+            placeholder="Game default"
             value={minutes}
             onChange={(e) => setMinutes(e.target.value)}
           />
         </label>
-        <label>
-          Most students in the room (60–200)
-          <input
-            type="number"
-            min={60}
-            max={200}
-            value={cap}
-            onChange={(e) => setCap(Number(e.target.value))}
-          />
-        </label>
-        <ErrorMessage error={update.error} />
-        <div className="row">
-          <span className="spacer" />
-          {update.isSuccess && <span className="notice">Saved ✓</span>}
-          <button className="primary" disabled={update.isPending} onClick={save}>
-            Save settings
-          </button>
-        </div>
       </div>
-
-      <SchoolTerms record={record} />
-      <LiveRoom record={record} />
-      <QuestionRelease classId={record.id} />
-      <Assessments classId={record.id} />
-      {record.squadMode !== 'off' && <Squads classId={record.id} />}
-      <League classId={record.id} />
-      <Rounds classId={record.id} />
-      <Roster classId={record.id} />
+      <fieldset>
+        <legend>Banks open to the class</legend>
+        <p className="hint" style={{ marginBottom: 10 }}>
+          A closed bank stays on the map, marked closed; the round does not wait for it.
+        </p>
+        <div className="bank-picks">
+          {BANKS.map((tier) => (
+            <label key={tier}>
+              <input
+                type="checkbox"
+                checked={banks.includes(tier)}
+                onChange={(e) =>
+                  setBanks(
+                    e.target.checked ? [...banks, tier].sort() : banks.filter((b) => b !== tier),
+                  )
+                }
+              />
+              Bank {tier}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <details className="more">
+        <summary>More options</summary>
+        <div className="grid-2">
+          <label>
+            SQL dialect the class learns
+            <select value={dialect} onChange={(e) => setDialect(e.target.value)}>
+              {packNames.map(([id, pack]) => (
+                <option key={id} value={id}>
+                  {pack.name}
+                </option>
+              ))}
+            </select>
+            <span className="hint">
+              The game runs SQLite; other dialects get notes in the pop-up.
+            </span>
+          </label>
+          <label>
+            How squads are formed
+            <select
+              value={squadMode}
+              onChange={(e) => setSquadMode(e.target.value as typeof squadMode)}
+            >
+              <option value="off">No squads</option>
+              <option value="teacher">I choose who is in which</option>
+              <option value="self">Students pick their own</option>
+              <option value="auto">Balanced by mastery</option>
+            </select>
+            <span className="hint">A squad shares its cash, kills and vault locks.</span>
+          </label>
+          <label>
+            Students per squad
+            <select value={squadSize} onChange={(e) => setSquadSize(Number(e.target.value))}>
+              <option value={3}>3</option>
+              <option value={4}>4</option>
+            </select>
+          </label>
+          <label>
+            City seed
+            <input
+              value={seed}
+              placeholder="Default city"
+              onChange={(e) => setSeed(e.target.value)}
+              maxLength={64}
+            />
+            <span className="hint">The same seed always builds the same city.</span>
+          </label>
+          <label>
+            Most students in the room (60–200)
+            <input
+              type="number"
+              min={60}
+              max={200}
+              value={cap}
+              onChange={(e) => setCap(Number(e.target.value))}
+            />
+          </label>
+        </div>
+      </details>
+      <ErrorMessage error={update.error} />
+      <div className="row">
+        <span className="spacer" />
+        {update.isSuccess && <span className="notice">Saved ✓</span>}
+        <button className="primary" disabled={update.isPending} onClick={save}>
+          Save setup
+        </button>
+      </div>
     </div>
   );
 }
@@ -410,7 +538,7 @@ function SchoolTerms({ record }: { record: ClassRecord }) {
       <div className="card stack">
         <h2>School terms</h2>
         <p>
-          <span className="badge">ACCEPTED</span> on{' '}
+          <span className="badge ok">Accepted</span> on{' '}
           {new Date(record.consent?.at ?? '').toLocaleDateString()} (terms version{' '}
           {record.consent?.version}). Students can join and the match can start.
         </p>
@@ -424,9 +552,11 @@ function SchoolTerms({ record }: { record: ClassRecord }) {
   return (
     <div className="card stack" role="group" aria-label="School terms">
       <h2>School terms</h2>
-      <p>
-        <span className="badge">NOT ACCEPTED</span> Students cannot join this class and the match
-        cannot start until the school accepts the terms. Please read them and tick each one.
+      <p className="callout">
+        <span>
+          <strong>Not accepted yet.</strong> Students cannot join this class and the match cannot
+          start until the school accepts the terms. Read them and tick each one.
+        </span>
       </p>
       <p className="muted">
         <a href="/legal/privacy.html">Privacy Policy</a> · <a href="/legal/terms.html">Terms</a> ·{' '}
@@ -461,69 +591,75 @@ function SchoolTerms({ record }: { record: ClassRecord }) {
   );
 }
 
-/** Start and run the room: the teacher's word begins the match. */
+/** Start and run the room: the teacher's word begins the match. Drawn as the game's night. */
 function LiveRoom({ record }: { record: ClassRecord }) {
   const live = useLive(record.id);
   const command = useLiveCommand(record.id);
   const lock = useLockClass(record.id);
   const status = live.data?.status;
   const running = status?.state === 'live';
+  const termsOk = consentIsCurrent(record.consent);
+  const unreachable = live.data !== undefined && !live.data.connected;
   return (
-    <div className="card stack">
-      <h2>Room</h2>
-      {live.data && !live.data.connected && (
-        <p className="muted">
-          The admin cannot reach the game server, so the room cannot be run from here.
-        </p>
-      )}
-      <p>
-        {running ? (
-          <>
-            <span className="badge">LIVE</span> {status?.players ?? 0} of{' '}
-            {status?.maxPlayers ?? record.playerCap} students in the match.
-          </>
-        ) : (
-          <>
-            <span className="badge">NOT STARTED</span> Students who joined with the code are
-            waiting.
-          </>
-        )}
-      </p>
-      <div className="row">
-        {!running && (
-          <button
-            className="primary"
-            disabled={command.isPending || !consentIsCurrent(record.consent)}
-            title={consentIsCurrent(record.consent) ? undefined : 'Accept the school terms first'}
-            onClick={() => command.mutate({ action: 'start' })}
-          >
-            Start the match
-          </button>
-        )}
-        {running && (
-          <>
-            <button onClick={() => command.mutate({ action: 'end-round' })}>End this round</button>
-            <button onClick={() => command.mutate({ action: 'next-round' })}>
-              Start next round now
-            </button>
-            <button
-              className="danger"
-              onClick={() =>
-                window.confirm('Stop the match? Everyone is disconnected.') &&
-                command.mutate({ action: 'stop' })
-              }
-            >
-              Stop the match
-            </button>
-          </>
-        )}
-        <span className="spacer" />
-        <button disabled={lock.isPending} onClick={() => lock.mutate(!record.locked)}>
-          {record.locked ? 'Let new students join' : 'Lock the room to new students'}
-        </button>
+    <section className="night-card room-card" data-live={running} aria-label="Room">
+      <div className="night-sky" aria-hidden="true" />
+      <div className="night-strip">
+        {running && <span className="live-dot" aria-hidden="true" />}
+        <span>{running ? 'Live' : 'Room closed'}</span>
       </div>
-      <ErrorMessage error={command.error ?? lock.error ?? live.error} />
-    </div>
+      <div className="night-body">
+        <h3>
+          {running
+            ? `${status?.players ?? 0} of ${status?.maxPlayers ?? record.playerCap} students in the city`
+            : 'Open the room when the class is ready'}
+        </h3>
+        <p className="night-note">
+          {unreachable
+            ? 'The console cannot reach the game server, so the room cannot be run from here.'
+            : running
+              ? 'Rounds run on their own. End one early, or start the next without waiting.'
+              : termsOk
+                ? 'Students who joined with the code are waiting in the lobby.'
+                : 'Accept the school terms in Setup first.'}
+        </p>
+        <div className="night-actions">
+          {!running && (
+            <button
+              className="primary"
+              disabled={command.isPending || !termsOk || unreachable}
+              title={termsOk ? undefined : 'Accept the school terms first'}
+              onClick={() => command.mutate({ action: 'start' })}
+            >
+              Start the match
+            </button>
+          )}
+          {running && (
+            <>
+              <button onClick={() => command.mutate({ action: 'end-round' })}>
+                End this round
+              </button>
+              <button onClick={() => command.mutate({ action: 'next-round' })}>
+                Start next round now
+              </button>
+              <button
+                className="danger"
+                onClick={() =>
+                  window.confirm('Stop the match? Everyone is disconnected.') &&
+                  command.mutate({ action: 'stop' })
+                }
+              >
+                Stop the match
+              </button>
+            </>
+          )}
+          <span className="spacer" />
+          <button disabled={lock.isPending} onClick={() => lock.mutate(!record.locked)}>
+            {record.locked ? 'Let new students join' : 'Lock the room to new students'}
+          </button>
+        </div>
+        <ErrorMessage error={command.error ?? lock.error ?? live.error} />
+      </div>
+    </section>
   );
 }
 

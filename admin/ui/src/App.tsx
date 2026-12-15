@@ -6,7 +6,6 @@ import { Shell } from './layout/Shell';
 import { AuditPage } from './pages/AuditPage';
 import { BriefsPage } from './pages/BriefsPage';
 import { ClassEditorPage } from './pages/ClassEditorPage';
-import { ClassLearningPage } from './pages/ClassLearningPage';
 import { ClassesPage } from './pages/ClassesPage';
 import { ConceptsPage } from './pages/ConceptsPage';
 import { CustomHeistsPage } from './pages/CustomHeistsPage';
@@ -44,8 +43,7 @@ export function App() {
       <Route element={<Shell user={me.data} />}>
         <Route index element={<HomePage />} />
         <Route path="classes" element={<ClassesPage />} />
-        <Route path="classes/:id" element={<ClassEditorPage />} />
-        <Route path="classes/:id/learning" element={<ClassLearningPage />} />
+        <Route path="classes/:id/*" element={<ClassEditorPage />} />
         <Route path="classes/:id/students/:playerId" element={<StudentPage />} />
         <Route path="questions" element={<QuestionListPage />} />
         <Route path="questions/import" element={<ImportExportPage />} />
