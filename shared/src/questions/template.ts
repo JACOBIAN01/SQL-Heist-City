@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { bloomSchema, marksSchema, rcsbeSchema } from './analytics';
-import { SQL_TASKS, taskSchema } from './taskTypes';
+import { SQL_TASKS, taskSchema, type QuestionTask } from './taskTypes';
 import { themeSchema } from './themes';
 import { DIALECT_QUIRKS, detectQuirks, type DialectQuirk } from '../config/dialects';
 
@@ -122,6 +122,78 @@ export function placeholderNames(text: string): string[] {
   return [...text.matchAll(PLACEHOLDER_PATTERN)].map((m) => m[1] as string);
 }
 
+/**
+ * A per-student value in a program (Phase 52): `{{name}}`. Python writes `{x}` in f-strings, sets
+ * and dicts, so code takes the doubled form, which real Python almost never contains; only names
+ * in the question's params are placeholders.
+ */
+export const CODE_PLACEHOLDER_PATTERN = /\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}/g;
+
+export function codePlaceholderNames(code: string): string[] {
+  return [...code.matchAll(CODE_PLACEHOLDER_PATTERN)].map((m) => m[1] as string);
+}
+
+/** What makes a coding question whole (Phase 52), beyond the shape of its task. */
+function codeTaskIssues(
+  q: {
+    task: QuestionTask;
+    schema_sql: string;
+    data_gen: object;
+    reference_sql: string;
+    params: object;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (q.task.kind !== 'code') return;
+  if (
+    q.schema_sql.trim() !== '' ||
+    Object.keys(q.data_gen).length > 0 ||
+    q.reference_sql.trim() !== ''
+  )
+    ctx.addIssue({
+      code: 'custom',
+      path: ['task'],
+      message: 'a coding question has no tables or reference query',
+    });
+  const { tests } = q.task;
+  if (!tests.some((t) => t.sample))
+    ctx.addIssue({
+      code: 'custom',
+      path: ['task', 'tests'],
+      message: 'at least one test must be a sample, so Run has something to check',
+    });
+  if (!tests.some((t) => !t.sample))
+    ctx.addIssue({
+      code: 'custom',
+      path: ['task', 'tests'],
+      message: 'at least one test must be hidden, so a program cannot just print the samples',
+    });
+  for (const field of ['starter', 'solution'] as const)
+    for (const name of codePlaceholderNames(q.task[field]))
+      if (!(name in q.params))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['task', field],
+          message: `placeholder {{${name}}} has no matching entry in params`,
+        });
+  tests.forEach((test, i) => {
+    for (const name of placeholderNames(test.input))
+      if (!(name in q.params))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['task', 'tests', i, 'input'],
+          message: `placeholder {${name}} has no matching entry in params`,
+        });
+    if (test.output !== undefined && placeholderNames(test.input).length > 0)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['task', 'tests', i, 'output'],
+        message:
+          'an input that changes per student takes its output from the solution: leave output out',
+      });
+  });
+}
+
 export const questionTemplateSchema = z
   .object({
     slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'must be kebab-case'),
@@ -135,8 +207,9 @@ export const questionTemplateSchema = z
     /** Weight in marks; empty means the default for its tier. */
     marks: marksSchema.optional(),
     story_md: z.string().min(1),
-    schema_sql: z.string().min(1),
-    data_gen: z.record(identifier, tableSpecSchema),
+    /** The tables (SQL tasks); a coding question has none (Phase 52). */
+    schema_sql: z.string().default(''),
+    data_gen: z.record(identifier, tableSpecSchema).default({}),
     params: z.record(identifier, paramSpecSchema).default({}),
     /** What the task asks (default: write a query). */
     task: taskSchema.default({ kind: 'write' }),
@@ -155,6 +228,13 @@ export const questionTemplateSchema = z
     enabled: z.boolean().default(true),
   })
   .superRefine((q, ctx) => {
+    if (q.task.kind === 'code') codeTaskIssues(q, ctx);
+    else if (q.schema_sql.trim() === '')
+      ctx.addIssue({
+        code: 'custom',
+        path: ['schema_sql'],
+        message: 'a SQL question needs its tables (schema_sql)',
+      });
     if (SQL_TASKS.has(q.task.kind) && q.reference_sql.trim() === '')
       ctx.addIssue({
         code: 'custom',

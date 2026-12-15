@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { sampleQuestion } from './fixtures';
-import { placeholderNames, questionTemplateSchema, type QuestionTemplateInput } from './template';
+import { sampleCodeQuestion, sampleQuestion } from './fixtures';
+import {
+  codePlaceholderNames,
+  placeholderNames,
+  questionTemplateSchema,
+  type QuestionTemplateInput,
+} from './template';
 
 function parse(overrides: Partial<QuestionTemplateInput>) {
   return questionTemplateSchema.safeParse({ ...sampleQuestion, ...overrides });
@@ -72,5 +77,71 @@ describe('questionTemplateSchema', () => {
 describe('placeholderNames', () => {
   it('finds plain and |sql placeholders', () => {
     expect(placeholderNames('a {x} b {y|sql} {x}')).toEqual(['x', 'y', 'x']);
+  });
+});
+
+describe('coding questions (52.1)', () => {
+  const code = sampleCodeQuestion.task as Extract<QuestionTemplateInput['task'], { kind: 'code' }>;
+  const withCode = (over: Partial<typeof code>, top: Partial<QuestionTemplateInput> = {}) =>
+    questionTemplateSchema.safeParse({ ...sampleCodeQuestion, ...top, task: { ...code, ...over } });
+  const errors = (r: ReturnType<typeof withCode>) =>
+    r.success ? [] : r.error.issues.map((i) => i.message);
+
+  it('accepts a program with no tables, and fills its defaults', () => {
+    const q = questionTemplateSchema.parse(sampleCodeQuestion);
+    expect(q.schema_sql).toBe('');
+    expect(q.data_gen).toEqual({});
+    expect(q.task).toMatchObject({ kind: 'code', language: 'python', compare: 'lines' });
+    if (q.task.kind !== 'code') throw new Error('not a code task');
+    expect(q.task.tests.map((t) => t.sample)).toEqual([true, false, false]);
+  });
+
+  it('needs a sample test for Run and a hidden one so printing the samples is not enough', () => {
+    expect(errors(withCode({ tests: [{ input: '1' }, { input: '2' }] }))).toContain(
+      'at least one test must be a sample, so Run has something to check',
+    );
+    expect(
+      errors(
+        withCode({
+          tests: [
+            { input: '1', sample: true },
+            { input: '2', sample: true },
+          ],
+        }),
+      ),
+    ).toContain('at least one test must be hidden, so a program cannot just print the samples');
+  });
+
+  it('has no tables or reference query', () => {
+    expect(errors(withCode({}, { schema_sql: 'CREATE TABLE t(a INT);' }))).toContain(
+      'a coding question has no tables or reference query',
+    );
+  });
+
+  it('checks placeholders: {name} in test inputs, {{name}} in code, and leaves Python braces alone', () => {
+    expect(
+      errors(withCode({ tests: [{ input: '{nope}', sample: true }, { input: '1' }] })),
+    ).toContain('placeholder {nope} has no matching entry in params');
+    expect(errors(withCode({ solution: 'print({{nope}})' }))).toContain(
+      'placeholder {{nope}} has no matching entry in params',
+    );
+    expect(withCode({ solution: 'x = {1: 2}\nprint(f"{x}", {{limit}})' }).success).toBe(true);
+    expect(codePlaceholderNames('print(f"{a}", {{b}})')).toEqual(['b']);
+  });
+
+  it('takes the output of a test that changes per student from the solution', () => {
+    expect(
+      errors(
+        withCode({ tests: [{ input: '{limit}', output: '1', sample: true }, { input: '1' }] }),
+      ),
+    ).toContain(
+      'an input that changes per student takes its output from the solution: leave output out',
+    );
+  });
+
+  it('still needs tables for a SQL question', () => {
+    expect(messages(parse({ schema_sql: '' }))).toContain(
+      'a SQL question needs its tables (schema_sql)',
+    );
   });
 });

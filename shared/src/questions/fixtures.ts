@@ -29,3 +29,29 @@ export const sampleQuestion: QuestionTemplateInput = {
   reference_sql: 'SELECT name FROM employees WHERE dept = {dept|sql} AND salary > {min_salary};',
   hints: [{ text: 'Combine two conditions with AND.', cost: 0.05 }],
 };
+
+/** A coding question (Phase 52): count the vault codes above a limit that differs per student. */
+export const sampleCodeQuestion: QuestionTemplateInput = {
+  slug: 'count-big-codes',
+  tier: 1,
+  topic: ['loops'],
+  title: 'Count the Big Codes',
+  rcsbe: 'B',
+  bloom: 'apply',
+  story_md:
+    'The first line is how many vault codes follow; each later line is one code. Print how many codes are above **{limit}**.',
+  params: { limit: { kind: 'int', min: 40, max: 60, step: 5 } },
+  task: {
+    kind: 'code',
+    language: 'python',
+    starter: 'n = int(input())\ncodes = [int(input()) for _ in range(n)]\n',
+    solution:
+      'n = int(input())\ncodes = [int(input()) for _ in range(n)]\nprint(sum(1 for c in codes if c > {{limit}}))\n',
+    tests: [
+      { input: '3\n10\n99\n70', sample: true },
+      { input: '1\n{limit}' },
+      { input: '0', output: '0' },
+    ],
+  },
+  hints: [{ text: 'Count with a loop and an if.', cost: 0.05 }],
+};

@@ -274,6 +274,35 @@ class BriefTask implements TaskHandler {
   }
 }
 
+/**
+ * A program (Phase 52). Until the sealed runner exists (52.2, 52.3) it shows the samples but cannot
+ * grade; the question picker never draws a code question while no runner is set up.
+ */
+class CodeTask implements TaskHandler {
+  readonly kind: TaskKind = 'code';
+
+  async prepare(ctx: TaskContext): Promise<PreparedTask> {
+    const task = taskOf<'code'>(ctx);
+    return {
+      public: {
+        kind: 'code',
+        language: task.language,
+        starter: task.starter,
+        samples: task.tests
+          .filter((t) => t.sample && t.output !== undefined)
+          .map((t) => ({ input: t.input, output: t.output ?? '' })),
+      },
+      canRun: false,
+      hasExample: false,
+      oneGo: false,
+    };
+  }
+
+  async grade(): Promise<TaskGrade> {
+    return { status: 'unavailable', reason: 'Programs cannot be checked yet.' };
+  }
+}
+
 const HANDLERS: Readonly<Record<TaskKind, TaskHandler>> = {
   write: new WriteTask(),
   fix: new FixTask(),
@@ -282,6 +311,7 @@ const HANDLERS: Readonly<Record<TaskKind, TaskHandler>> = {
   choice: new ChoiceTask(),
   fill: new FillTask(),
   brief: new BriefTask(),
+  code: new CodeTask(),
 };
 
 export const taskHandler = (kind: TaskKind): TaskHandler => HANDLERS[kind];

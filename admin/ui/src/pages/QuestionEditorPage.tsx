@@ -44,6 +44,7 @@ const TASK_WORDS: Record<TaskKind, string> = {
   choice: 'Multiple choice',
   fill: 'Fill in the blanks',
   brief: 'Plan and justify (a written brief)',
+  code: 'Write a Python program',
 };
 
 function parses(json: string): boolean {
@@ -67,6 +68,7 @@ function taskKind(json: string): TaskKind {
 /** The task JSON with another kind; a plain query needs nothing else. */
 function withKind(json: string, kind: TaskKind): string {
   if (kind === 'write') return JSON.stringify({ kind: 'write' }, null, 2);
+  if (kind === 'code') return JSON.stringify(CODE_STARTER, null, 2);
   let rest: Record<string, unknown>;
   try {
     rest = JSON.parse(json) as Record<string, unknown>;
@@ -75,6 +77,18 @@ function withKind(json: string, kind: TaskKind): string {
   }
   return JSON.stringify({ ...rest, kind }, null, 2);
 }
+
+/** A program task that already validates, to edit from (Phase 52; its own steps come in 52.6). */
+const CODE_STARTER = {
+  kind: 'code',
+  language: 'python',
+  starter: 'n = int(input())\n',
+  solution: 'n = int(input())\nprint(n * 2)\n',
+  tests: [
+    { input: '3', output: '6', sample: true },
+    { input: '50', output: '100' },
+  ],
+};
 
 const slugify = (title: string) =>
   title

@@ -56,11 +56,37 @@ A question's `task` says what the student does (default `{"kind": "write"}`). Ea
 | `choice` | R, C, E | picks options (one go); a query, its result, error or plan can be shown | exact set per part, weighted; reward at `pass_share`, the profile gets the share | `show_sql`, `show`, `parts[]`, `pass_share` |
 | `fill` | R | fills `___` blanks (one go) | each blank against `accept[]`, ignoring case and spaces | `text_sql`, `blanks[]` |
 | `brief` | B | writes goal, done-condition and queries | handed in; a teacher marks it against `rubric[]` (17.11) | `rubric[]` |
+| `code` | B | writes a Python program that reads standard input and prints the answer (Phase 52) | printed output vs each test's expected output, in a sealed runner (52.3) | `language`, `starter`, `solution`, `tests[]`, `compare` |
 
 - `reference_sql` is required for SQL kinds and empty for the others. Choice/fill/brief have no worked example; choice/fill have no Run button.
 - Write tasks run in a writable sandbox (`mode: 'write'`): only the listed statements are allowed (no ATTACH, PRAGMA, triggers, transactions, schema-table writes); the check query then runs read-only.
 - One-go answers end the question: `answered` (part marks, no reward) or `submitted` (brief, counted once marked). The right options and accepted blanks never reach the client.
 - The QA gate fails a `fix`/`faster` question whose given query already passes.
+
+## Coding questions (Phase 52)
+A question whose task is `code` asks for a program instead of a query. It has no tables: `schema_sql`, `data_gen` and `reference_sql` stay empty. The story, tier, topics, RCSBE, hints, params and themes work as for SQL.
+
+```json
+"task": {
+  "kind": "code",
+  "language": "python",
+  "starter": "n = int(input())\n",
+  "solution": "n = int(input())\nprint(n * {{factor}})\n",
+  "tests": [
+    { "input": "3", "sample": true },
+    { "input": "{big}" },
+    { "input": "0", "output": "0" }
+  ],
+  "compare": "lines"
+}
+```
+- **Tests:** `input` is what the program reads; `output` is what it must print. Leave `output` out and it is what the solution prints for that input, worked out per student (52.4). At least one test is a `sample` (shown to the student and checked by Run) and at least one is hidden. At most 20.
+- **Per-student values:** `{name}` in the story and in test inputs, as in SQL questions. In `starter` and `solution` the placeholder is `{{name}}`, because Python uses single braces in f-strings, sets and dicts; only names in `params` are placeholders. A test whose input has a placeholder takes its output from the solution.
+- **Compare:** `lines` ignores trailing spaces on each line and trailing blank lines; `exact` compares byte for byte.
+- **Limits** (fixed, `shared/src/config/code.ts`): 2 s and 128 MB per test, 64 KB of output per test, 10 KB of code, 16 KB of input per test.
+- **What the student sees:** the story, the starter code and the sample tests with their expected output. The solution, the hidden tests and their expected output stay on the server.
+- **Until a runner is set up** (52.2), the question picker never draws a coding question, so a reward can always be earned with SQL.
+- Import and export carry the task in JSON, and in CSV as a JSON `task` cell.
 
 ## Tiers
 | Tier | Level | Topics |

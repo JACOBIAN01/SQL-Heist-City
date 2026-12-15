@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { SqlCell } from '../challenges/types';
+import { CODE_COMPARE_MODES, CODE_LANGUAGES, CODE_LIMITS, type CodeLanguage } from '../config/code';
 
 /**
  * What a question asks the student to do (Phase 17, docs/RCBSE.md §10). Write is
@@ -13,6 +14,7 @@ export const TASK_KINDS = [
   'choice',
   'fill',
   'brief',
+  'code',
 ] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 
@@ -20,6 +22,19 @@ export type TaskKind = (typeof TASK_KINDS)[number];
 export const SQL_TASKS: ReadonlySet<TaskKind> = new Set(['write', 'fix', 'faster', 'write_db']);
 
 const md = z.string().min(1).max(4000);
+
+/**
+ * One test of a coding question (Phase 52): what the program reads on standard input and what it
+ * must print. Without `output`, the expected output is what the question's solution prints for
+ * that input (52.4), so an input may hold `{param}` placeholders that differ per student.
+ * A sample test is shown to the student and checked by Run; the rest stay on the server.
+ */
+export const codeTestSchema = z.object({
+  input: z.string().max(CODE_LIMITS.inputBytes).default(''),
+  output: z.string().max(CODE_LIMITS.outputBytes).optional(),
+  sample: z.boolean().default(false),
+});
+export type CodeTest = z.infer<typeof codeTestSchema>;
 
 const choiceOption = z.object({
   id: z.string().regex(/^[a-z0-9_-]{1,20}$/),
@@ -91,6 +106,19 @@ export const taskSchema = z.discriminatedUnion('kind', [
       .min(1)
       .max(10),
   }),
+  /**
+   * B (Phase 52): a program. The student writes code in `language` that reads standard input and
+   * prints the answer; it is run on every test in a sealed runner, never in the game server.
+   * `starter` is put in the editor; `solution` never leaves the server.
+   */
+  z.object({
+    kind: z.literal('code'),
+    language: z.enum(CODE_LANGUAGES).default('python'),
+    starter: z.string().max(CODE_LIMITS.codeBytes).default(''),
+    solution: z.string().min(1).max(CODE_LIMITS.codeBytes),
+    tests: z.array(codeTestSchema).min(2).max(CODE_LIMITS.tests),
+    compare: z.enum(CODE_COMPARE_MODES).default('lines'),
+  }),
 ]);
 
 export type QuestionTask = z.infer<typeof taskSchema>;
@@ -138,6 +166,14 @@ export type PublicTask =
   | {
       readonly kind: 'brief';
       readonly rubric: readonly { readonly criterion: string; readonly marks: number }[];
+    }
+  | {
+      readonly kind: 'code';
+      readonly language: CodeLanguage;
+      /** What the editor starts with. */
+      readonly starter: string;
+      /** The sample tests, with this student's inputs and the output they expect. */
+      readonly samples: readonly { readonly input: string; readonly output: string }[];
     };
 
 /** Normalises a typed blank: case, spaces and a trailing semicolon do not matter. */

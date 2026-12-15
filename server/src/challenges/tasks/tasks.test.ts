@@ -4,9 +4,10 @@ import {
   emptyTotals,
   DEFAULT_ANALYTICS_SETTINGS,
   questionTemplateSchema,
+  SeededRng,
   type ItemRecord,
 } from '@heist/shared';
-import { sampleQuestion } from '@heist/shared/fixtures';
+import { sampleCodeQuestion, sampleQuestion } from '@heist/shared/fixtures';
 import { StaticSettings } from '../../config/SettingsReader';
 import { InMemoryQuestionRepository } from '../../questions/InMemoryQuestionRepository';
 import { Grader } from '../../sql/Grader';
@@ -15,6 +16,7 @@ import { builtInDatasets } from '../../variants/datasets';
 import { VariantBuilder } from '../../variants/VariantBuilder';
 import { ChallengeService } from '../ChallengeService';
 import { QuestionSelector } from '../QuestionSelector';
+import { taskHandler } from './handlers';
 
 const fixed = {
   schema_sql:
@@ -358,5 +360,45 @@ describe('task kinds', () => {
     expect(run.ok).toBe(true);
     expect(submit).toMatchObject({ status: 'rejected', reason: 'rate_limited' });
     expect(other.status).toBe('correct');
+  });
+});
+
+describe('coding questions before the runner (52.1)', () => {
+  const code = () => {
+    const repo = new InMemoryQuestionRepository();
+    repo.create(questionTemplateSchema.parse(sampleCodeQuestion), null);
+    return repo;
+  };
+
+  it('are never drawn while nothing can run them', () => {
+    const selector = new QuestionSelector(code());
+    expect(
+      selector.select('p', 'heal:small', { min: 1, max: 5 }, new SeededRng('x')),
+    ).toBeUndefined();
+  });
+
+  it('are drawn once a runner says it can grade them', () => {
+    const selector = new QuestionSelector(code(), () => true);
+    expect(
+      selector.select('p', 'heal:small', { min: 1, max: 5 }, new SeededRng('x'))?.template.task
+        .kind,
+    ).toBe('code');
+  });
+
+  it('show the starter and the samples, never the solution or the hidden tests', async () => {
+    const template = questionTemplateSchema.parse(sampleCodeQuestion);
+    const prepared = await taskHandler('code').prepare({
+      template,
+      variant: new VariantBuilder(builtInDatasets).build(template, 'seed'),
+      grader: new Grader(new InProcessSandboxRunner()),
+    });
+    expect(prepared.public).toEqual({
+      kind: 'code',
+      language: 'python',
+      starter: 'n = int(input())\ncodes = [int(input()) for _ in range(n)]\n',
+      samples: [],
+    });
+    expect(JSON.stringify(prepared.public)).not.toContain('print(');
+    expect(prepared.canRun).toBe(false);
   });
 });

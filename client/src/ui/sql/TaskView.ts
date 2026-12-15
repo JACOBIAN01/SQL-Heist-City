@@ -75,6 +75,14 @@ export function taskView(task: PublicTask, onAnswerChange: () => void = () => {}
       return fillView(task, onAnswerChange);
     case 'brief':
       return briefView(task, onAnswerChange);
+    case 'code':
+      // The game never hands out a program before its pop-up exists (Phase 52.5).
+      return {
+        element: section('A program', note('This game cannot open programs yet.')),
+        formAnswer: true,
+        usesEditor: false,
+        answer: () => ({}),
+      };
   }
 }
 

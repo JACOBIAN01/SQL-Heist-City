@@ -8,6 +8,7 @@ import type { QuestionReader, StoredQuestion } from '../questions/QuestionReposi
  *    then the cycle restarts (avoiding the question they just had).
  * 3. If a tier range has no questions (e.g. a teacher disabled them all), widen
  *    one tier at a time so the game never dead-ends.
+ * 4. Never a kind of task that cannot be graded now (a program while no runner is set up).
  *
  * One selector lives per match; its history dies with the match.
  */
@@ -16,7 +17,14 @@ export class QuestionSelector {
   private readonly used = new Map<string, Set<number>>();
   private readonly last = new Map<string, number>();
 
-  constructor(private readonly questions: QuestionReader) {}
+  /**
+   * `runnable`: whether a kind of task can be graded right now. A coding question needs the sealed
+   * runner (Phase 52); without one it is never drawn, so a reward can always be earned another way.
+   */
+  constructor(
+    private readonly questions: QuestionReader,
+    private readonly runnable: (kind: TaskKind) => boolean = (kind) => kind !== 'code',
+  ) {}
 
   /**
    * `allowed`: only these question ids may be chosen (a class's released set). An
@@ -105,6 +113,7 @@ export class QuestionSelector {
           tierMax: Math.min(MAX_TIER, tiers.max + widen),
         })
         .filter((q) => !allowed || allowed.has(q.id))
+        .filter((q) => this.runnable(q.template.task.kind))
         .filter((q) => !kinds || kinds.has(q.template.task.kind));
       if (found.length > 0) return found;
     }
