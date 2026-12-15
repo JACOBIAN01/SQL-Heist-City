@@ -52,7 +52,7 @@ export class JsonQuestionFormat implements QuestionFormat {
 
 /**
  * Spreadsheet-friendly: one row per question. Nested parts (data_gen, params,
- * hints, compare) are JSON inside their cell, so CSV round-trips losslessly.
+ * hints, compare, task) are JSON inside their cell, so CSV round-trips losslessly.
  */
 const CSV_COLUMNS = [
   'slug',
@@ -72,10 +72,12 @@ const CSV_COLUMNS = [
   'data_gen',
   'params',
   'hints',
+  'task',
 ] as const;
 
 type CsvColumn = (typeof CSV_COLUMNS)[number];
-const JSON_COLUMNS = new Set<CsvColumn>(['compare', 'data_gen', 'params', 'hints']);
+// `task` holds what a non-query question asks (choices, blanks, a program and its tests).
+const JSON_COLUMNS = new Set<CsvColumn>(['compare', 'data_gen', 'params', 'hints', 'task']);
 const BOOL_COLUMNS = new Set<CsvColumn>(['enabled', 'order_matters', 'allow_empty']);
 
 export class CsvQuestionFormat implements QuestionFormat {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { questionTemplateSchema, type ImportReport, type QuestionDetail } from '@heist/shared';
-import { sampleQuestion } from '@heist/shared/fixtures';
+import { sampleCodeQuestion, sampleQuestion } from '@heist/shared/fixtures';
 import { startAdmin } from '../../testing/harness';
 
 type Harness = Awaited<ReturnType<typeof startAdmin>>;
@@ -113,6 +113,30 @@ describe('export → import round trip', () => {
       expect(res.body.report.counts.created).toBe(2);
       const imported = await fresh.get<{ question: QuestionDetail }>('/api/questions/1');
       expect(imported.body.question.template).toEqual(questionTemplateSchema.parse(tricky));
+    });
+  }
+});
+
+describe('coding questions in files (52.1)', () => {
+  for (const format of ['json', 'csv'] as const) {
+    it(`a program and its tests survive ${format} export and import`, async () => {
+      const client = await login();
+      expect((await client.post('/api/questions', sampleCodeQuestion)).status).toBe(201);
+      const exported = await client.get<string>(`/api/questions/export?format=${format}`);
+      await h?.close();
+      const fresh = await login();
+      const body = exported.body as unknown;
+      const res = await fresh.request<Report>(
+        'POST',
+        '/api/questions/import',
+        typeof body === 'string' ? body : JSON.stringify(body),
+        { 'content-type': format === 'csv' ? 'text/csv' : 'application/json' },
+      );
+      expect(res.body.report.counts.created).toBe(1);
+      const imported = await fresh.get<{ question: QuestionDetail }>('/api/questions/1');
+      expect(imported.body.question.template).toEqual(
+        questionTemplateSchema.parse(sampleCodeQuestion),
+      );
     });
   }
 });
