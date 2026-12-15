@@ -1,15 +1,87 @@
-import { useEffect, useState } from 'react';
-import { BLOOM_LEVELS, BLOOM_NAMES, RCSBE_DIMENSIONS, RCSBE_NAMES } from '@heist/shared';
+import { useEffect, useRef, useState } from 'react';
+import {
+  BLOOM_LEVELS,
+  BLOOM_NAMES,
+  RCSBE_DIMENSIONS,
+  RCSBE_NAMES,
+  SQL_TASKS,
+  TASK_KINDS,
+  type TaskKind,
+} from '@heist/shared';
 import { useNavigate, useParams } from 'react-router';
 import { useDeleteQuestion, useQuestion, useSaveQuestion } from '../api/questions';
 import { useMe } from '../auth/useMe';
 import { CodeEditor } from '../components/CodeEditor';
 import { ErrorMessage } from '../components/ErrorMessage';
+import { PageHead } from '../components/PageHead';
 import { STARTER_TEMPLATE, fromDraft, toDraft, type Draft } from '../questions/draft';
 import { PreviewPanel } from '../questions/PreviewPanel';
 import { VersionsPanel } from '../questions/VersionsPanel';
 
 type Tab = 'edit' | 'preview' | 'versions';
+type Step = 'story' | 'tables' | 'answer';
+
+/** Writing a question in three steps (Phase 50.4); every field stays where it was in the file. */
+const STEPS: readonly { readonly id: Step; readonly label: string; readonly detail: string }[] = [
+  { id: 'story', label: 'Story', detail: 'What the student reads and does' },
+  { id: 'tables', label: 'Tables and data', detail: 'What their query runs on' },
+  { id: 'answer', label: 'Answer', detail: 'What a right answer returns' },
+];
+
+const TIER_WORDS: Record<number, string> = {
+  1: '(first steps)',
+  2: '(joins and groups)',
+  3: '(several steps)',
+  4: '(window and case)',
+  5: '(hardest)',
+};
+
+const TASK_WORDS: Record<TaskKind, string> = {
+  write: 'Write a query',
+  fix: 'Fix a broken query',
+  faster: 'Make a slow query faster',
+  write_db: 'Change the data',
+  choice: 'Multiple choice',
+  fill: 'Fill in the blanks',
+  brief: 'Plan and justify (a written brief)',
+};
+
+function parses(json: string): boolean {
+  try {
+    JSON.parse(json);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function taskKind(json: string): TaskKind {
+  try {
+    const kind = (JSON.parse(json) as { kind?: unknown }).kind;
+    return (TASK_KINDS as readonly unknown[]).includes(kind) ? (kind as TaskKind) : 'write';
+  } catch {
+    return 'write';
+  }
+}
+
+/** The task JSON with another kind; a plain query needs nothing else. */
+function withKind(json: string, kind: TaskKind): string {
+  if (kind === 'write') return JSON.stringify({ kind: 'write' }, null, 2);
+  let rest: Record<string, unknown>;
+  try {
+    rest = JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    rest = {};
+  }
+  return JSON.stringify({ ...rest, kind }, null, 2);
+}
+
+const slugify = (title: string) =>
+  title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60) || 'new-question';
 
 export function QuestionEditorPage() {
   const params = useParams();
@@ -22,6 +94,9 @@ export function QuestionEditorPage() {
   const remove = useDeleteQuestion();
   const [draft, setDraft] = useState<Draft | null>(isNew ? toDraft(STARTER_TEMPLATE) : null);
   const [tab, setTab] = useState<Tab>('edit');
+  const [step, setStep] = useState<Step>('story');
+  // A new question's slug follows its title until someone types one.
+  const slugTouched = useRef(!isNew);
   const [localErrors, setLocalErrors] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
 
@@ -38,6 +113,10 @@ export function QuestionEditorPage() {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setSaved(false);
     setDraft({ ...draft, [key]: value });
+  };
+  const setTitle = (title: string) => {
+    setSaved(false);
+    setDraft({ ...draft, title, ...(slugTouched.current ? {} : { slug: slugify(title) }) });
   };
 
   function onSave() {
@@ -64,23 +143,46 @@ export function QuestionEditorPage() {
   }
 
   const built = fromDraft(draft);
+  const kind = taskKind(draft.task);
+  const done: Record<Step, boolean> = {
+    story: draft.title.trim() !== '' && draft.story_md.trim() !== '',
+    tables: draft.schema_sql.trim() !== '' && parses(draft.data_gen),
+    answer: draft.reference_sql.trim() !== '' || !SQL_TASKS.has(kind),
+  };
+  const next = STEPS[STEPS.findIndex((x) => x.id === step) + 1];
 
   return (
     <div className="stack">
-      <div className="row">
-        <h1>{isNew ? 'New question' : draft.title}</h1>
-        {loaded && <span className="badge">v{loaded.version}</span>}
-        <span className="spacer" />
-        {saved && <span className="notice">Saved ✓</span>}
-        {me.data?.role === 'admin' && !isNew && (
-          <button className="danger" onClick={onDelete} disabled={remove.isPending}>
-            Delete
-          </button>
-        )}
-        <button className="primary" onClick={onSave} disabled={save.isPending}>
-          {save.isPending ? 'Validating & saving…' : 'Save'}
-        </button>
-      </div>
+      <PageHead
+        back={{ to: '/questions', label: 'Questions' }}
+        title={isNew ? 'New question' : draft.title}
+        description={
+          isNew
+            ? 'Three steps: the story, the tables it runs on, and the answer that grades it.'
+            : `Tier ${draft.tier}${loaded ? `, version ${loaded.version}` : ''}. Every save is checked against five sets of generated data.`
+        }
+        actions={
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={draft.enabled}
+                onChange={(e) => set('enabled', e.target.checked)}
+              />
+              Live in the game
+            </label>
+            {me.data?.role === 'admin' && !isNew && (
+              <button className="danger" onClick={onDelete} disabled={remove.isPending}>
+                Delete
+              </button>
+            )}
+            <button className="primary" onClick={onSave} disabled={save.isPending}>
+              {save.isPending ? 'Checking and saving…' : 'Save'}
+            </button>
+          </>
+        }
+      />
+      {saved && <p className="notice">Saved ✓</p>}
 
       {localErrors.length > 0 && (
         <div className="error" role="alert">
@@ -102,134 +204,111 @@ export function QuestionEditorPage() {
             className={tab === t ? 'active' : ''}
             onClick={() => setTab(t)}
           >
-            {t === 'edit' ? 'Edit' : t === 'preview' ? 'Preview & test' : 'Versions'}
+            {t === 'edit' ? 'Write' : t === 'preview' ? 'Try it' : 'History'}
           </button>
         ))}
       </div>
 
       {tab === 'edit' && (
         <div className="stack">
-          <div className="grid-2">
+          <nav className="steps" aria-label="Steps">
+            {STEPS.map((x, n) => (
+              <button
+                key={x.id}
+                type="button"
+                aria-current={step === x.id ? 'step' : undefined}
+                onClick={() => setStep(x.id)}
+              >
+                <span className="step-n" aria-hidden="true">
+                  {done[x.id] ? '✓' : n + 1}
+                </span>
+                <span className="step-text">
+                  {x.label}
+                  <span>{x.detail}</span>
+                </span>
+              </button>
+            ))}
+          </nav>
+
+          {step === 'story' && (
             <div className="card stack">
+              <div className="grid-2">
+                <label>
+                  Title
+                  <input value={draft.title} onChange={(e) => setTitle(e.target.value)} />
+                </label>
+                <div className="row" style={{ flexWrap: 'nowrap' }}>
+                  <label>
+                    Tier
+                    <select
+                      value={draft.tier}
+                      onChange={(e) => set('tier', Number(e.target.value))}
+                    >
+                      {[1, 2, 3, 4, 5].map((t) => (
+                        <option key={t} value={t}>
+                          {t} {TIER_WORDS[t]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label style={{ flex: 1 }}>
+                    Topics
+                    <input
+                      value={draft.topics}
+                      placeholder="joins, group-by"
+                      onChange={(e) => set('topics', e.target.value)}
+                    />
+                  </label>
+                </div>
+              </div>
               <label>
-                Title
-                <input value={draft.title} onChange={(e) => set('title', e.target.value)} />
+                What the student does
+                <select
+                  aria-label="Task kind"
+                  value={kind}
+                  onChange={(e) => set('task', withKind(draft.task, e.target.value as TaskKind))}
+                >
+                  {TASK_KINDS.map((k) => (
+                    <option key={k} value={k}>
+                      {TASK_WORDS[k]}
+                    </option>
+                  ))}
+                </select>
               </label>
+              {kind !== 'write' && (
+                <div className="stack tight">
+                  <strong>Details of this task</strong>
+                  <p className="hint">
+                    What a {TASK_WORDS[kind].toLowerCase()} task needs (see docs/questions.md,
+                    &quot;Question types&quot;).
+                  </p>
+                  <CodeEditor
+                    label="task JSON"
+                    language="json"
+                    value={draft.task}
+                    onChange={(v) => set('task', v)}
+                    minLines={6}
+                  />
+                </div>
+              )}
               <label>
-                Slug
-                <input value={draft.slug} onChange={(e) => set('slug', e.target.value)} />
-              </label>
-              <div className="row">
-                <label>
-                  Tier
-                  <select value={draft.tier} onChange={(e) => set('tier', Number(e.target.value))}>
-                    {[1, 2, 3, 4, 5].map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label style={{ flex: 1 }}>
-                  Topics (comma-separated)
-                  <input value={draft.topics} onChange={(e) => set('topics', e.target.value)} />
-                </label>
-              </div>
-              <div className="row">
-                <label>
-                  What it measures (RCSBE)
-                  <select
-                    aria-label="RCSBE dimension"
-                    value={draft.rcsbe}
-                    onChange={(e) => set('rcsbe', e.target.value as Draft['rcsbe'])}
-                  >
-                    {RCSBE_DIMENSIONS.map((d) => (
-                      <option key={d} value={d}>
-                        {d} · {RCSBE_NAMES[d]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Bloom level
-                  <select
-                    aria-label="Bloom level"
-                    value={draft.bloom}
-                    onChange={(e) => set('bloom', e.target.value as Draft['bloom'])}
-                  >
-                    {BLOOM_LEVELS.map((b) => (
-                      <option key={b} value={b}>
-                        {BLOOM_NAMES[b]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Marks (empty = default for the tier)
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    aria-label="Marks"
-                    value={draft.marks}
-                    onChange={(e) => set('marks', e.target.value)}
-                  />
-                </label>
-              </div>
-              <div className="row">
-                <label className="inline">
-                  <input
-                    type="checkbox"
-                    checked={draft.enabled}
-                    onChange={(e) => set('enabled', e.target.checked)}
-                  />
-                  Enabled in game
-                </label>
-                <label className="inline">
-                  <input
-                    type="checkbox"
-                    checked={draft.order_matters}
-                    onChange={(e) => set('order_matters', e.target.checked)}
-                  />
-                  Row order matters
-                </label>
-                <label className="inline">
-                  <input
-                    type="checkbox"
-                    checked={draft.allow_empty}
-                    onChange={(e) => set('allow_empty', e.target.checked)}
-                  />
-                  Empty answer allowed
-                </label>
-                <label className="inline">
-                  <input
-                    type="checkbox"
-                    checked={draft.compare_names}
-                    onChange={(e) => set('compare_names', e.target.checked)}
-                  />
-                  Column names must match
-                </label>
-                <label className="inline">
-                  <input
-                    type="checkbox"
-                    checked={draft.compare_case}
-                    onChange={(e) => set('compare_case', e.target.checked)}
-                  />
-                  Case-sensitive text
-                </label>
-              </div>
-            </div>
-            <div className="card stack">
-              <label>
-                Story (Markdown; use {'{param}'} placeholders)
+                Story
+                <span className="hint">
+                  What the student reads, in Markdown. Write {'{name}'} for a number or word that
+                  changes for every student (step 2).
+                </span>
                 <textarea
                   rows={6}
                   value={draft.story_md}
                   onChange={(e) => set('story_md', e.target.value)}
                 />
               </label>
-              <div className="stack">
+              <div className="stack tight">
                 <strong>Hints</strong>
+                <span className="hint">
+                  Shown one at a time, in this order. The number is the share of the reward a hint
+                  costs (0.05 is 5%).
+                </span>
                 {draft.hints.map((h, i) => (
                   <div className="row" key={i}>
                     <input
@@ -277,76 +356,188 @@ export function QuestionEditorPage() {
                   </button>
                 </div>
               </div>
+              <details className="more">
+                <summary>More options</summary>
+                <div className="stack">
+                  <div className="grid-2">
+                    <label>
+                      Slug
+                      <input
+                        value={draft.slug}
+                        onChange={(e) => {
+                          slugTouched.current = true;
+                          set('slug', e.target.value);
+                        }}
+                      />
+                      <span className="hint">The question&apos;s name in files and links.</span>
+                    </label>
+                    <label>
+                      Marks
+                      <input
+                        type="number"
+                        min={1}
+                        max={20}
+                        aria-label="Marks"
+                        placeholder="Default for the tier"
+                        value={draft.marks}
+                        onChange={(e) => set('marks', e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      What it measures (RCSBE)
+                      <select
+                        aria-label="RCSBE dimension"
+                        value={draft.rcsbe}
+                        onChange={(e) => set('rcsbe', e.target.value as Draft['rcsbe'])}
+                      >
+                        {RCSBE_DIMENSIONS.map((d) => (
+                          <option key={d} value={d}>
+                            {RCSBE_NAMES[d]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Bloom level
+                      <select
+                        aria-label="Bloom level"
+                        value={draft.bloom}
+                        onChange={(e) => set('bloom', e.target.value as Draft['bloom'])}
+                      >
+                        {BLOOM_LEVELS.map((b) => (
+                          <option key={b} value={b}>
+                            {BLOOM_NAMES[b]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="stack tight">
+                    <strong>Story themes</strong>
+                    <span className="hint">
+                      Each student gets the plain question or one of these: tables, columns and
+                      words renamed, the same grading. {'[]'} for none.
+                    </span>
+                    <CodeEditor
+                      label="themes JSON"
+                      language="json"
+                      value={draft.themes}
+                      onChange={(v) => set('themes', v)}
+                      minLines={4}
+                    />
+                  </div>
+                </div>
+              </details>
             </div>
-          </div>
+          )}
 
-          <div className="grid-2">
-            <div className="stack">
-              <strong>Schema (CREATE TABLE …)</strong>
-              <CodeEditor
-                label="Schema SQL"
-                language="sql"
-                value={draft.schema_sql}
-                onChange={(v) => set('schema_sql', v)}
-              />
+          {step === 'tables' && (
+            <div className="card stack">
+              <div className="stack tight">
+                <strong>Tables</strong>
+                <span className="hint">
+                  The CREATE TABLE statements of the student&apos;s database.
+                </span>
+                <CodeEditor
+                  label="Schema SQL"
+                  language="sql"
+                  value={draft.schema_sql}
+                  onChange={(v) => set('schema_sql', v)}
+                />
+              </div>
+              <div className="grid-2">
+                <div className="stack tight">
+                  <strong>Rows</strong>
+                  <span className="hint">
+                    How many rows each table gets and how each column is filled, so every student
+                    gets different data. Try it shows what comes out.
+                  </span>
+                  <CodeEditor
+                    label="data_gen JSON"
+                    language="json"
+                    value={draft.data_gen}
+                    onChange={(v) => set('data_gen', v)}
+                    minLines={10}
+                  />
+                </div>
+                <div className="stack tight">
+                  <strong>Values that change per student</strong>
+                  <span className="hint">
+                    Each one fills its {'{name}'} in the story and the answer.
+                  </span>
+                  <CodeEditor
+                    label="params JSON"
+                    language="json"
+                    value={draft.params}
+                    onChange={(v) => set('params', v)}
+                    minLines={10}
+                  />
+                </div>
+              </div>
             </div>
-            <div className="stack">
-              <strong>Reference answer (never shown to players)</strong>
-              <CodeEditor
-                label="Reference SQL"
-                language="sql"
-                value={draft.reference_sql}
-                onChange={(v) => set('reference_sql', v)}
-              />
+          )}
+
+          {step === 'answer' && (
+            <div className="card stack">
+              <div className="stack tight">
+                <strong>Reference answer</strong>
+                <span className="hint">
+                  Never shown to students. Their result is compared with what this query returns.
+                </span>
+                <CodeEditor
+                  label="Reference SQL"
+                  language="sql"
+                  value={draft.reference_sql}
+                  onChange={(v) => set('reference_sql', v)}
+                />
+              </div>
+              <fieldset>
+                <legend>How strictly answers are compared</legend>
+                <div className="bank-picks">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={draft.order_matters}
+                      onChange={(e) => set('order_matters', e.target.checked)}
+                    />
+                    Row order matters
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={draft.compare_names}
+                      onChange={(e) => set('compare_names', e.target.checked)}
+                    />
+                    Column names must match
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={draft.compare_case}
+                      onChange={(e) => set('compare_case', e.target.checked)}
+                    />
+                    Case-sensitive text
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={draft.allow_empty}
+                      onChange={(e) => set('allow_empty', e.target.checked)}
+                    />
+                    An empty result can be right
+                  </label>
+                </div>
+              </fieldset>
             </div>
-            <div className="stack">
-              <strong>Generated data (data_gen)</strong>
-              <CodeEditor
-                label="data_gen JSON"
-                language="json"
-                value={draft.data_gen}
-                onChange={(v) => set('data_gen', v)}
-                minLines={10}
-              />
-            </div>
-            <div className="stack">
-              <strong>Parameters (params)</strong>
-              <CodeEditor
-                label="params JSON"
-                language="json"
-                value={draft.params}
-                onChange={(v) => set('params', v)}
-                minLines={10}
-              />
-            </div>
-            <div className="stack">
-              <strong>Task (what the student does)</strong>
-              <p className="muted">
-                {'{"kind":"write"}'} for a query. Other kinds: fix, faster, write_db, choice, fill,
-                brief (see docs/questions.md, &quot;Question types&quot;).
-              </p>
-              <CodeEditor
-                label="task JSON"
-                language="json"
-                value={draft.task}
-                onChange={(v) => set('task', v)}
-                minLines={6}
-              />
-            </div>
-            <div className="stack">
-              <strong>Story themes</strong>
-              <p className="muted">
-                Each player gets the plain question or one of these: tables, columns and words
-                renamed, the same grading. {'[]'} for none.
-              </p>
-              <CodeEditor
-                label="themes JSON"
-                language="json"
-                value={draft.themes}
-                onChange={(v) => set('themes', v)}
-                minLines={4}
-              />
-            </div>
+          )}
+
+          <div className="row">
+            <span className="spacer" />
+            {next ? (
+              <button onClick={() => setStep(next.id)}>Next: {next.label.toLowerCase()}</button>
+            ) : (
+              <button onClick={() => setTab('preview')}>Try it as a student</button>
+            )}
           </div>
         </div>
       )}

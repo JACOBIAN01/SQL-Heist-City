@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { questionTemplateSchema } from '@heist/shared';
@@ -93,5 +93,60 @@ describe('QuestionEditorPage', () => {
     await screen.findByText('Saved ✓');
     const post = calls.find((c) => c.method === 'POST');
     expect(questionTemplateSchema.safeParse(post?.body).success).toBe(true);
+  });
+
+  it('writes a question in three steps, each holding its own fields (50.4)', async () => {
+    fakeApi({
+      'GET /auth/me': () => ({ body: { user: teacher } }),
+      'GET /questions/7': () => ({ body: { question: detail() } }),
+    });
+    renderEditor('/questions/7');
+    const user = userEvent.setup();
+    const steps = await screen.findByRole('navigation', { name: 'Steps' });
+    expect(
+      within(steps)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual([
+      expect.stringContaining('Story'),
+      expect.stringContaining('Tables and data'),
+      expect.stringContaining('Answer'),
+    ]);
+    // The story step: no SQL, no generator JSON, and the rare fields are folded away.
+    expect(screen.getByLabelText('Title')).toBeTruthy();
+    expect(screen.queryByLabelText('Schema SQL')).toBeNull();
+    expect(screen.queryByLabelText('Reference SQL')).toBeNull();
+    expect(screen.getByText('More options').closest('details')?.open).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Next: tables and data' }));
+    expect(screen.getByLabelText('Schema SQL')).toBeTruthy();
+    expect(screen.queryByLabelText('Title')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Next: answer' }));
+    expect(screen.getByLabelText('Reference SQL')).toBeTruthy();
+    expect(screen.getByLabelText('Row order matters')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Try it as a student' }));
+    expect(screen.getByRole('tab', { name: 'Try it' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('names a new question from its title, and picks the task kind from a list', async () => {
+    const calls = fakeApi({
+      'GET /auth/me': () => ({ body: { user: teacher } }),
+      'POST /questions': () => ({ status: 201, body: { question: detail({ id: 9 }) } }),
+      'GET /questions/9': () => ({ body: { question: detail({ id: 9 }) } }),
+    });
+    renderEditor('/questions/new');
+    const user = userEvent.setup();
+    const title = await screen.findByLabelText('Title');
+    await user.clear(title);
+    await user.type(title, 'Who owes the bank?');
+    expect(screen.queryByLabelText('task JSON')).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Task kind'), 'fix');
+    expect(screen.getByLabelText('task JSON')).toBeTruthy();
+    await user.selectOptions(screen.getByLabelText('Task kind'), 'write');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved ✓');
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+      title: 'Who owes the bank?',
+      slug: 'who-owes-the-bank',
+    });
   });
 });
