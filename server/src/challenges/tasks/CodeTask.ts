@@ -7,7 +7,9 @@ import {
 } from '@heist/shared';
 import { CodeRunnerUnavailable, type TestRun } from '../../code/CodeRunner';
 import { sameOutput } from '../../code/compareOutput';
+import { OutputCache } from '../../code/OutputCache';
 import { ReferenceQueryError } from '../../sql/Grader';
+import { renderCode, renderTemplate } from '../../variants/render';
 import type { Feedback } from '../../sql/FeedbackBuilder';
 import type {
   PreparedCodeTest,
@@ -31,22 +33,28 @@ const UNAVAILABLE = 'Programs cannot be checked right now.';
 export class CodeTask implements TaskHandler {
   readonly kind: TaskKind = 'code';
 
+  constructor(private readonly outputs = new OutputCache()) {}
+
   async prepare(ctx: TaskContext): Promise<PreparedTask> {
     const task = ctx.template.task as Code;
-    // Without a runner, outputs left to the solution cannot be worked out and nothing can be
-    // graded: the picker does not hand such a question out, and the admin shows what it can.
-    const codeTests = ctx.runner ? await this.expectedOutputs(ctx, task) : undefined;
-    const samples = codeTests
-      ? codeTests.filter((t) => t.sample).map(({ input, output }) => ({ input, output }))
-      : task.tests
-          .filter((t) => t.sample && t.output !== undefined)
-          .map((t) => ({ input: t.input, output: t.output ?? '' }));
+    const { params } = ctx.variant;
+    const codeTests = await this.testsFor(ctx, task, renderCode(task.solution, params));
+    const samples = codeTests.flatMap((t) =>
+      t.sample && t.output !== undefined ? [{ input: t.input, output: t.output }] : [],
+    );
     return {
-      public: { kind: 'code', language: task.language, starter: task.starter, samples },
-      canRun: codeTests !== undefined,
+      public: {
+        kind: 'code',
+        language: task.language,
+        starter: renderCode(task.starter, params),
+        samples,
+      },
+      // Without a runner, outputs left to the solution are unknown and nothing can be checked:
+      // the picker does not hand such a question out, and the admin shows what it can.
+      canRun: !!ctx.runner && codeTests.every((t) => t.output !== undefined),
       hasExample: false,
       oneGo: false,
-      ...(codeTests ? { codeTests } : {}),
+      codeTests,
     };
   }
 
@@ -71,7 +79,8 @@ export class CodeTask implements TaskHandler {
     chosen: (t: PreparedCodeTest) => boolean,
   ): Promise<TaskTryOut> {
     const { runner } = ctx;
-    if (!runner || !prepared.codeTests) return { status: 'unavailable', reason: UNAVAILABLE };
+    if (!runner || !prepared.codeTests?.every((t) => t.output !== undefined))
+      return { status: 'unavailable', reason: UNAVAILABLE };
     const code = s.answer?.code ?? '';
     const problem = programProblem(code);
     if (problem) return { status: 'error', feedback: problem };
@@ -88,30 +97,61 @@ export class CodeTask implements TaskHandler {
     return { status: 'ok', tests: tests.map((t, i) => report(t, runs[i], task.compare)) };
   }
 
-  /** Each test's expected output: as written, or what the teacher's solution prints for its input. */
-  private async expectedOutputs(ctx: TaskContext, task: Code): Promise<PreparedCodeTest[]> {
-    const runner = ctx.runner;
-    const missing = task.tests.flatMap((t, i) => (t.output === undefined ? [i] : []));
+  /**
+   * This student's tests: their values filled into each input, and each output as written or
+   * what the teacher's solution prints for that input (remembered across students).
+   */
+  private async testsFor(
+    ctx: TaskContext,
+    task: Code,
+    solution: string,
+  ): Promise<PreparedCodeTest[]> {
+    const { slug, seed, params } = ctx.variant;
+    const inputs = task.tests.map((t, i) => {
+      const input = renderTemplate(t.input, params);
+      if (Buffer.byteLength(input, 'utf8') > CODE_LIMITS.inputBytes)
+        throw new ReferenceQueryError(
+          slug,
+          seed,
+          `test ${i + 1}'s input is over ${CODE_LIMITS.inputBytes / 1024} KB with this student's values`,
+        );
+      return input;
+    });
+    const keyOf = (input: string) => OutputCache.key(task.language, solution, input);
     const printed = new Map<number, string>();
-    if (runner && missing.length) {
-      const inputs = missing.map((i) => task.tests[i]?.input ?? '');
-      const runs = await runner.run({ language: task.language, code: task.solution, inputs });
-      for (const [k, i] of missing.entries()) {
+    const toRun: number[] = [];
+    for (const [i, t] of task.tests.entries()) {
+      if (t.output !== undefined) continue;
+      const known = this.outputs.get(keyOf(inputs[i] ?? ''));
+      if (known !== undefined) printed.set(i, known);
+      else toRun.push(i);
+    }
+    if (ctx.runner && toRun.length) {
+      const runs = await ctx.runner.run({
+        language: task.language,
+        code: solution,
+        inputs: toRun.map((i) => inputs[i] ?? ''),
+      });
+      for (const [k, i] of toRun.entries()) {
         const run = runs[k];
         if (run?.status !== 'ok')
           throw new ReferenceQueryError(
-            ctx.variant.slug,
-            ctx.variant.seed,
+            slug,
+            seed,
             `the solution fails test ${i + 1} (${run?.status ?? 'no result'}): ${lastLine(run?.stderr ?? '')}`,
           );
         printed.set(i, run.stdout);
+        this.outputs.set(keyOf(inputs[i] ?? ''), run.stdout);
       }
     }
-    return task.tests.map((t, i) => ({
-      input: t.input,
-      output: t.output ?? printed.get(i) ?? '',
-      sample: t.sample,
-    }));
+    return task.tests.map((t, i) => {
+      const output = t.output ?? printed.get(i);
+      return {
+        input: inputs[i] ?? '',
+        sample: t.sample,
+        ...(output === undefined ? {} : { output }),
+      };
+    });
   }
 }
 
@@ -136,13 +176,13 @@ function report(
   const failure: CodeTestFailure | undefined =
     status !== 'ok'
       ? status
-      : sameOutput(run?.stdout ?? '', test.output, compare)
+      : sameOutput(run?.stdout ?? '', test.output ?? '', compare)
         ? undefined
         : 'wrong_output';
   const shown = test.sample
     ? {
         input: test.input,
-        expected: test.output,
+        expected: test.output ?? '',
         got: run?.stdout ?? '',
         stderr: run?.stderr ?? '',
       }

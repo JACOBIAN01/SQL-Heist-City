@@ -20,10 +20,12 @@ export interface TaskContext {
   readonly runner?: CodeRunner;
 }
 
-/** One test of a program, with its expected output worked out (server-only). */
+/** One test of a program, for this student (server-only). */
 export interface PreparedCodeTest {
+  /** The input with this student's values filled in. */
   readonly input: string;
-  readonly output: string;
+  /** What it must print: as written, or what the solution printed; absent without a runner. */
+  readonly output?: string;
   readonly sample: boolean;
 }
 
@@ -39,7 +41,7 @@ export interface PreparedTask {
   readonly hasExample: boolean;
   /** One submit only (multiple choice, fill, brief): the answer is final. */
   readonly oneGo: boolean;
-  /** A coding question's tests and their expected output; absent when they could not be worked out. */
+  /** A coding question's tests for this student. */
   readonly codeTests?: readonly PreparedCodeTest[];
 }
 

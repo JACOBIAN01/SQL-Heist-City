@@ -12,6 +12,7 @@ import { builtInDatasets } from '../../variants/datasets';
 import { VariantBuilder } from '../../variants/VariantBuilder';
 import { ChallengeService } from '../ChallengeService';
 import { QuestionSelector } from '../QuestionSelector';
+import { CodeTask } from './CodeTask';
 import { taskHandler } from './handlers';
 
 // Programs never run in these tests: the fake runner pretends, by what the code contains.
@@ -203,5 +204,96 @@ describe('grading programs (52.3)', () => {
       ok: false,
       reason: 'unavailable',
     });
+  });
+});
+
+describe('different tests for each student (52.4)', () => {
+  // Stands in for the sample question's solution: counts the codes above the limit in its code.
+  function countAbove(code: string, input: string): Partial<TestRun> {
+    const limit = Number(/c > (\d+)/.exec(code)?.[1]);
+    if (!Number.isFinite(limit)) return { status: 'error', stderr: 'SyntaxError: {{limit}}' };
+    const [n = '0', ...rest] = input.split('\n');
+    const codes = rest.slice(0, Number(n)).map(Number);
+    return { stdout: `${codes.filter((c) => c > limit).length}\n` };
+  }
+  const template = questionTemplateSchema.parse(sampleCodeQuestion);
+  const variants = new VariantBuilder(builtInDatasets);
+  const grader = new Grader(new InProcessSandboxRunner());
+  const seedsByLimit = new Map<number, string[]>();
+  for (let i = 0; i < 40; i++) {
+    const seed = `student-${i}`;
+    const limit = variants.build(template, seed).params.limit as number;
+    seedsByLimit.set(limit, [...(seedsByLimit.get(limit) ?? []), seed]);
+  }
+  const [[limitA, [seedA, seedA2] = []] = [0, []], [limitB, [seedB] = []] = [0, []]] = [
+    ...seedsByLimit,
+  ].filter(([, seeds]) => seeds.length >= 2);
+
+  function prepare(task: CodeTask, runner: FakeCodeRunner, seed: string | undefined) {
+    return task.prepare({
+      template,
+      variant: variants.build(template, seed ?? ''),
+      grader,
+      runner,
+    });
+  }
+
+  it('fills each student’s values into hidden inputs and the solution', async () => {
+    expect(limitA).not.toBe(limitB);
+    const runner = new FakeCodeRunner(countAbove);
+    const task = new CodeTask();
+    const a = await prepare(task, runner, seedA);
+    const b = await prepare(task, runner, seedB);
+    expect(a.codeTests?.[1]).toEqual({ input: `1\n${limitA}`, output: '0\n', sample: false });
+    expect(b.codeTests?.[1]).toEqual({ input: `1\n${limitB}`, output: '0\n', sample: false });
+    expect(runner.requests.map((r) => /c > (\d+)/.exec(r.code)?.[1])).toEqual([
+      String(limitA),
+      String(limitB),
+    ]);
+    expect(runner.requests.every((r) => !r.code.includes('{{'))).toBe(true);
+  });
+
+  it('works out the sample’s output for that student too', async () => {
+    const prepared = await prepare(new CodeTask(), new FakeCodeRunner(countAbove), seedA);
+    const above = [10, 99, 70].filter((c) => c > limitA).length;
+    expect(prepared.public).toMatchObject({
+      samples: [{ input: '3\n10\n99\n70', output: `${above}\n` }],
+    });
+  });
+
+  it('runs the solution once for students who drew the same values', async () => {
+    const runner = new FakeCodeRunner(countAbove);
+    const task = new CodeTask();
+    await prepare(task, runner, seedA);
+    const again = await prepare(task, runner, seedA2);
+    expect(runner.requests).toHaveLength(1);
+    expect(again.codeTests?.[1]?.output).toBe('0\n');
+  });
+
+  it('without a runner, fills in the values but cannot check anything', async () => {
+    const prepared = await taskHandler('code').prepare({
+      template,
+      variant: variants.build(template, seedA ?? ''),
+      grader,
+    });
+    expect(prepared.codeTests?.map((t) => t.input)).toEqual(['3\n10\n99\n70', `1\n${limitA}`, '0']);
+    expect(prepared.codeTests?.map((t) => t.output)).toEqual([undefined, undefined, '0']);
+    expect(prepared.canRun).toBe(false);
+  });
+
+  it('skips a student whose values make an input too big', async () => {
+    const huge = questionTemplateSchema.parse({
+      ...doubling,
+      params: { pad: { kind: 'pick', from: ['x'.repeat(9_000)] } },
+      task: { ...doubling.task, tests: [{ input: '3', sample: true }, { input: '{pad}{pad}' }] },
+    });
+    await expect(
+      new CodeTask().prepare({
+        template: huge,
+        variant: variants.build(huge, 's'),
+        grader,
+        runner: new FakeCodeRunner(pretend),
+      }),
+    ).rejects.toThrow("test 2's input is over 16 KB");
   });
 });
