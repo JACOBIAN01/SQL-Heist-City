@@ -59,7 +59,7 @@ SITE_HOST=heist.school.org deploy/k8s/deploy.sh production sha-<commit>   # depl
 ## Conventions
 - TypeScript strict, no `any` without a comment. ESM everywhere.
 - Shared message/types only in `shared/`; never duplicate a type across workspaces.
-- Config over constants: gameplay numbers live in `shared/config` defaults + DB overrides.
+- Gameplay numbers are fixed values in `shared/src/config`. Only a school's choices are DB settings, edited in the admin: challenge rules, reward tiers, name rules, privacy, game modes, the story, the cheat code, the Google client.
 - Commit messages: imperative, <=72 chars subject, body explains why. Tests ship in the same commit as the code.
 - Comments only where the *why* is non-obvious.
 
