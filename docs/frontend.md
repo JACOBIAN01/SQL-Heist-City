@@ -271,3 +271,11 @@ Menus, HUD, panels, the SQL pop-up, maps and the share card share one look: a cr
 - **The city:** a warmer day with a long golden hour (39.9); see Day and night.
 - **Motion:** entrances are short (140–320 ms) and animate only opacity and transform. `prefers-reduced-motion` and the game's own less-motion setting (`data-reduced-motion`) turn them off.
 - **Previews without a server:** `sounds.html`, `missions.html`, `story.html`, `card.html`, `sql-demo.html` and `kit.html?hour=17`.
+
+## GTA details (Phase 51)
+- **Where you are (51.1):** the district in large type and the street under it, lower right, once you have been there a moment. Street names are default data in `shared/src/world/city/streets.ts` (avenues north–south, streets east–west); `placeAt` answers for a point. `PlaceWatch` names a new district at once and a new street only ten seconds after the last card, so crossings do not flicker.
+- **The car (51.2):** getting into a car shows its name in the same place (`car.*` in the language files).
+- **Cash (51.3):** banked cash is the large green figure; cash on you, which can still be lost, is a smaller amber line under it while you have any. Gains and losses tick under both as +$ or −$; banking moves cash between the two and does not tick.
+- **Mission titles (51.4):** a side job starting, or the story's next step, opens with its title in large amber type low in the middle (`MissionWatch`); the step you join on is not announced.
+- **Wasted and busted (51.5):** going down shows "Wasted", an arrest "Busted": one large word while the street turns grey and the view creeps in, then the card. Reduced motion keeps the grey and drops the zoom.
+All of it is plain DOM over the 3D view with opacity and transform animations only, so the frame budget is unchanged.
