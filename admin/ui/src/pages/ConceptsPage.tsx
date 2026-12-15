@@ -28,7 +28,7 @@ export function ConceptsPage() {
   return (
     <div className="stack">
       <div className="row">
-        <h2>Concept cards</h2>
+        <h2 className="sr-only">Concept cards</h2>
         <span className="spacer" />
         <button className="primary" onClick={() => setForm(BLANK)}>
           New card

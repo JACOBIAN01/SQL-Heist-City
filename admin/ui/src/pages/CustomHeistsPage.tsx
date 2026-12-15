@@ -77,7 +77,7 @@ export function CustomHeistsPage() {
   return (
     <div className="stack">
       <div className="row">
-        <h2>My heists</h2>
+        <h2 className="sr-only">My heists</h2>
         <span className="spacer" />
         <button className="primary" onClick={() => setForm(EMPTY)}>
           New heist

@@ -11,7 +11,7 @@ export function AuditPage() {
 
   return (
     <div className="stack">
-      <h2>Audit log</h2>
+      <h2 className="sr-only">Audit log</h2>
       <div className="row">
         <label>
           Show
