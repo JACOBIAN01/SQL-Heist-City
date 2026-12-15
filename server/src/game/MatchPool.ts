@@ -17,12 +17,11 @@ type Metrics = Extract<MatchWorkerMessage, { type: 'metrics' }>['metrics'];
 /** Optional wiring for a match thread. */
 export interface MatchExtras {
   readonly heist?: HeistSettings;
-  /** Question database (opened read-only inside the thread) so the match can serve SQL tasks. */
-  readonly dbPath?: string;
   readonly ticketSecret?: string;
   readonly requireTicket?: boolean;
   /** The class this match is a room for. */
   readonly classConfig?: ClassMatchConfig;
+  /** PostgreSQL: the thread reads its questions from it and keeps the learning record there. */
   readonly databaseUrl?: string;
 }
 
@@ -94,7 +93,6 @@ export class MatchPool {
       settings,
       ...(map ? { map } : {}),
       ...(extras.heist ? { heist: extras.heist } : {}),
-      ...(extras.dbPath ? { dbPath: extras.dbPath } : {}),
       ...(extras.ticketSecret ? { ticketSecret: extras.ticketSecret } : {}),
       ...(extras.requireTicket ? { requireTicket: true } : {}),
       ...(extras.classConfig ? { classConfig: extras.classConfig } : {}),

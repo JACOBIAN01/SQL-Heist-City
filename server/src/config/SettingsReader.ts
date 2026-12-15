@@ -1,4 +1,3 @@
-import type { DatabaseSync } from 'node:sqlite';
 import {
   DEFAULT_CHALLENGE_SETTINGS,
   DEFAULT_COMBAT_SETTINGS,
@@ -285,91 +284,93 @@ export const settingsParsers = {
     sectionFrom(raw, rewardIconsSchema, DEFAULT_REWARD_ICONS),
 } as const;
 
+/** The stored settings and reward tiers, as the content holds them. */
+interface Stored {
+  readonly settings?: Readonly<Record<string, unknown>>;
+  readonly rewards?: Readonly<Record<string, TierRange>>;
+}
+
 /**
- * Reads admin overrides from SQLite on top of the shared defaults. Invalid
- * stored values fall back to defaults rather than breaking a live match.
+ * Admin overrides on top of the shared defaults. Invalid stored values fall back to defaults
+ * rather than breaking a live match. Each section is parsed once until the content is reloaded.
  */
-export class SqliteSettingsReader implements SettingsReader {
-  constructor(private readonly db: DatabaseSync) {}
+export class StoredSettings implements SettingsReader {
+  private seen: Stored | undefined;
+  private parsed = new Map<string, unknown>();
+
+  constructor(private readonly stored: () => Stored) {}
 
   challengeSettings(): ChallengeSettings {
-    return settingsParsers.challengeFrom(this.raw(CHALLENGE_SETTINGS_KEY));
+    return this.section(CHALLENGE_SETTINGS_KEY, settingsParsers.challengeFrom);
   }
 
   heistSettings(): HeistSettings {
-    return settingsParsers.heistFrom(this.raw(HEIST_SETTINGS_KEY));
+    return this.section(HEIST_SETTINGS_KEY, settingsParsers.heistFrom);
   }
 
   combatSettings(): CombatSettings {
-    return settingsParsers.combatFrom(this.raw(COMBAT_SETTINGS_KEY));
+    return this.section(COMBAT_SETTINGS_KEY, settingsParsers.combatFrom);
   }
 
   tutorialSettings(): TutorialSettings {
-    return settingsParsers.tutorialFrom(this.raw(TUTORIAL_SETTINGS_KEY));
+    return this.section(TUTORIAL_SETTINGS_KEY, settingsParsers.tutorialFrom);
   }
 
   vehicleSettings(): VehicleSettings {
-    return settingsParsers.vehicleFrom(this.raw(VEHICLE_SETTINGS_KEY));
+    return this.section(VEHICLE_SETTINGS_KEY, settingsParsers.vehicleFrom);
   }
 
   atmosphereSettings(): AtmosphereSettings {
-    return settingsParsers.atmosphereFrom(this.raw(ATMOSPHERE_SETTINGS_KEY));
+    return this.section(ATMOSPHERE_SETTINGS_KEY, settingsParsers.atmosphereFrom);
   }
 
   analyticsSettings(): AnalyticsSettings {
-    return settingsParsers.analyticsFrom(this.raw(ANALYTICS_SETTINGS_KEY));
+    return this.section(ANALYTICS_SETTINGS_KEY, settingsParsers.analyticsFrom);
   }
 
   progressionSettings(): ProgressionSettings {
-    return settingsParsers.progressionFrom(this.raw(PROGRESSION_SETTINGS_KEY));
+    return this.section(PROGRESSION_SETTINGS_KEY, settingsParsers.progressionFrom);
   }
 
   modesSettings(): ModesSettings {
-    return settingsParsers.modesFrom(this.raw(MODES_SETTINGS_KEY));
+    return this.section(MODES_SETTINGS_KEY, settingsParsers.modesFrom);
   }
 
   storySettings(): StorySettings {
-    return settingsParsers.storyFrom(this.raw(STORY_SETTINGS_KEY));
+    return this.section(STORY_SETTINGS_KEY, settingsParsers.storyFrom);
   }
 
   cityDbSettings(): CityDbSettings {
-    return settingsParsers.cityDbFrom(this.raw(CITY_DB_SETTINGS_KEY));
+    return this.section(CITY_DB_SETTINGS_KEY, settingsParsers.cityDbFrom);
   }
 
   cheatSettings(): CheatSettings {
-    return settingsParsers.cheatFrom(this.raw(CHEAT_SETTINGS_KEY));
+    return this.section(CHEAT_SETTINGS_KEY, settingsParsers.cheatFrom);
   }
 
   dialectSettings(): DialectSettings {
-    return settingsParsers.dialectsFrom(this.raw(DIALECT_SETTINGS_KEY));
+    return this.section(DIALECT_SETTINGS_KEY, settingsParsers.dialectsFrom);
   }
 
   rewardIcons(): RewardIcons {
-    return settingsParsers.rewardIconsFrom(this.raw(REWARD_ICONS_KEY));
+    return this.section(REWARD_ICONS_KEY, settingsParsers.rewardIconsFrom);
   }
 
   citySettings(): CitySettings {
-    return settingsParsers.cityFrom(this.raw(CITY_SETTINGS_KEY));
+    return this.section(CITY_SETTINGS_KEY, settingsParsers.cityFrom);
   }
 
   rewardTiers(rewardKey: string): TierRange | undefined {
-    const row = this.db
-      .prepare('SELECT tier_min, tier_max FROM reward_map WHERE reward_key = ?')
-      .get(rewardKey) as { tier_min: number; tier_max: number } | undefined;
-    return row ? { min: row.tier_min, max: row.tier_max } : DEFAULT_REWARD_TIERS[rewardKey];
+    return this.stored().rewards?.[rewardKey] ?? DEFAULT_REWARD_TIERS[rewardKey];
   }
 
-  private raw(key: string): unknown {
-    const row = this.db.prepare('SELECT value_json FROM settings WHERE key = ?').get(key) as
-      { value_json: string } | undefined;
-    return row ? safeJson(row.value_json) : undefined;
-  }
-}
-
-function safeJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
+  private section<T>(key: string, parse: (raw: unknown) => T): T {
+    const stored = this.stored();
+    if (stored !== this.seen) {
+      this.seen = stored;
+      this.parsed = new Map();
+    }
+    if (!this.parsed.has(key)) this.parsed.set(key, parse(stored.settings?.[key]));
+    return this.parsed.get(key) as T;
   }
 }

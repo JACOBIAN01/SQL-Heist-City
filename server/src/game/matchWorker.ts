@@ -1,20 +1,12 @@
 import { log } from '../log';
 import { createServer } from 'node:http';
 import { parentPort, workerData } from 'node:worker_threads';
-import {
-  DEFAULT_ANALYTICS_SETTINGS,
-  DEFAULT_PROGRESSION_SETTINGS,
-  DEFAULT_STORY_SETTINGS,
-  type HeistSettings,
-  type MatchSettings,
-} from '@heist/shared';
-import { existsSync } from 'node:fs';
+import type { HeistSettings, MatchSettings } from '@heist/shared';
 import { AnalyticsKit } from '../analytics/AnalyticsKit';
-import { GuestWardrobe } from '../progress/GuestWardrobe';
-import { buildChallengeStack, type ChallengeStack } from '../composition';
+import { buildChallengeStack } from '../composition';
+import { GameContent } from '../content/GameContent';
 import { sandboxSizingFromEnv } from '../sql/sandboxSizing';
 import { PgDatabase } from '../pg/PgDatabase';
-import { openDatabase } from '../db/database';
 import { mapByName, type MapName } from './maps';
 import type { ClassMatchConfig } from '../classes/ClassMatchConfig';
 import type { RoundResult } from '../heist/HeistEvents';
@@ -32,13 +24,11 @@ export interface MatchWorkerData {
   /** Which map to load (default: the sandbox yard). */
   readonly map?: MapName;
   readonly heist?: HeistSettings;
-  /** Question database; the thread opens it read-only and serves SQL tasks from it. */
-  readonly dbPath?: string;
   /** Sign-in: tickets signed with this secret (set by the pool; workers cannot be handed objects). */
   readonly ticketSecret?: string;
   readonly requireTicket?: boolean;
   readonly classConfig?: ClassMatchConfig;
-  /** PostgreSQL, for the learning record (attempts and live profiles). */
+  /** PostgreSQL: questions to serve and the learning record. Without it (tests) the match has neither. */
   readonly databaseUrl?: string;
 }
 
@@ -60,30 +50,29 @@ export type MatchWorkerMessage =
  */
 const data = workerData as MatchWorkerData;
 const http = createServer();
-// Each thread has its own read-only handle and challenge stack: SQLite allows many readers, and
-// a match then never waits on another thread to ask or grade a question.
-// The analytics settings come from the stack, which needs the analytics sink first: a holder breaks the loop.
-const holder: { stack?: ChallengeStack | undefined } = {};
+// Each thread reads its own copy of the content and has its own challenge stack: a match then
+// never waits on another thread to ask or grade a question.
+const pg = data.databaseUrl ? PgDatabase.open({ url: data.databaseUrl, max: 2 }) : undefined;
+const content = pg ? await GameContent.from(pg) : undefined;
 // The learning record: every attempt is saved and each student's profile kept live (Phase 15).
-const analytics = data.databaseUrl
-  ? new AnalyticsKit(
-      PgDatabase.open({ url: data.databaseUrl, max: 2 }),
-      () => holder.stack?.analyticsSettings() ?? DEFAULT_ANALYTICS_SETTINGS,
-      undefined,
-      () => holder.stack?.progressionSettings() ?? DEFAULT_PROGRESSION_SETTINGS,
-      () => holder.stack?.storySettings() ?? DEFAULT_STORY_SETTINGS,
-    )
-  : undefined;
-const stack: ChallengeStack | undefined =
-  data.dbPath && existsSync(data.dbPath)
-    ? buildChallengeStack(openDatabase({ path: data.dbPath, readOnly: true }), {
-        logger: { warn: (message, meta) => log.warn(message, meta) },
-        // Worker threads see the parent's environment, so every class room gets the same cap.
-        sandboxSizing: sandboxSizingFromEnv(process.env),
-        ...(analytics ? { attempts: analytics.sink } : {}),
-      })
+const analytics =
+  pg && content
+    ? new AnalyticsKit(
+        pg,
+        () => content.settings.analyticsSettings(),
+        undefined,
+        () => content.settings.progressionSettings(),
+        () => content.settings.storySettings(),
+      )
     : undefined;
-holder.stack = stack;
+const stack = content
+  ? buildChallengeStack(content, {
+      logger: { warn: (message, meta) => log.warn(message, meta) },
+      // Worker threads see the parent's environment, so every class room gets the same cap.
+      sandboxSizing: sandboxSizingFromEnv(process.env),
+      ...(analytics ? { attempts: analytics.sink } : {}),
+    })
+  : undefined;
 const heist = data.heist ?? stack?.heistSettings();
 const game = startGame(http, data.settings, mapByName(data.map), {
   log: (message, meta) => log.info(message, meta),
@@ -101,12 +90,7 @@ const game = startGame(http, data.settings, mapByName(data.map), {
     : {}),
 });
 
-if (analytics) analytics.bind(game.match);
-else
-  new GuestWardrobe(
-    () => stack?.progressionSettings() ?? DEFAULT_PROGRESSION_SETTINGS,
-    (message, err) => log.warn(message, { err }),
-  ).bind(game.match);
+analytics?.bind(game.match);
 stack?.review.bind(game.match);
 if (data.classConfig) {
   const classId = data.classConfig.classId;
@@ -135,7 +119,7 @@ const report = setInterval(() => {
 
 parentPort?.on('message', (message: { type: string } | ClassCommand) => {
   if (message.type === 'reload') {
-    stack?.invalidate();
+    stack?.reload().catch((err: unknown) => log.error('could not reload the content', { err }));
     return;
   }
   if (applyClassCommand(game.match, message as ClassCommand)) return;

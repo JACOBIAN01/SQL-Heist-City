@@ -1,7 +1,4 @@
 import { CONSENT_VERSION } from '@heist/shared';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join as joinPath } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import {
@@ -26,9 +23,7 @@ import { sampleQuestion } from '@heist/shared/fixtures';
 import { issueTicket } from '../auth/ticket';
 import { ClassRooms } from '../classes/ClassRooms';
 import { PgClassRepository } from '../classes/ClassRepository';
-import { openDatabase } from '../db/database';
 import { MatchPool } from '../game/MatchPool';
-import { syncContent } from '../pg/ContentSnapshot';
 import { TEST_DATABASE_URL, freshPg } from '../pg/testing';
 import { PgPlayerRepository } from '../players/PlayerRepository';
 import { PgQuestionStore } from '../questions/PgQuestionStore';
@@ -40,21 +35,18 @@ const SECRET = 'live-profile-secret-live-profile';
 
 /** The whole path: a student in a class room answers a question; their radar moves live and the record lands in PostgreSQL. */
 describe.skipIf(!TEST_DATABASE_URL)('live profile, end to end (15.2, 15.6, 15.8)', () => {
-  let dir: string;
   let pool: MatchPool;
   let pg: PgDatabase;
   let drop: () => Promise<void>;
   let ws: WebSocket | undefined;
 
   beforeEach(async () => {
-    dir = mkdtempSync(joinPath(tmpdir(), 'heist-live-'));
     ({ db: pg, drop } = await freshPg());
   });
   afterEach(async () => {
     ws?.terminate();
     await pool?.stop();
     await drop();
-    rmSync(dir, { recursive: true, force: true });
   });
 
   it('records the attempt, moves the student’s profile, and stores the totals', async () => {
@@ -85,8 +77,6 @@ describe.skipIf(!TEST_DATABASE_URL)('live profile, end to end (15.2, 15.6, 15.8)
     await classes.addMember(cls.id, ana.id);
     await classes.setQuestions(cls.id, [{ questionId: question.id, usage: 'gun' }]);
 
-    const dbPath = joinPath(dir, 'snapshot.db');
-    await syncContent(pg, openDatabase({ path: dbPath }));
     // The worker connects to the same PostgreSQL schema.
     const url = `${TEST_DATABASE_URL}?options=${encodeURIComponent(`-c search_path=${pg.schema}`)}`;
 
@@ -95,7 +85,7 @@ describe.skipIf(!TEST_DATABASE_URL)('live profile, end to end (15.2, 15.6, 15.8)
       classes,
       pool,
       matchSettings: { ...DEFAULT_MATCH_SETTINGS, sandboxDummies: 0 },
-      extras: () => ({ dbPath, databaseUrl: url, ticketSecret: SECRET, requireTicket: true }),
+      extras: () => ({ databaseUrl: url, ticketSecret: SECRET, requireTicket: true }),
       city: () => DEFAULT_CITY_SETTINGS,
       heist: () => DEFAULT_HEIST_SETTINGS,
     });

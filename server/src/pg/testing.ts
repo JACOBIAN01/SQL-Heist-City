@@ -9,15 +9,23 @@ export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
  * A fresh, migrated PostgreSQL schema for one test file. `drop` removes it.
  * Each file gets its own schema, so files run in parallel without touching each other.
  */
-export async function freshPg(): Promise<{ db: PgDatabase; drop: () => Promise<void> }> {
+export async function freshPg(): Promise<{
+  db: PgDatabase;
+  /** The same schema as an address, for another thread or process. */
+  url: string;
+  drop: () => Promise<void>;
+}> {
   if (!TEST_DATABASE_URL) throw new Error('TEST_DATABASE_URL is not set');
   const schema = `t_${randomUUID().replaceAll('-', '').slice(0, 16)}`;
   const admin = PgDatabase.open({ url: TEST_DATABASE_URL, max: 1 });
   await admin.query(`CREATE SCHEMA ${quoteIdent(schema)}`);
   const db = PgDatabase.open({ url: TEST_DATABASE_URL, schema });
   await migratePg(db);
+  const url = new URL(TEST_DATABASE_URL);
+  url.searchParams.set('options', `-c search_path=${schema}`);
   return {
     db,
+    url: url.toString(),
     drop: async () => {
       await db.close();
       await admin.query(`DROP SCHEMA ${quoteIdent(schema)} CASCADE`);

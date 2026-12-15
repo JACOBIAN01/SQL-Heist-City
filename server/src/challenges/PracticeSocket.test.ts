@@ -6,9 +6,8 @@ import { sampleQuestion } from '@heist/shared/fixtures';
 import { issueTicket } from '../auth/ticket';
 import { MemorySink } from '../analytics/AttemptSink';
 import { buildChallengeStack } from '../composition';
-import { openDatabase } from '../db/database';
 import { ticketAuth } from '../game/GameAuth';
-import { SqliteQuestionRepository } from '../questions/SqliteQuestionRepository';
+import { testContent } from '../content/testing';
 import { InProcessSandboxRunner } from '../sql/SandboxRunner';
 import { attachPracticeSocket, type PracticeSocket } from './PracticeSocket';
 
@@ -25,13 +24,13 @@ afterEach(async () => {
 });
 
 async function start(required = false) {
-  const db = openDatabase({ path: ':memory:' });
-  const repo = new SqliteQuestionRepository(db);
   const base = questionTemplateSchema.parse(sampleQuestion);
-  repo.create({ ...base, slug: 'where-one', tier: 1, topic: ['where'] }, null);
-  repo.create({ ...base, slug: 'join-two', tier: 2, topic: ['join'] }, null);
+  const content = testContent([
+    { ...base, slug: 'where-one', tier: 1, topic: ['where'] },
+    { ...base, slug: 'join-two', tier: 2, topic: ['join'] },
+  ]);
   const sink = new MemorySink();
-  const stack = buildChallengeStack(db, {
+  const stack = buildChallengeStack(content, {
     sandbox: new InProcessSandboxRunner(),
     matchSeed: 't',
     attempts: sink,

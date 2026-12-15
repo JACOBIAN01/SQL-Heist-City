@@ -195,7 +195,7 @@ City settings are defaults only. Admin overrides of the size are deferred, becau
 
 ## PostgreSQL as the system of record (13.3)
 - **Admin:** every store is an async interface (`QuestionStore`, `UserRepository`, `SessionStore`, `AuditLog`, `PoolRepository`, `SettingsStore`) with a SQLite and a PostgreSQL implementation, built as one family by `sqliteStores(db)` or `pgStores(pg)` (`admin/src/stores.ts`). `DATABASE_URL` selects PostgreSQL; without it the admin uses the SQLite file (`DB_PATH`). Both run the same contract tests.
-- **Game server:** with `DATABASE_URL` it copies the content it reads (questions, topics, settings, reward map) into a local SQLite snapshot (`SNAPSHOT_PATH`) at start and on every admin reload (`syncContent`), so the 20 Hz loop and the challenge code stay synchronous and never wait on the network.
+- **Game server:** it reads the content it needs (questions, topics, settings, reward map) from PostgreSQL into memory (`GameContent`) at start and on every admin reload, so the 20 Hz loop and the challenge code stay synchronous and never wait on the network. Each match thread holds its own copy. `DATABASE_URL` names the database; outside production it defaults to the development cluster (`scripts/pg-dev.mjs`, which `npm run dev:server` starts).
 - **Commands:** `node scripts/pg-dev.mjs start` (private dev cluster, port 54329), `npm run db:migrate`, `npm run db:import-sqlite` (one-shot copy of `data/dev.db`).
 - **Tests:** PostgreSQL tests use `TEST_DATABASE_URL` (CI service container) or start the private cluster; each test file gets its own schema. With no PostgreSQL reachable they are skipped with a warning.
 
