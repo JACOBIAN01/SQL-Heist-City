@@ -196,6 +196,7 @@ Set in `deploy/k8s/base/config.env` (non-secret) and the `heist-secrets` Secret.
 | `MATCH_WORKERS` | game | 0 | N matches, each on its own thread and port, reached through `/at/<port>/` |
 | `MATCH_MAP`, `MATCH_MAX_PLAYERS`, `MATCH_DUMMIES` | game | | the open match |
 | `REQUIRE_TICKET` | game | on in production | `1` refuses players without a ticket outside production too |
+| `CODE_RUNNER_URL` | game | off | the sealed Python runner (Piston, Phase 52); without it, or while it does not answer, coding questions are never handed out. `npm run runner:dev -- start` runs one locally at `http://127.0.0.1:2000` |
 | `SANDBOX_PROCESSES`, `SANDBOX_SPARES` | game | CPUs − 1, 2 | SQL sandbox processes per match thread (about 45 MB each); set them in containers, where Node sees the whole node's CPUs |
 | `RATE_LIMITS` | both | built in | JSON over the default limits, e.g. `{"connectionsPerIp":{"burst":600,"perMinute":2000}}` (docs/backend.md) |
 | `LOG_LEVEL` | both | `info` | |

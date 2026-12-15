@@ -13,6 +13,9 @@ import { Grader } from './sql/Grader';
 import type { SandboxRunner } from './sql/SandboxRunner';
 import { WorkerSandboxRunner, type SandboxStats } from './sql/WorkerSandboxRunner';
 import type { SandboxSizing } from './sql/sandboxSizing';
+import type { CodeRunner } from './code/CodeRunner';
+import { codeRunnerFromEnv } from './code/PistonRunner';
+import { WatchedCodeRunner } from './code/WatchedCodeRunner';
 import { builtInDatasets } from './variants/datasets';
 import { VariantBuilder } from './variants/VariantBuilder';
 
@@ -47,6 +50,8 @@ export interface ChallengeStackOptions {
   /** Concept cards for the free hint steps (default: the content's). */
   readonly concepts?: ConceptReader;
   readonly now?: () => number;
+  /** Runs students' programs (default: the one `CODE_RUNNER_URL` names, else none). */
+  readonly codeRunner?: CodeRunner;
 }
 
 /**
@@ -61,9 +66,13 @@ export function buildChallengeStack(
   const sandbox = options.sandbox ?? new WorkerSandboxRunner({ ...options.sandboxSizing });
   const concepts = options.concepts ?? content.concepts;
   const review = new ReviewKeeper(concepts);
+  const runner = options.codeRunner ?? codeRunnerFromEnv();
+  const watched = runner ? new WatchedCodeRunner(runner, options.logger) : undefined;
+  void watched?.start();
   const service = new ChallengeService({
     matchSeed: options.matchSeed ?? randomUUID(),
-    selector: new QuestionSelector(questions),
+    // Coding questions are handed out only while the runner answers.
+    selector: new QuestionSelector(questions, (kind) => kind !== 'code' || !!watched?.available),
     variants: new VariantBuilder(builtInDatasets),
     grader: new Grader(sandbox),
     settings,
@@ -71,6 +80,7 @@ export function buildChallengeStack(
     attempts: options.attempts ? new FanOutSink([options.attempts, review]) : review,
     ...(concepts ? { concepts } : {}),
     ...(options.now ? { now: options.now } : {}),
+    ...(watched ? { codeRunner: watched } : {}),
   });
   return {
     review,
@@ -84,7 +94,10 @@ export function buildChallengeStack(
     modesSettings: () => settings.modesSettings(),
     storySettings: () => settings.storySettings(),
     reload: () => content.reload(),
-    close: () => sandbox.close(),
+    close: () => {
+      watched?.stop();
+      return sandbox.close();
+    },
   };
 }
 

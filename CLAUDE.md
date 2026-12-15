@@ -45,6 +45,7 @@ npm run db:seed        # import content/questions/*.json (skips existing; --upda
 npm run questions:validate   # QA gate for content files (100 seeds each)
 npm run user:create -w @heist/admin -- --email you@school.test --password '…' [--role admin|teacher]
 npm run bot -w @heist/server -- 3    # dev bots that walk in circles (needs the game server running)
+npm run runner:dev -- start   # the sealed Python runner (Piston in Docker); then CODE_RUNNER_URL=http://127.0.0.1:2000
 npm run load:bots -- --players 60,100,200 --seconds 20   # server tick cost per player count (in-process; add --mode socket for real clients)
 npm run fuzz:sql -w @heist/server -- --iterations 3000 --seed x   # SQL sandbox fuzzer (runs nightly with 10 000)
 deploy/k8s/local-up.sh                          # the Kubernetes manifests on minikube with locally built images
