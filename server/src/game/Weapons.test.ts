@@ -22,7 +22,7 @@ const open: GameMap = {
 };
 
 /** A match where everyone holds a rifle with these numbers (the sandbox hands out the rifle). */
-function range(rifle: Partial<WeaponSpec>, source?: () => CombatSettings) {
+function range(rifle: Partial<WeaponSpec>) {
   const combat: CombatSettings = {
     ...DEFAULT_COMBAT_SETTINGS,
     spawnProtectionSec: 0,
@@ -35,7 +35,6 @@ function range(rifle: Partial<WeaponSpec>, source?: () => CombatSettings) {
     map: open,
     settings: DEFAULT_MATCH_SETTINGS,
     combat,
-    ...(source ? { combatSource: source } : {}),
   });
   const join = (name: string, x: number, z: number) => {
     const connection = new FakeConnection();
@@ -120,23 +119,6 @@ describe('Weapons: the numbers clients get', () => {
     expect(Object.keys(message?.weapons ?? {})).toEqual(
       expect.arrayContaining(['pistol', 'smg', 'shotgun', 'rifle', 'sniper']),
     );
-  });
-
-  it('picks up retuned guns between rounds and tells everyone', () => {
-    let damage = 28;
-    const source = (): CombatSettings => ({
-      ...DEFAULT_COMBAT_SETTINGS,
-      weapons: {
-        ...DEFAULT_COMBAT_SETTINGS.weapons,
-        rifle: weaponSpecSchema.parse({ damage, rpm: 450, range: 80, magSize: 25 }),
-      },
-    });
-    const { match, join } = range({}, source);
-    const { connection } = join('A', 0, 0);
-    damage = 40;
-    match.refreshCombat();
-    expect(match.weaponSpec('rifle')?.damage).toBe(40);
-    expect(connection.jsonOf('weapons').at(-1)?.weapons.rifle?.damage).toBe(40);
   });
 });
 

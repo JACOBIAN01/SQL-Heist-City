@@ -1,69 +1,34 @@
 import {
-  DEFAULT_CHALLENGE_SETTINGS,
-  DEFAULT_COMBAT_SETTINGS,
-  combatSettingsSchema,
-  type CombatSettings,
-  DEFAULT_REWARD_TIERS,
-  challengeSettingsSchema,
-  type AdminUser,
-  type ChallengeSettings,
-  type RewardMapUpdate,
-  type RewardTierEntry,
-  DEFAULT_ATMOSPHERE_SETTINGS,
-  DEFAULT_NAME_RULES,
-  DEFAULT_ANALYTICS_SETTINGS,
-  DEFAULT_DIALECT_SETTINGS,
-  DEFAULT_PRIVACY_SETTINGS,
-  DEFAULT_PROGRESSION_SETTINGS,
-  progressionSettingsSchema,
-  DEFAULT_MODES_SETTINGS,
-  modesSettingsSchema,
-  storySettingsSchema,
-  DEFAULT_STORY_SETTINGS,
   CHEAT_CODE_MAX_LENGTH,
   CHEAT_CODE_MIN_LENGTH,
+  DEFAULT_CHALLENGE_SETTINGS,
   DEFAULT_CHEAT_SETTINGS,
+  DEFAULT_MODES_SETTINGS,
+  DEFAULT_NAME_RULES,
+  DEFAULT_PRIVACY_SETTINGS,
+  DEFAULT_REWARD_TIERS,
+  DEFAULT_STORY_SETTINGS,
+  challengeSettingsSchema,
   cheatAdminView,
   cheatSettingsSchema,
-  type CheatAdminView,
-  cityDbSettingsSchema,
-  DEFAULT_CITY_DB_SETTINGS,
-  privacySettingsSchema,
-  dialectSettingsSchema,
-  analyticsSettingsSchema,
+  modesSettingsSchema,
   nameRulesSchema,
-  DEFAULT_REWARD_ICONS,
-  rewardIconsSchema,
-  DEFAULT_CITY_SETTINGS,
-  DEFAULT_HEIST_SETTINGS,
-  DEFAULT_VEHICLE_SETTINGS,
-  atmosphereSettingsSchema,
-  citySettingsSchema,
-  heistSettingsSchema,
-  vehicleSettingsSchema,
-  DEFAULT_TUTORIAL_SETTINGS,
-  tutorialSettingsSchema,
-  type TutorialSettings,
+  privacySettingsSchema,
+  storySettingsSchema,
+  type AdminUser,
+  type ChallengeSettings,
+  type CheatAdminView,
+  type RewardMapUpdate,
+  type RewardTierEntry,
 } from '@heist/shared';
 import {
   settingsParsers,
-  ATMOSPHERE_SETTINGS_KEY,
-  CITY_SETTINGS_KEY,
-  ANALYTICS_SETTINGS_KEY,
-  DIALECT_SETTINGS_KEY,
-  PRIVACY_SETTINGS_KEY,
-  PROGRESSION_SETTINGS_KEY,
-  MODES_SETTINGS_KEY,
-  STORY_SETTINGS_KEY,
-  CITY_DB_SETTINGS_KEY,
-  CHEAT_SETTINGS_KEY,
-  HEIST_SETTINGS_KEY,
-  NAME_RULES_KEY,
-  REWARD_ICONS_KEY,
-  VEHICLE_SETTINGS_KEY,
   CHALLENGE_SETTINGS_KEY,
-  COMBAT_SETTINGS_KEY,
-  TUTORIAL_SETTINGS_KEY,
+  CHEAT_SETTINGS_KEY,
+  MODES_SETTINGS_KEY,
+  NAME_RULES_KEY,
+  PRIVACY_SETTINGS_KEY,
+  STORY_SETTINGS_KEY,
 } from '@heist/server/config/SettingsReader';
 import type { SettingsStore } from '@heist/server/config/SettingsStore';
 import { hashCode } from '@heist/server/security/CodeHash';
@@ -112,95 +77,6 @@ export class SettingsService {
     this.events.publish({
       type: 'settings_changed',
       key: CHALLENGE_SETTINGS_KEY,
-      actor: { id: actor.id, email: actor.email },
-      before,
-      after: parsed.data,
-    });
-    return parsed.data;
-  }
-
-  async combatSettings(): Promise<{ current: CombatSettings; defaults: CombatSettings }> {
-    return {
-      current: await this.current(COMBAT_SETTINGS_KEY, settingsParsers.combatFrom),
-      defaults: DEFAULT_COMBAT_SETTINGS,
-    };
-  }
-
-  /**
-   * Merges a partial change (top-level numbers, and per gun only the fields
-   * given) into the current values; the full result is validated. Applies
-   * in matches from their next round.
-   */
-  async updateCombatSettings(changes: unknown, actor: AdminUser): Promise<CombatSettings> {
-    const before = await this.current(COMBAT_SETTINGS_KEY, settingsParsers.combatFrom);
-    const given = (changes ?? {}) as Partial<CombatSettings> & {
-      weapons?: Record<string, object>;
-    };
-    if (typeof given !== 'object' || Array.isArray(given))
-      throw new HttpError(400, 'validation_failed', 'Combat settings must be an object');
-    const weapons: Record<string, unknown> = { ...before.weapons };
-    for (const [id, spec] of Object.entries(given.weapons ?? {})) {
-      if (!(id in DEFAULT_COMBAT_SETTINGS.weapons))
-        throw new HttpError(400, 'unknown_weapon', `Unknown gun "${id}"`);
-      weapons[id] = { ...before.weapons[id], ...spec };
-    }
-    const parsed = combatSettingsSchema.safeParse({ ...before, ...given, weapons });
-    if (!parsed.success) {
-      throw new HttpError(
-        400,
-        'validation_failed',
-        'Some settings are invalid',
-        parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
-      );
-    }
-    await this.store.put(COMBAT_SETTINGS_KEY, parsed.data);
-    this.events.publish({
-      type: 'settings_changed',
-      key: COMBAT_SETTINGS_KEY,
-      actor: { id: actor.id, email: actor.email },
-      before,
-      after: parsed.data,
-    });
-    return parsed.data;
-  }
-
-  async tutorialSettings(): Promise<{ current: TutorialSettings; defaults: TutorialSettings }> {
-    return {
-      current: await this.current(TUTORIAL_SETTINGS_KEY, settingsParsers.tutorialFrom),
-      defaults: DEFAULT_TUTORIAL_SETTINGS,
-    };
-  }
-
-  /**
-   * Merges a partial change (the fixed questions one by one) into the current
-   * values. Every fixed question must exist; new tutorials use the change.
-   */
-  async updateTutorialSettings(changes: unknown, actor: AdminUser): Promise<TutorialSettings> {
-    const before = await this.current(TUTORIAL_SETTINGS_KEY, settingsParsers.tutorialFrom);
-    const given = (changes ?? {}) as Partial<TutorialSettings>;
-    if (typeof given !== 'object' || Array.isArray(given))
-      throw new HttpError(400, 'validation_failed', 'Tutorial settings must be an object');
-    const parsed = tutorialSettingsSchema.safeParse({
-      ...before,
-      ...given,
-      questions: { ...before.questions, ...given.questions },
-    });
-    if (!parsed.success) {
-      throw new HttpError(
-        400,
-        'validation_failed',
-        'Some settings are invalid',
-        parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
-      );
-    }
-    for (const [task, slug] of Object.entries(parsed.data.questions)) {
-      if (!(await this.store.questionSlugExists(slug)))
-        throw new HttpError(400, 'unknown_question', `No question "${slug}" (tutorial ${task})`);
-    }
-    await this.store.put(TUTORIAL_SETTINGS_KEY, parsed.data);
-    this.events.publish({
-      type: 'settings_changed',
-      key: TUTORIAL_SETTINGS_KEY,
       actor: { id: actor.id, email: actor.email },
       before,
       after: parsed.data,
@@ -267,7 +143,7 @@ export class SettingsService {
     return cheatAdminView(parsed.data);
   }
 
-  /** The editable sections that are plain numbers: key → what the admin may change. */
+  /** An editable section: what is stored now, and the defaults. */
   async section(name: SectionName): Promise<{ current: object; defaults: object }> {
     const spec = SECTIONS[name];
     return { current: await this.current(spec.key, spec.parse), defaults: spec.defaults };
@@ -275,9 +151,7 @@ export class SettingsService {
 
   /**
    * Merges a partial change into the section (nested objects field by field,
-   * so retuning one car or one bank's loot keeps the rest) and validates the
-   * whole. Cars, heist rules and the sky reach running matches at their next
-   * round; a new city only applies to matches created afterwards.
+   * so changing one fixer's line keeps the rest) and validates the whole.
    */
   async updateSection(name: SectionName, changes: unknown, actor: AdminUser): Promise<object> {
     const spec = SECTIONS[name];
@@ -342,35 +216,8 @@ export class SettingsService {
   }
 }
 
-export type SectionName =
-  | 'heist'
-  | 'vehicles'
-  | 'atmosphere'
-  | 'city'
-  | 'rewardIcons'
-  | 'names'
-  | 'analytics'
-  | 'dialects'
-  | 'privacy'
-  | 'progression'
-  | 'modes'
-  | 'story'
-  | 'cityDb';
-export const SECTION_NAMES: readonly SectionName[] = [
-  'heist',
-  'vehicles',
-  'atmosphere',
-  'city',
-  'rewardIcons',
-  'names',
-  'analytics',
-  'dialects',
-  'privacy',
-  'progression',
-  'modes',
-  'story',
-  'cityDb',
-];
+export type SectionName = 'names' | 'privacy' | 'modes' | 'story';
+export const SECTION_NAMES: readonly SectionName[] = ['names', 'privacy', 'modes', 'story'];
 
 interface SectionSpec {
   readonly key: string;
@@ -379,62 +226,20 @@ interface SectionSpec {
   readonly parse: (raw: unknown) => object;
 }
 
-// Pattern: Registry — Why: a new editable settings section is one entry here (key, schema, defaults,
+// Pattern: Registry — Why: an editable settings section is one entry here (key, schema, defaults,
 // reader), not another copy of the validate-store-publish code.
 const SECTIONS: Readonly<Record<SectionName, SectionSpec>> = {
-  heist: {
-    key: HEIST_SETTINGS_KEY,
-    schema: heistSettingsSchema,
-    defaults: DEFAULT_HEIST_SETTINGS,
-    parse: settingsParsers.heistFrom,
-  },
-  vehicles: {
-    key: VEHICLE_SETTINGS_KEY,
-    schema: vehicleSettingsSchema,
-    defaults: DEFAULT_VEHICLE_SETTINGS,
-    parse: settingsParsers.vehicleFrom,
-  },
-  atmosphere: {
-    key: ATMOSPHERE_SETTINGS_KEY,
-    schema: atmosphereSettingsSchema,
-    defaults: DEFAULT_ATMOSPHERE_SETTINGS,
-    parse: settingsParsers.atmosphereFrom,
-  },
-  analytics: {
-    key: ANALYTICS_SETTINGS_KEY,
-    schema: analyticsSettingsSchema,
-    defaults: DEFAULT_ANALYTICS_SETTINGS,
-    parse: settingsParsers.analyticsFrom,
-  },
   names: {
     key: NAME_RULES_KEY,
     schema: nameRulesSchema,
     defaults: DEFAULT_NAME_RULES,
     parse: settingsParsers.namesFrom,
   },
-  rewardIcons: {
-    key: REWARD_ICONS_KEY,
-    schema: rewardIconsSchema,
-    defaults: DEFAULT_REWARD_ICONS,
-    parse: settingsParsers.rewardIconsFrom,
-  },
   privacy: {
     key: PRIVACY_SETTINGS_KEY,
     schema: privacySettingsSchema,
     defaults: DEFAULT_PRIVACY_SETTINGS,
     parse: settingsParsers.privacyFrom,
-  },
-  progression: {
-    key: PROGRESSION_SETTINGS_KEY,
-    schema: progressionSettingsSchema,
-    defaults: DEFAULT_PROGRESSION_SETTINGS,
-    parse: settingsParsers.progressionFrom,
-  },
-  cityDb: {
-    key: CITY_DB_SETTINGS_KEY,
-    schema: cityDbSettingsSchema,
-    defaults: DEFAULT_CITY_DB_SETTINGS,
-    parse: settingsParsers.cityDbFrom,
   },
   story: {
     key: STORY_SETTINGS_KEY,
@@ -447,18 +252,6 @@ const SECTIONS: Readonly<Record<SectionName, SectionSpec>> = {
     schema: modesSettingsSchema,
     defaults: DEFAULT_MODES_SETTINGS,
     parse: settingsParsers.modesFrom,
-  },
-  dialects: {
-    key: DIALECT_SETTINGS_KEY,
-    schema: dialectSettingsSchema,
-    defaults: DEFAULT_DIALECT_SETTINGS,
-    parse: settingsParsers.dialectsFrom,
-  },
-  city: {
-    key: CITY_SETTINGS_KEY,
-    schema: citySettingsSchema,
-    defaults: DEFAULT_CITY_SETTINGS,
-    parse: settingsParsers.cityFrom,
   },
 };
 

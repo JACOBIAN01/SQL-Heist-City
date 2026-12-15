@@ -10,7 +10,16 @@ import { attachChallengeSocket } from './challenges/ChallengeSocket';
 import { buildChallengeStack, type ChallengeStack } from './composition';
 import { GameContent } from './content/GameContent';
 import { databaseUrlFrom, openPostgres } from './pg/openPostgres';
-import { DEFAULT_MATCH_SETTINGS, cityMapIdFor } from '@heist/shared';
+import {
+  DEFAULT_ANALYTICS_SETTINGS,
+  DEFAULT_CITY_SETTINGS,
+  DEFAULT_COMBAT_SETTINGS,
+  DEFAULT_HEIST_SETTINGS,
+  DEFAULT_MATCH_SETTINGS,
+  DEFAULT_PROGRESSION_SETTINGS,
+  DEFAULT_TUTORIAL_SETTINGS,
+  cityMapIdFor,
+} from '@heist/shared';
 import { PgAttemptStore } from './analytics/AttemptStore';
 import { RetentionJob } from './analytics/RetentionJob';
 import { AnalyticsKit } from './analytics/AnalyticsKit';
@@ -41,9 +50,9 @@ log.info('content loaded', { questions: content.questions.list().length });
 // The learning record for the open match and the tutorial (class rooms record in their own threads).
 const analytics = new AnalyticsKit(
   pg,
-  () => content.settings.analyticsSettings(),
+  () => DEFAULT_ANALYTICS_SETTINGS,
   undefined,
-  () => content.settings.progressionSettings(),
+  () => DEFAULT_PROGRESSION_SETTINGS,
   () => content.settings.storySettings(),
 );
 const challenges: ChallengeStack = buildChallengeStack(content, {
@@ -54,10 +63,9 @@ const challenges: ChallengeStack = buildChallengeStack(content, {
 
 // The HTTP server is created first (the game attaches to it), so metrics look the game up lazily.
 // MATCH_MAP=city (default)|city:<seed>|heist|sandbox|bench. Load tests: MATCH_MAX_PLAYERS=200, MATCH_DUMMIES=0, MATCH_MAP=bench (640 m).
-// Without MATCH_MAP the city is whatever the admin's city settings describe (read once: a city cannot change under a running match).
 const mapName: MapName = process.env.MATCH_MAP
   ? parseMapName(process.env.MATCH_MAP)
-  : (cityMapIdFor(challenges.citySettings()) as MapName);
+  : (cityMapIdFor(DEFAULT_CITY_SETTINGS) as MapName);
 const matchSettings = {
   ...DEFAULT_MATCH_SETTINGS,
   maxPlayers: Number(process.env.MATCH_MAX_PLAYERS ?? DEFAULT_MATCH_SETTINGS.maxPlayers),
@@ -97,8 +105,8 @@ const rooms = new ClassRooms({
   pool: classPool,
   matchSettings,
   extras: threadExtras,
-  city: () => challenges.citySettings(),
-  heist: () => challenges.heistSettings(),
+  city: () => DEFAULT_CITY_SETTINGS,
+  heist: () => DEFAULT_HEIST_SETTINGS,
   modes: () => challenges.modesSettings(),
   customHeists: new PgCustomHeistRepository(pg),
 });
@@ -162,10 +170,10 @@ attachPracticeSocket(server, challenges.handler, {
 attachTutorialSocket(
   server,
   {
-    settings: () => challenges.tutorialSettings(),
+    settings: () => DEFAULT_TUTORIAL_SETTINGS,
     match: matchSettings,
-    heist: challenges.heistSettings(),
-    combat: () => challenges.combatSettings(),
+    heist: DEFAULT_HEIST_SETTINGS,
+    combat: () => DEFAULT_COMBAT_SETTINGS,
     challenges: challenges.handler,
   },
   auth ? { auth } : {},
@@ -173,7 +181,7 @@ attachTutorialSocket(
 // Old raw events and items are pruned once a day (docs/privacy.md); profile totals stay.
 new RetentionJob(
   attemptsStore,
-  () => challenges.analyticsSettings(),
+  () => DEFAULT_ANALYTICS_SETTINGS,
   Date.now,
   (m) => log.info(m),
 ).start(undefined, (err) => log.error('retention failed', { err }));
@@ -183,18 +191,12 @@ const workers = Number(process.env.MATCH_WORKERS ?? 0);
 if (workers > 0) {
   running.pool = new MatchPool();
   for (let i = 0; i < workers; i++) {
-    const info = await running.pool.start(matchSettings, 0, mapName, {
-      heist: challenges.heistSettings(),
-      ...threadExtras(),
-    });
+    const info = await running.pool.start(matchSettings, 0, mapName, threadExtras());
     log.info('match listening', { match: info.id, port: info.port });
   }
 } else {
   running.game = startGame(server, matchSettings, mapByName(mapName), {
     log: (message, meta) => log.info(message, meta),
-    heist: challenges.heistSettings(),
-    combat: () => challenges.combatSettings(),
-    world: () => challenges.worldSettings(),
     challenges: challenges.handler,
     ...(auth ? { auth } : {}),
   });

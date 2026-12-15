@@ -503,7 +503,7 @@ export class HeistController implements ArmsControl {
     this.inside.reset();
     this.splits.reset();
     this.cameras.reset();
-    this.match.refreshWorld();
+    this.match.refreshClassRules();
     for (const v of this.vaults.all()) v.reset();
     this.bounties.forget();
     this.awards.reset();
@@ -513,7 +513,6 @@ export class HeistController implements ArmsControl {
     this.layLooseCash();
     this.match.broadcastJson({ t: 'vaults', vaults: this.vaults.views() });
     this.banking.cancelAll('round_over');
-    this.match.refreshCombat();
     this.match.resetPlayersForRound();
     for (const p of this.match.playerList()) {
       this.setCash(p, 0);

@@ -1,7 +1,12 @@
 import { log } from '../log';
 import { createServer } from 'node:http';
 import { parentPort, workerData } from 'node:worker_threads';
-import type { HeistSettings, MatchSettings } from '@heist/shared';
+import {
+  DEFAULT_ANALYTICS_SETTINGS,
+  DEFAULT_PROGRESSION_SETTINGS,
+  type HeistSettings,
+  type MatchSettings,
+} from '@heist/shared';
 import { AnalyticsKit } from '../analytics/AnalyticsKit';
 import { buildChallengeStack } from '../composition';
 import { GameContent } from '../content/GameContent';
@@ -59,9 +64,9 @@ const analytics =
   pg && content
     ? new AnalyticsKit(
         pg,
-        () => content.settings.analyticsSettings(),
+        () => DEFAULT_ANALYTICS_SETTINGS,
         undefined,
-        () => content.settings.progressionSettings(),
+        () => DEFAULT_PROGRESSION_SETTINGS,
         () => content.settings.storySettings(),
       )
     : undefined;
@@ -73,21 +78,14 @@ const stack = content
       ...(analytics ? { attempts: analytics.sink } : {}),
     })
   : undefined;
-const heist = data.heist ?? stack?.heistSettings();
 const game = startGame(http, data.settings, mapByName(data.map), {
   log: (message, meta) => log.info(message, meta),
-  ...(heist ? { heist } : {}),
+  ...(data.heist ? { heist: data.heist } : {}),
   ...(data.classConfig ? { classConfig: data.classConfig } : {}),
   ...(data.ticketSecret
     ? { auth: ticketAuth(data.ticketSecret, data.requireTicket ?? false) }
     : {}),
-  ...(stack
-    ? {
-        combat: () => stack.combatSettings(),
-        world: () => stack.worldSettings(),
-        challenges: stack.handler,
-      }
-    : {}),
+  ...(stack ? { challenges: stack.handler } : {}),
 });
 
 analytics?.bind(game.match);

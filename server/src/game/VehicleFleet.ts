@@ -164,7 +164,7 @@ export class VehicleFleet {
 
   constructor(
     map: GameMap,
-    private settings: VehicleSettings,
+    private readonly settings: VehicleSettings,
   ) {
     (map.parkedCars ?? []).forEach((home) => {
       const id = this.nextId++;
@@ -214,12 +214,6 @@ export class VehicleFleet {
 
   all(): IterableIterator<Vehicle> {
     return this.cars.values();
-  }
-
-  /** New car numbers (admin edit); cars keep their place, so call it between rounds. */
-  apply(settings: VehicleSettings): void {
-    this.settings = settings;
-    for (const car of this.cars.values()) car.spec = settings.kinds[car.kind];
   }
 
   get enterRange(): number {

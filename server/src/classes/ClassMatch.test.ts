@@ -3,9 +3,6 @@ import {
   DEFAULT_COMBAT_SETTINGS,
   DEFAULT_HEIST_SETTINGS,
   DEFAULT_MATCH_SETTINGS,
-  DEFAULT_VEHICLE_SETTINGS,
-  DEFAULT_ATMOSPHERE_SETTINGS,
-  DEFAULT_REWARD_ICONS,
   HEIST_MAP,
   mapById,
   type GameMap,
@@ -82,18 +79,11 @@ describe('class match config', () => {
 });
 
 function setup(cfg: ClassMatchConfig, gateway = new ScriptedGateway(), map: GameMap = HEIST_MAP) {
-  let world = {
-    heist: { ...DEFAULT_HEIST_SETTINGS, roundMinutes: 15 },
-    vehicles: DEFAULT_VEHICLE_SETTINGS,
-    atmosphere: DEFAULT_ATMOSPHERE_SETTINGS,
-    rewardIcons: DEFAULT_REWARD_ICONS,
-  };
   const match = new Match({
     map,
     settings: { ...DEFAULT_MATCH_SETTINGS, maxPlayers: 200 },
     combat: { ...DEFAULT_COMBAT_SETTINGS, spawnProtectionSec: 0 },
-    heist: world.heist,
-    worldSource: () => world,
+    heist: { ...DEFAULT_HEIST_SETTINGS, roundMinutes: 15 },
     challenges: gateway,
     classConfig: cfg,
   });
@@ -102,13 +92,7 @@ function setup(cfg: ClassMatchConfig, gateway = new ScriptedGateway(), map: Game
     const r = match.join(PROTOCOL_VERSION, 'P', connection);
     return { r, connection };
   };
-  return {
-    match,
-    gateway,
-    join,
-    setWorld: (heist: Partial<typeof world.heist>) =>
-      (world = { ...world, heist: { ...world.heist, ...heist } }),
-  };
+  return { match, gateway, join };
 }
 
 describe('a match for a class', () => {
@@ -146,12 +130,13 @@ describe('a match for a class', () => {
     expect(piles.length).toBe(match.map.cashSpots?.filter((c) => c.tier === 1).length ?? 0);
   });
 
-  it('applies the class round length over the admin setting, at every new round', async () => {
-    const { match, setWorld } = setup(config({ roundMinutes: 7 }));
+  it('applies the class round length over the heist rules, and a teacher’s change at the next round', async () => {
+    const { match } = setup(config({ roundMinutes: 7 }));
     expect(match.heist.settings.roundMinutes).toBe(7);
-    setWorld({ roundMinutes: 20 });
-    match.refreshWorld();
+    match.applyClassConfig(config({ roundMinutes: 9 }));
     expect(match.heist.settings.roundMinutes).toBe(7);
+    match.refreshClassRules();
+    expect(match.heist.settings.roundMinutes).toBe(9);
   });
 
   it('takes a teacher’s edit while running: new questions at once, new banks open at once', async () => {

@@ -63,7 +63,7 @@ export class CarSystem {
   constructor(
     private readonly host: CarHost,
     readonly fleet: VehicleFleet,
-    private settings: VehicleSettings,
+    private readonly settings: VehicleSettings,
   ) {
     this.runOver = new RunOverRule(
       settings.runOver,
@@ -71,12 +71,6 @@ export class CarSystem {
       host.movement.radius,
       BODY_ABOVE_CARS,
     );
-  }
-
-  configure(settings: VehicleSettings): void {
-    this.settings = settings;
-    this.fleet.apply(settings);
-    this.runOver.configure(settings.runOver);
   }
 
   carOf(player: Player): Vehicle | undefined {
