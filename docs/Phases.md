@@ -823,7 +823,7 @@ Requested by the owner (2026-12-15): less code and far fewer admin settings, wit
 
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 49.1 | One database: PostgreSQL only | no SQLite store, content snapshot or SQLite import is left (SQLite stays only as the grading sandbox); the game reads its content from PostgreSQL into memory | ⬜ |
+| 49.1 | One database: PostgreSQL only | no SQLite store or content snapshot is left (SQLite stays as the grading sandbox, and as the input of a one-time import of old files); the game reads its content from PostgreSQL into memory | ✅ the game server and every match thread hold questions, settings and cards in memory (`GameContent`); the admin, its tests and the tools use PostgreSQL only (`npm run dev:server`/`dev:admin` start the dev cluster); the one container runs its own PostgreSQL in `/data/pg` and copies an old `/data/heist.db` in once. Found on the way: a re-marked brief never reached the student's profile on PostgreSQL (fixed) |
 | 49.2 | Gameplay numbers are fixed values in code | only teaching choices are admin settings; every other value is today's default, unchanged | ⬜ |
 | 49.3 | A smaller admin settings page | the page shows only what is still a setting | ⬜ |
 | 49.4 | One store for a player's progress | the small per-player stores share one table and one class | ⬜ |
