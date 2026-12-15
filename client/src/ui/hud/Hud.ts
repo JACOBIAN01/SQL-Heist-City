@@ -35,6 +35,7 @@ export const formatMoney = (amount: number): string => theme.money(amount);
 const MAX_FEED = 5;
 const FEED_MS = 5000;
 const EVENT_MS = 8000;
+const TICK_MS = 2600;
 
 /** Plain-DOM HUD (no framework: bundle budget). Text always goes in as text nodes, never HTML. */
 export class Hud implements HudView {
@@ -48,7 +49,10 @@ export class Hud implements HudView {
   private readonly dead: HTMLElement;
   private readonly deadSub: HTMLElement;
   private readonly carriedText: HTMLElement;
+  private readonly carriedLine: HTMLElement;
   private readonly bankedText: HTMLElement;
+  private readonly ticker: HTMLElement;
+  private lastTotal: number | undefined;
   private readonly weapons = new WeaponBar();
   private readonly progressBox: HTMLElement;
   private readonly progressFill: HTMLElement;
@@ -77,6 +81,9 @@ export class Hud implements HudView {
     this.dead.hidden = true;
     this.carriedText = h('b', { text: '$0' });
     this.bankedText = h('b', { text: '$0' });
+    this.carriedLine = h('div', { class: 'hud-purse-carried' }, 'ON YOU ', this.carriedText);
+    this.carriedLine.hidden = true;
+    this.ticker = h('div', { class: 'hud-purse-ticks', attrs: { 'aria-hidden': 'true' } });
     this.progressFill = h('div', { class: 'hud-progress-fill' });
     this.progressLabel = h('div');
     this.progressBox = h(
@@ -104,8 +111,9 @@ export class Hud implements HudView {
       h(
         'div',
         { class: 'hud-purse' },
-        h('div', {}, 'CARRYING ', this.carriedText),
-        h('div', {}, 'BANKED ', this.bankedText),
+        h('div', { class: 'hud-purse-banked' }, h('span', { text: 'BANKED' }), this.bankedText),
+        this.carriedLine,
+        this.ticker,
       ),
       this.weapons.root,
       this.progressBox,
@@ -198,9 +206,26 @@ export class Hud implements HudView {
     this.weapons.setAmmo(rounds, spare, reloading);
   }
 
+  /**
+   * Banked cash is the one large green figure; cash on you, which can still be lost, sits under it
+   * while you have any. Money gained or lost ticks under both as +$ or −$, as in GTA (51.3);
+   * banking moves cash from one to the other, so it does not tick.
+   */
   setPurse(carried: number, banked: number): void {
     this.carriedText.textContent = formatMoney(carried);
     this.bankedText.textContent = formatMoney(banked);
+    this.carriedLine.hidden = carried <= 0;
+    const total = carried + banked;
+    const delta = this.lastTotal === undefined ? 0 : total - this.lastTotal;
+    this.lastTotal = total;
+    if (delta === 0) return;
+    const tick = h('div', {
+      class: `hud-purse-tick ${delta > 0 ? 'up' : 'down'}`,
+      text: `${delta > 0 ? '+' : '−'}${formatMoney(Math.abs(delta))}`,
+    });
+    this.ticker.prepend(tick);
+    while (this.ticker.children.length > 3) this.ticker.lastElementChild?.remove();
+    setTimeout(() => tick.remove(), TICK_MS);
   }
 
   setPrompt(text: string | undefined): void {

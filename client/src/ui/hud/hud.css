@@ -284,13 +284,57 @@
   color: rgba(255, 255, 255, 0.85);
   text-shadow: var(--gx-hud-shadow);
 }
-.hud-purse b {
-  margin-left: 0.3rem;
-  font-size: 1.3rem;
+/* Banked cash: the one large green figure, as GTA shows money (51.3). */
+.hud-purse-banked {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+.hud-purse-banked b {
+  font-size: 1.9rem;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   color: var(--gx-good);
   font-variant-numeric: tabular-nums;
+}
+/* Cash on you can still be lost: smaller, and amber. */
+.hud-purse-carried b {
+  margin-left: 0.3rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--gx-accent);
+  font-variant-numeric: tabular-nums;
+}
+.hud-purse-carried[hidden] {
+  display: none;
+}
+.hud-purse-tick {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  animation: hud-tick 2.6s var(--gx-ease) both;
+}
+.hud-purse-tick.up {
+  color: var(--gx-good);
+}
+.hud-purse-tick.down {
+  color: var(--gx-bad);
+}
+@keyframes hud-tick {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  10%,
+  75% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 .hud-progress {
@@ -1091,7 +1135,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .place-card.in {
+  .place-card.in,
+  .hud-purse-tick {
     animation: none;
   }
 }

@@ -115,6 +115,21 @@ describe('Hud purse', () => {
     expect(text).toContain('$12,500');
     expect(text).toContain('$1,000,000');
   });
+
+  it('ticks money gained or lost, but not money banked (51.3)', () => {
+    hud.setPurse(0, 1000);
+    expect(host.querySelectorAll('.hud-purse-tick')).toHaveLength(0);
+    expect(q('.hud-purse-carried').hidden).toBe(true);
+    hud.setPurse(500, 1000);
+    expect(q('.hud-purse-tick.up').textContent).toBe('+$500');
+    expect(q('.hud-purse-carried').hidden).toBe(false);
+    hud.setPurse(0, 1500); // banked: the total is the same
+    expect(host.querySelectorAll('.hud-purse-tick')).toHaveLength(1);
+    hud.setPurse(0, 1200);
+    expect(q('.hud-purse-tick.down').textContent).toBe('−$300');
+    vi.advanceTimersByTime(3000);
+    expect(host.querySelectorAll('.hud-purse-tick')).toHaveLength(0);
+  });
 });
 
 describe('Hud progress bar', () => {
