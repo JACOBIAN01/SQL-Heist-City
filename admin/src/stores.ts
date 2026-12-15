@@ -3,7 +3,7 @@ import {
   type CustomHeistRepository,
 } from '@heist/server/classes/CustomHeistRepository';
 import { PgContractStore, type ContractStore } from '@heist/server/progress/ContractStore';
-import { PgLoadoutStore, type LoadoutStore } from '@heist/server/progress/LoadoutStore';
+import { PgPlayerItems, type LoadoutStore } from '@heist/server/progress/PlayerItems';
 import { PgProgressStore, type ProgressStore } from '@heist/server/progress/ProgressStore';
 import type { SettingsStore } from '@heist/server/config/SettingsStore';
 import { PgSettingsStore } from '@heist/server/config/SettingsStore';
@@ -85,7 +85,7 @@ export function pgStores(db: PgDatabase): AdminStores {
     briefs: new PgBriefStore(db),
     playerSettings: new PgPlayerSettingsStore(db),
     progress: new PgProgressStore(db),
-    loadout: new PgLoadoutStore(db),
+    loadout: new PgPlayerItems(db),
     contracts: new PgContractStore(db),
     playerSessions: (ttl, now) => new PgPlayerSessions(db, ttl, now),
     sessions: (ttl, now) => new PgSessionStore(db, ttl, now),

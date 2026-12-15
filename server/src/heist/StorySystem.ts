@@ -6,7 +6,7 @@ import {
   type StorySettings,
 } from '@heist/shared';
 import type { Player } from '../game/Player';
-import type { StoryStore } from '../progress/StoryStore';
+import type { StoryStore } from '../progress/PlayerItems';
 import type { HeistEvents } from './HeistEvents';
 import type { MatchApi } from './MatchApi';
 

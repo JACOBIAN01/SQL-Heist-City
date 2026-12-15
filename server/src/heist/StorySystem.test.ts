@@ -14,14 +14,14 @@ import {
 import { Match } from '../game/Match';
 import type { Player } from '../game/Player';
 import { FakeConnection } from '../game/testing';
-import { InMemoryStoryStore } from '../progress/StoryStore';
+import { InMemoryPlayerItems } from '../progress/PlayerItems';
 
 const city = mapById('city') as GameMap;
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const [first, second] = DEFAULT_STORY_SETTINGS.chains;
 if (!first || !second) throw new Error('the default story has no chains');
 
-async function setup(accountId?: number, store = new InMemoryStoryStore()) {
+async function setup(accountId?: number, store = new InMemoryPlayerItems()) {
   const match = new Match({
     map: city,
     settings: { ...DEFAULT_MATCH_SETTINGS, maxPlayers: 20, sandboxDummies: 0 },
@@ -125,7 +125,7 @@ describe('the story chains (32.2)', () => {
   });
 
   it('keep a signed-in student’s place across matches, but not a guest’s', async () => {
-    const store = new InMemoryStoryStore();
+    const store = new InMemoryPlayerItems();
     const one = await setup(4, store);
     one.intel(one.player, 'bank-1', 1);
     await settle();

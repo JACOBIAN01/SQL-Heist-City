@@ -173,8 +173,8 @@ export function buildAdmin(
     })
     .register({
       name: 'loadout',
-      export: async (p) => stores.loadout.get(p.id),
-      erase: async (p) => stores.loadout.remove(p.id),
+      export: async (p) => stores.loadout.looks(p.id),
+      erase: async (p) => stores.loadout.removeLooks(p.id),
     })
     .register({
       name: 'briefs',

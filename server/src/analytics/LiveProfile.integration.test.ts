@@ -200,7 +200,9 @@ describe.skipIf(!TEST_DATABASE_URL)('live profile, end to end (15.2, 15.6, 15.8)
     ).toBe(false);
     const looks = json.filter((m) => m.t === 'looks').at(-1) as unknown as LooksMessage;
     expect(Object.values(looks.looks)).toContainEqual({ outfit: 0x7f8c8d });
-    expect((await pg.query('SELECT choice FROM player_loadout'))[0]?.choice).toEqual({
+    expect(
+      (await pg.query("SELECT value FROM player_items WHERE kind = 'look'"))[0]?.value,
+    ).toEqual({
       outfit: 'outfit-street',
     });
 

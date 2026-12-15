@@ -11,27 +11,22 @@ import {
 } from '@heist/shared';
 import { FanOutSink, type AttemptSink } from '../analytics/AttemptSink';
 import { ContractKeeper } from './ContractKeeper';
-import type { CollectionStore } from './CollectionStore';
-import type { UpgradeStore } from './UpgradeStore';
-import type { StoryStore } from './StoryStore';
 import type { GhostStore } from './GhostStore';
 import type { ContractStore } from './ContractStore';
 import type { LeagueService } from './LeagueService';
 import type { Match } from '../game/Match';
 import type { Player } from '../game/Player';
 import { LoadoutKeeper, type Wardrobe } from './LoadoutKeeper';
-import type { LoadoutStore } from './LoadoutStore';
+import type { PlayerItems } from './PlayerItems';
 import { LooksTable } from './LooksTable';
 import { ProgressKeeper } from './ProgressKeeper';
 import type { ProgressStore } from './ProgressStore';
 
 export interface ProgressBindingDeps {
   readonly progressStore: ProgressStore;
-  readonly loadoutStore: LoadoutStore;
   readonly contractStore: ContractStore;
-  readonly collectionStore: CollectionStore;
-  readonly upgradeStore: UpgradeStore;
-  readonly storyStore: StoryStore;
+  /** A student's looks, data chips, upgrades and story steps. */
+  readonly items: PlayerItems;
   readonly ghostStore: GhostStore;
   /** The story's words and chains (admin-editable). */
   readonly story: () => StorySettings;
@@ -85,7 +80,7 @@ export class ProgressBinding {
       (err) => deps.log('could not update contracts', err),
     );
     this.loadout = new LoadoutKeeper(
-      deps.loadoutStore,
+      deps.items,
       deps.settings,
       async (accountId) => (await this.keeper.messageOf(accountId)).progress,
       (accountId) => this.skillsOf(accountId),
@@ -130,10 +125,10 @@ export class ProgressBinding {
 
   bind(match: Match): void {
     this.match = match;
-    match.heist.collectibles.bindStore(this.deps.collectionStore);
-    match.heist.discovery.bindStore(this.deps.collectionStore);
-    match.heist.upgrades.bindStore(this.deps.upgradeStore);
-    match.heist.story.bindStore(this.deps.storyStore);
+    match.heist.collectibles.bindStore(this.deps.items);
+    match.heist.discovery.bindStore(this.deps.items);
+    match.heist.upgrades.bindStore(this.deps.items);
+    match.heist.story.bindStore(this.deps.items);
     match.heist.ghosts.bindStore(this.deps.ghostStore);
     match.heist.story.bindSettings(this.deps.story);
     match.heist.events.subscribe((event) => {

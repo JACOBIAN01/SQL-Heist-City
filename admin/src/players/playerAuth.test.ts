@@ -833,7 +833,7 @@ describe('the student profile page (26.9)', () => {
     };
     const id = me.player.id;
     await h.stores.progress.add(id, { learningXp: 250, playXp: 100 });
-    await h.stores.loadout.put(id, { outfit: 'outfit-crimson', mask: 'mask-balaclava' }); // second one is not earned
+    await h.stores.loadout.putLooks(id, { outfit: 'outfit-crimson', mask: 'mask-balaclava' }); // second one is not earned
     const ended = Date.now() - 3_600_000;
     const cls = await h.stores.classes.create(classInputSchema.parse({ name: 'History' }), null);
     await h.stores.classResults.record(cls.id, {

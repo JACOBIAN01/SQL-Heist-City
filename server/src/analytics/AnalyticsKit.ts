@@ -6,15 +6,12 @@ import type {
   StorySettings,
 } from '@heist/shared';
 import { DEFAULT_PROGRESSION_SETTINGS, DEFAULT_STORY_SETTINGS } from '@heist/shared';
-import { PgStoryStore } from '../progress/StoryStore';
+import { PgPlayerItems } from '../progress/PlayerItems';
 import { PgGhostStore } from '../progress/GhostStore';
 import { PgLeaderboardStore } from '../progress/LeaderboardStore';
 import { OptimisationSink } from './OptimisationSink';
 import { PgProgressStore } from '../progress/ProgressStore';
 import { ProgressBinding } from '../progress/ProgressBinding';
-import { PgLoadoutStore } from '../progress/LoadoutStore';
-import { PgUpgradeStore } from '../progress/UpgradeStore';
-import { PgCollectionStore } from '../progress/CollectionStore';
 import { PgContractStore } from '../progress/ContractStore';
 import { LeagueService } from '../progress/LeagueService';
 import { PgClassResults } from '../classes/ClassResults';
@@ -63,11 +60,8 @@ export class AnalyticsKit {
     );
     this.progress = new ProgressBinding({
       progressStore: new PgProgressStore(db),
-      loadoutStore: new PgLoadoutStore(db),
       contractStore: new PgContractStore(db),
-      collectionStore: new PgCollectionStore(db),
-      upgradeStore: new PgUpgradeStore(db),
-      storyStore: new PgStoryStore(db),
+      items: new PgPlayerItems(db),
       ghostStore: new PgGhostStore(db),
       story,
       league: new LeagueService(
