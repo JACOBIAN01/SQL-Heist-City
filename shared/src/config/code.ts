@@ -22,4 +22,6 @@ export const CODE_LIMITS = {
   codeBytes: 10 * 1024,
   /** One test's input, bytes. */
   inputBytes: 16 * 1024,
+  /** All tests of one submission together, ms; tests not started by then are skipped. */
+  totalMs: 12_000,
 } as const;
