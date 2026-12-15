@@ -175,6 +175,20 @@ describe.each(implementations)('learning record stores: %s', (_n, make) => {
     const grid = await profiles.loadClass(classId);
     expect(grid.map((g) => [g.accountId, g.totals.rcsbe.S.items])).toEqual([[account, 2]]);
   });
+
+  it('keeps a change of earned marks alone, as a re-marked brief sends', async () => {
+    const { profiles, ids } = await make();
+    const { account } = await ids();
+    await profiles.add(account, [{ kind: 'all' }], addItem(emptyTotals(), item(), S));
+    const none = emptyTotals();
+    const remark = { ...none, rcsbe: { ...none.rcsbe, S: { earned: -1, available: 0, items: 0 } } };
+    await profiles.add(account, [{ kind: 'all' }], remark);
+    expect((await profiles.load(account, { kind: 'all' })).rcsbe.S).toEqual({
+      earned: 3,
+      available: 4,
+      items: 1,
+    });
+  });
 });
 
 const quiet = () => {};
