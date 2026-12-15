@@ -17,6 +17,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Settings come in three groups (50.5); a test opens the one it needs. */
+async function openGroup(name: 'Gameplay' | 'Students' | 'Sign-in and security') {
+  await userEvent.setup().click(await screen.findByRole('tab', { name }));
+}
+
 const rewards = Object.entries(DEFAULT_REWARD_TIERS).map(([key, t]) => ({
   key,
   ...t,
@@ -102,6 +107,7 @@ describe('SettingsPage', () => {
   it('admins change one privacy number and send only what changed', async () => {
     const calls = api(admin);
     renderWithProviders(<SettingsPage />);
+    await openGroup('Students');
     const user = userEvent.setup();
     const days = await screen.findByLabelText('privacy inactiveAccountDays');
     await user.clear(days);
@@ -115,6 +121,7 @@ describe('SettingsPage', () => {
   it('admins edit the blocked words, one per line', async () => {
     const calls = api(admin);
     renderWithProviders(<SettingsPage />);
+    await openGroup('Students');
     const user = userEvent.setup();
     const box = await screen.findByLabelText('Blocked words');
     await user.clear(box);
@@ -134,6 +141,7 @@ describe('SettingsPage', () => {
       ((await screen.findByLabelText(/Lockout after a wrong answer/)) as HTMLInputElement).disabled,
     ).toBe(true);
     expect(screen.queryByRole('button', { name: 'Save rules' })).toBeNull();
+    await openGroup('Students');
     expect(
       ((await screen.findByLabelText('privacy inactiveAccountDays')) as HTMLInputElement).disabled,
     ).toBe(true);
@@ -142,6 +150,7 @@ describe('SettingsPage', () => {
   it('admins set a cheat code and scope; the code is sent once and never shown', async () => {
     const calls = api(admin);
     renderWithProviders(<SettingsPage />);
+    await openGroup('Sign-in and security');
     const user = userEvent.setup();
     const code = await screen.findByLabelText('New cheat code');
     expect((code as HTMLInputElement).type).toBe('password');
@@ -158,6 +167,7 @@ describe('SettingsPage', () => {
   it('admins paste a Google client; the secret is sent once and the field is cleared', async () => {
     const calls = api(admin);
     renderWithProviders(<SettingsPage />);
+    await openGroup('Sign-in and security');
     const user = userEvent.setup();
     expect(((await screen.findByLabelText('Redirect URI')) as HTMLInputElement).value).toBe(
       'https://heist.test/auth/google/callback',
@@ -182,5 +192,15 @@ describe('SettingsPage', () => {
     renderWithProviders(<SettingsPage />);
     await screen.findByLabelText(/Lockout after a wrong answer/);
     expect(screen.queryByText('Cheat code')).toBeNull();
+  });
+
+  it('opens on gameplay and shows one group at a time (50.5)', async () => {
+    api(admin);
+    renderWithProviders(<SettingsPage />);
+    expect(await screen.findByLabelText(/Lockout after a wrong answer/)).toBeTruthy();
+    expect(screen.queryByLabelText('New cheat code')).toBeNull();
+    await openGroup('Sign-in and security');
+    expect(await screen.findByLabelText('New cheat code')).toBeTruthy();
+    expect(screen.queryByLabelText(/Lockout after a wrong answer/)).toBeNull();
   });
 });

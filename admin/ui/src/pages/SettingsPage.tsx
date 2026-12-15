@@ -38,37 +38,89 @@ const FIELDS: { key: NumericKey; label: string; unit: string }[] = [
   { key: 'exampleShownRows', label: 'Worked example: rows shown', unit: 'rows' },
 ];
 
+type Group = 'gameplay' | 'students' | 'security';
+
+/** The school's choices in three groups (Phase 50.5) instead of one long page of eight cards. */
+const GROUPS: readonly { id: Group; label: string; note: string }[] = [
+  {
+    id: 'gameplay',
+    label: 'Gameplay',
+    note: "How questions are asked and rewarded, the modes a class can pick, and the crew's story.",
+  },
+  {
+    id: 'students',
+    label: 'Students',
+    note: 'What students may call themselves, the youngest age allowed, and how long data is kept.',
+  },
+  {
+    id: 'security',
+    label: 'Sign-in and security',
+    note: 'How students sign in, and the code that unlocks testing shortcuts.',
+  },
+];
+
 export function SettingsPage() {
   const isAdmin = useMe().data?.role === 'admin';
+  const [group, setGroup] = useState<Group>('gameplay');
+  const current = GROUPS.find((g) => g.id === group) ?? GROUPS[0];
   return (
     <div className="stack">
-      <h2>Settings</h2>
-      {!isAdmin && <p className="muted">Only admins can change these values.</p>}
-      <div className="grid-2">
-        <ChallengeSettingsCard editable={isAdmin} />
-        <RewardMapCard editable={isAdmin} />
+      <div className="row" style={{ alignItems: 'center' }}>
+        <div className="segmented large" role="tablist" aria-label="Settings groups">
+          {GROUPS.map((g) => (
+            <button
+              key={g.id}
+              role="tab"
+              aria-selected={group === g.id}
+              onClick={() => setGroup(g.id)}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
+        <p className="muted">{current?.note}</p>
       </div>
-      <NameRulesCard editable={isAdmin} />
-      {isAdmin && <GoogleSignInCard />}
-      {isAdmin && <CheatCard editable />}
-      <SectionCard
-        name="privacy"
-        title="Privacy"
-        note="The youngest age allowed to play (asked once; the birth year is not kept) and how long data is kept before it is deleted: unused student accounts, archived classes, open briefs. 0 keeps for ever. See docs/privacy.md."
-        editable={isAdmin}
-      />
-      <SectionCard
-        name="modes"
-        title="Game modes"
-        note="The modes a class can pick: each names the heist settings it changes (round length, locks, overtime…), how many banks are open, and whether the room plays a heist or SQL duels. Keep a mode called classic."
-        editable={isAdmin}
-      />
-      <SectionCard
-        name="story"
-        title="Story"
-        note="The crew's story: a fixer and a chain of three steps for each bank, the scenes that play when a chain starts and ends, the short lines the fixers say, and the line shown above each question. See docs/story.md."
-        editable={isAdmin}
-      />
+      {!isAdmin && <p className="muted">Only admins can change these values.</p>}
+      {group === 'gameplay' && (
+        <>
+          <div className="grid-2">
+            <ChallengeSettingsCard editable={isAdmin} />
+            <RewardMapCard editable={isAdmin} />
+          </div>
+          <SectionCard
+            name="modes"
+            title="Game modes"
+            note="The modes a class can pick: each names the heist settings it changes (round length, locks, overtime…), how many banks are open, and whether the room plays a heist or SQL duels. Keep a mode called classic."
+            editable={isAdmin}
+          />
+          <SectionCard
+            name="story"
+            title="Story"
+            note="The crew's story: a fixer and a chain of three steps for each bank, the scenes that play when a chain starts and ends, the short lines the fixers say, and the line shown above each question. See docs/story.md."
+            editable={isAdmin}
+          />
+        </>
+      )}
+      {group === 'students' && (
+        <>
+          <NameRulesCard editable={isAdmin} />
+          <SectionCard
+            name="privacy"
+            title="Privacy"
+            note="The youngest age allowed to play (asked once; the birth year is not kept) and how long data is kept before it is deleted: unused student accounts, archived classes, open briefs. 0 keeps for ever. See docs/privacy.md."
+            editable={isAdmin}
+          />
+        </>
+      )}
+      {group === 'security' &&
+        (isAdmin ? (
+          <>
+            <GoogleSignInCard />
+            <CheatCard editable />
+          </>
+        ) : (
+          <p className="muted">Only admins see these.</p>
+        ))}
     </div>
   );
 }
