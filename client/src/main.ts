@@ -189,6 +189,7 @@ import { HackScene } from './hacks/HackScene';
 import { ViewAside } from './render/ViewAside';
 import { followServerMap } from './world/followServerMap';
 import { PlaceCard, PlaceWatch } from './ui/hud/PlaceCard';
+import { MissionTitle, MissionWatch } from './ui/hud/MissionTitle';
 
 // Composition root for the client.
 // ?map=heist|city|city:<seed> picks the map; on joining, the page follows whatever map the server plays.
@@ -444,10 +445,12 @@ const hud = new Hud(document.body, () => {
   const key = bindings.keys('use')[0];
   return key ? keyLabel(key) : '–';
 });
-// GTA's words on screen (Phase 51): where you are and the car you took.
+// GTA's words on screen (Phase 51): where you are, the car you took, a mission starting.
 const placeCard = new PlaceCard();
 const placeWatch = new PlaceWatch();
-document.body.append(placeCard.root);
+const missionTitle = new MissionTitle();
+const missionWatch = new MissionWatch(i18n);
+document.body.append(placeCard.root, missionTitle.root);
 let wasAboard = false;
 const rankView = new RankView(document.body);
 const skillTree = new SkillTreeView(i18n);
@@ -936,6 +939,8 @@ client.subscribe({
       barkView.show(message.speaker, message.text, performance.now());
     } else if (message.t === 'story') {
       storyView.update(message);
+      const opens = missionWatch.onStory(message);
+      if (opens) missionTitle.show(opens.title, opens.sub);
     } else if (message.t === 'payout') {
       // Beside the action, not in its way: the round goes on (46.2).
       payoutView.show(message);
@@ -952,6 +957,8 @@ client.subscribe({
       approachBadge.update(message);
     } else if (message.t === 'job') {
       jobView.update(message, performance.now());
+      const opens = missionWatch.onJob(message);
+      if (opens) missionTitle.show(opens.title, opens.sub);
       const next = message.status === 'active' ? message.targets[message.index] : undefined;
       objective = next ? { x: next.x, y: 0, z: next.z } : undefined;
       jobBeacon.setTarget(objective);

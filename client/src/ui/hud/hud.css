@@ -1134,8 +1134,58 @@
   }
 }
 
+/* A mission's title as it starts (51.4): large, centred low, in the game's amber. */
+.mission-title {
+  position: fixed;
+  left: 50%;
+  bottom: 24%;
+  z-index: 18;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: 90vw;
+  pointer-events: none;
+  text-align: center;
+  text-shadow:
+    3px 3px 0 #000,
+    0 0 24px rgba(0, 0, 0, 0.7);
+}
+.mission-title[hidden] {
+  display: none;
+}
+.mission-title strong {
+  font: 700 clamp(2.2rem, 6vw, 3.6rem)/1 var(--gx-display);
+  letter-spacing: 0.02em;
+  color: var(--gx-accent);
+}
+.mission-title span {
+  font: 600 1rem/1.2 var(--gx-display);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gx-text);
+}
+.mission-title.in {
+  animation: mission-in 4.2s var(--gx-ease) both;
+}
+@keyframes mission-in {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.12em;
+  }
+  12%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .place-card.in,
+  .mission-title.in,
   .hud-purse-tick {
     animation: none;
   }

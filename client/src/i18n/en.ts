@@ -534,6 +534,13 @@ export const en = {
   'car.sports': 'Kestrel GT',
   'car.suv': 'Bastion XL',
   'car.motorbike': 'Vela 250',
+  'mission.delivery': 'The Drop',
+  'mission.race': 'Street Race',
+  'mission.intel': 'Casing the Banks',
+  'mission.sabotage': 'Lights Out',
+  'mission.data_theft': 'Copy That',
+  'mission.escort': 'Safe Passage',
+  'mission.sideJob': 'Side job',
 } as const;
 
 export type MessageKey = keyof typeof en;
