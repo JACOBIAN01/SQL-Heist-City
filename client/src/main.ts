@@ -21,6 +21,7 @@ import {
   type WantedView,
   weaponFromWire,
   TUTORIAL_STEPS,
+  placeAt,
 } from '@heist/shared';
 import { GameAudio, type HeardCar } from './audio/GameAudio';
 import { GestureAudio } from './audio/GestureAudio';
@@ -187,6 +188,7 @@ import { createCityArt, type CityStreamer } from './world/city/CityRenderer';
 import { HackScene } from './hacks/HackScene';
 import { ViewAside } from './render/ViewAside';
 import { followServerMap } from './world/followServerMap';
+import { PlaceCard, PlaceWatch } from './ui/hud/PlaceCard';
 
 // Composition root for the client.
 // ?map=heist|city|city:<seed> picks the map; on joining, the page follows whatever map the server plays.
@@ -442,6 +444,11 @@ const hud = new Hud(document.body, () => {
   const key = bindings.keys('use')[0];
   return key ? keyLabel(key) : '–';
 });
+// GTA's words on screen (Phase 51): where you are and the car you took.
+const placeCard = new PlaceCard();
+const placeWatch = new PlaceWatch();
+document.body.append(placeCard.root);
+let wasAboard = false;
 const rankView = new RankView(document.body);
 const skillTree = new SkillTreeView(i18n);
 document.body.appendChild(skillTree.root);
@@ -1418,6 +1425,14 @@ renderer.setAnimationLoop((now) => {
 
   predicted.drawPosition(loop.alpha, drawPos);
   cityArt?.update(camera.position.x, camera.position.z);
+  if (city) {
+    const at = (myCar.aboard && myCar.state) || player.body;
+    const place = placeWatch.update(placeAt(city, at.x, at.z), frameMs / 1000);
+    if (place) placeCard.show(place.district, place.street);
+  }
+  const kind = myCar.aboard ? myCar.wire?.kind : undefined;
+  if (myCar.aboard && !wasAboard && kind) placeCard.show(i18n.t(`car.${kind}`));
+  wasAboard = myCar.aboard;
   interactions.update(
     player.body.x,
     player.body.y,

@@ -529,6 +529,11 @@ export const en = {
   'shop.denied.closed': 'The shop is closed.',
   'shop.denied.unknown_item': 'They do not sell that.',
   'game.settingsButton': 'Settings ({key})',
+  // Phase 51: the words GTA puts on screen.
+  'car.sedan': 'Aster Meridian',
+  'car.sports': 'Kestrel GT',
+  'car.suv': 'Bastion XL',
+  'car.motorbike': 'Vela 250',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -1041,3 +1041,57 @@
 .click-to-play[hidden] {
   display: none;
 }
+
+/* Where you are, lower right (51.1), and the car you got into (51.2). */
+.place-card {
+  position: fixed;
+  right: 20px;
+  bottom: 112px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  pointer-events: none;
+  text-align: right;
+  color: var(--gx-text);
+  text-shadow: var(--gx-hud-shadow);
+}
+.place-card[hidden] {
+  display: none;
+}
+.place-card strong {
+  font: 600 1.75rem/1 var(--gx-display);
+  letter-spacing: 0.01em;
+}
+.place-card span {
+  font: 500 1rem/1.2 var(--gx-display);
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.82);
+}
+.place-card span[hidden] {
+  display: none;
+}
+.place-card.in {
+  animation: place-in 4.5s var(--gx-ease) both;
+}
+@keyframes place-in {
+  0% {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  8%,
+  82% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .place-card.in {
+    animation: none;
+  }
+}
