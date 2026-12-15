@@ -816,3 +816,15 @@ The people look and move as if they belong in the city. Built behind a switch (4
 | 48.5 | Police, SWAT and bank guards in uniform, loaded after play starts | the owner has met them | ✅ a guard in cap and tie, an officer in a vest, and SWAT from four stars up (`swatFromStars`, looks only). 1.5 MB, asked for when play has started; the first load stays at 7.3 MB of 8. Twenty officers close by: 242–249 frames a second on an M1, twenty SWAT 220–229 (twenty of the crew 232–236). One frame of 70–80 ms when they arrive. Drivers hold the wheel now. Not tried on a student laptop |
 | 48.6 | Masks, earned colours, the handlebar, and choosing who you are | the owner has tried them | ✅ masks are drawn over the wearer's own face and fit all six; earned outfits dye the real top and leave skin, shirts beneath and buckles alone; riders hold the handlebar (passengers the driver) and shoot with one hand; the wardrobe has a row of portraits, free for everybody. Twenty people in outfit and mask: 221–237 frames a second on an M1 (231–244 without). A 0.45 s freeze at the first mask was found and moved behind the loading screen. Not tried on a student laptop |
 | 48.7 | The standard characters for everybody | no switch; the first load within budget; every check green | ✅ everybody gets them; the plain figures of before are downloaded only if the people cannot be, or with `?people=plain`. First load 6.7 MB of 8 (7.5 before). On an M1 245–257 frames a second (247–264 with the plain figures), 2.2 s to start (1.6 s) from this computer; without a graphics card 9.4 s (11.7 s). A wardrobe catalogue saved before the people gets them by itself. Not tried on a student laptop |
+
+---
+## Phase 49 — A smaller codebase  🟨 (in progress)
+Requested by the owner (2026-12-15): less code and far fewer admin settings, with nothing a student or teacher can see changed (looks, speed, play). Teacher features all stay. Baseline at the start: 92,000 lines of code and 47,000 of tests; 733 admin settings in 23 sections.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 49.1 | One database: PostgreSQL only | no SQLite store, content snapshot or SQLite import is left (SQLite stays only as the grading sandbox); the game reads its content from PostgreSQL into memory | ⬜ |
+| 49.2 | Gameplay numbers are fixed values in code | only teaching choices are admin settings; every other value is today's default, unchanged | ⬜ |
+| 49.3 | A smaller admin settings page | the page shows only what is still a setting | ⬜ |
+| 49.4 | One store for a player's progress | the small per-player stores share one table and one class | ⬜ |
+| 49.5 | Final check | every CI step and browser test green; download size, frame rate and server tick as before; docs true | ⬜ |
