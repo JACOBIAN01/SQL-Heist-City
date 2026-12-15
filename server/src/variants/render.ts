@@ -1,4 +1,4 @@
-import { PLACEHOLDER_PATTERN } from '@heist/shared';
+import { CODE_PLACEHOLDER_PATTERN, PLACEHOLDER_PATTERN } from '@heist/shared';
 import type { ParamValue, ResolvedParams } from './params';
 
 /** SQL literal for a param value. Strings are quoted with '' escaping. */
@@ -22,5 +22,18 @@ export function renderTemplate(text: string, params: ResolvedParams): string {
     if (!(name in params)) throw new Error(`no value for placeholder {${name}}`);
     const value = params[name] as ParamValue;
     return format === 'sql' ? sqlLiteral(value) : plain(value);
+  });
+}
+
+/**
+ * Substitutes `{{name}}` in a program (a coding question's starter or solution). Single braces
+ * are left alone: Python uses them for f-strings, sets and dicts. The value goes in as written
+ * (True/False for a yes-no), so a text value needs quotes around the placeholder in the code.
+ */
+export function renderCode(code: string, params: ResolvedParams): string {
+  return code.replace(CODE_PLACEHOLDER_PATTERN, (_match, name: string) => {
+    if (!(name in params)) throw new Error(`no value for placeholder {{${name}}}`);
+    const value = params[name] as ParamValue;
+    return typeof value === 'boolean' ? (value ? 'True' : 'False') : String(value);
   });
 }
