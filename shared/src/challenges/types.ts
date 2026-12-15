@@ -75,6 +75,28 @@ export interface ChallengeFeedback {
   readonly message: string;
   /** What an error usually means and what to try, in plain words. */
   readonly advice?: string;
+  /** A program's tests, in order (coding questions). */
+  readonly tests?: readonly CodeTestReport[];
+}
+
+/** Why a program's test did not pass. */
+export type CodeTestFailure =
+  'wrong_output' | 'error' | 'timeout' | 'memory' | 'output_limit' | 'skipped';
+
+/**
+ * One test of a program, as the student sees it (Phase 52.3). A sample shows its input, the
+ * expected output, what the program printed and its error; a hidden test shows only whether it
+ * passed and why not, so its input and output never reach the client.
+ */
+export interface CodeTestReport {
+  readonly sample: boolean;
+  readonly passed: boolean;
+  readonly failure?: CodeTestFailure;
+  readonly ms: number;
+  readonly input?: string;
+  readonly expected?: string;
+  readonly got?: string;
+  readonly stderr?: string;
 }
 
 export interface PreviewRows {
@@ -100,6 +122,8 @@ export type IssueResult =
 
 export type RunResult =
   | { readonly ok: true; readonly preview: PreviewRows }
+  /** A program run on the sample tests (free). */
+  | { readonly ok: true; readonly tests: readonly CodeTestReport[] }
   | { readonly ok: false; readonly reason: 'sql'; readonly feedback: ChallengeFeedback }
   | { readonly ok: false; readonly reason: RejectReason; readonly retryAt?: number };
 

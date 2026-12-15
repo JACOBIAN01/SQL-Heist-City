@@ -303,7 +303,7 @@ describe('ChallengeService.run', () => {
   it('previews rows without locking', async () => {
     const c = await issue();
     const run = await service.run('p1', c.id, 'SELECT name, salary FROM employees');
-    expect(run.ok && run.preview.rows.length).toBe(5);
+    expect(run.ok && 'preview' in run && run.preview.rows.length).toBe(5);
     const submit = await service.submit('p1', c.id, answerFor('p1', 'heal:small', 1));
     expect(submit.status).toBe('correct');
   });

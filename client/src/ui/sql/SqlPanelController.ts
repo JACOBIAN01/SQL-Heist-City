@@ -333,7 +333,9 @@ export class SqlPanelController {
   private showRunResult(result: RunResult): void {
     const view = this.work.result;
     if (result.ok) {
-      view.showPreview(result.preview.columns, result.preview.rows, result.preview.truncated);
+      // A program's test results get their own list with the code pop-up (Phase 52.5).
+      if ('preview' in result)
+        view.showPreview(result.preview.columns, result.preview.rows, result.preview.truncated);
     } else if (result.reason === 'sql') {
       view.showMessage(withAdvice(result.feedback), 'error');
     } else if (result.reason === 'expired') {

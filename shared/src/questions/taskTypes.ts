@@ -130,6 +130,8 @@ export const taskAnswerSchema = z.object({
     .array(z.array(z.string().max(20)).max(8))
     .max(5)
     .optional(),
+  /** For `code`: the student's program (its size in bytes is checked on the server). */
+  code: z.string().max(CODE_LIMITS.codeBytes).optional(),
   /** For `fill`: one string per blank. */
   blanks: z.array(z.string().max(200)).max(10).optional(),
   /** For `brief`: the student's write-up (goal, done-condition, queries, how they know). */

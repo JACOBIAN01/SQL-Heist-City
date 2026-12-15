@@ -21,7 +21,14 @@ export const challengeClientMessageSchema = z.discriminatedUnion('t', [
     rewardKey: z.string().min(1).max(100),
     target: z.string().max(100).optional(),
   }),
-  z.object({ t: z.literal('challenge_run'), ref, challengeId, sql }),
+  z.object({
+    t: z.literal('challenge_run'),
+    ref,
+    challengeId,
+    sql,
+    /** A coding question's program (`answer.code`); `sql` is then empty. */
+    answer: taskAnswerSchema.optional(),
+  }),
   z.object({
     t: z.literal('challenge_submit'),
     ref,
