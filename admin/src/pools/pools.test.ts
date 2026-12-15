@@ -51,6 +51,7 @@ describe('pools API', () => {
 
     expect((await client.del(`/api/pools/${id}`)).status).toBe(204);
     expect((await client.get(`/api/pools/${id}`)).status).toBe(404);
+    await h?.admin.settled();
     const actions = (
       (await h?.db.query<{ action: string }>(
         "SELECT action FROM audit_log WHERE entity = 'pool' ORDER BY id",

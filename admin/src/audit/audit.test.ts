@@ -20,6 +20,7 @@ describe('audit log', () => {
     await h.client.put(`/api/questions/${id}`, { ...sampleQuestion, title: 'New', tier: 2 });
     await h.client.post(`/api/questions/${id}/disable`);
 
+    await h.admin.settled();
     const { entries } = (await h.client.get<Entries>(`/api/audit?entity=question&entityId=${id}`))
       .body;
     expect(entries.map((e) => e.action)).toEqual(['disable', 'update', 'create']);
@@ -38,6 +39,7 @@ describe('audit log', () => {
       role: 'teacher',
     });
     await h.client.put(`/api/users/${created.body.user.id}`, { password: 'another-long-password' });
+    await h.admin.settled();
     const { entries } = (await h.client.get<Entries>('/api/audit?entity=user')).body;
     expect(entries.map((e) => e.action)).toEqual(['update', 'create']);
     expect(JSON.stringify(entries)).not.toContain('another-long-password');
@@ -49,6 +51,7 @@ describe('audit log', () => {
     await h.loginAs('a@school.test', 'admin');
     for (let i = 0; i < 3; i++)
       await h.client.post('/api/questions', { ...sampleQuestion, slug: `q-${i}` });
+    await h.admin.settled();
     const page1 = (await h.client.get<Entries>('/api/audit?limit=2')).body.entries;
     const page2 = (await h.client.get<Entries>(`/api/audit?limit=2&before=${page1[1]?.id}`)).body
       .entries;
