@@ -1,11 +1,14 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGracefulShutdown } from '../lifecycle/GracefulShutdown';
 import { installCrashLogging, log } from '../log';
+import { openDatabase } from '../db/database';
+import { importSqlite } from '../pg/importSqlite';
+import { openPostgres } from '../pg/openPostgres';
 import { PgDatabase } from '../pg/PgDatabase';
 import { loadStaticSite } from '../web/StaticSite';
 import { findPgBin, startLocalPostgres, type LocalPostgres } from './LocalPostgres';
@@ -49,6 +52,22 @@ if (!process.env.DATABASE_URL) {
   });
 }
 const databaseUrl = process.env.DATABASE_URL ?? (postgres as LocalPostgres).url;
+
+// Versions before Phase 49 kept accounts, questions and settings in a SQLite file here. It is
+// copied into the new database once, before anything else writes to it, then renamed.
+const oldFile = join(dataDir, 'heist.db');
+if (postgres && existsSync(oldFile)) {
+  const pg = await openPostgres(databaseUrl, 1);
+  try {
+    const counts = await importSqlite(openDatabase({ path: oldFile, readOnly: true }), pg);
+    log.info('copied the old SQLite database into PostgreSQL', { counts });
+    renameSync(oldFile, `${oldFile}.imported`);
+  } catch (err) {
+    log.error('could not copy the old SQLite database; it is left in place', { err });
+  } finally {
+    await pg.close();
+  }
+}
 
 /** True while the database has no staff accounts yet (first start, or a wiped disk). */
 async function noAccountsYet(): Promise<boolean> {

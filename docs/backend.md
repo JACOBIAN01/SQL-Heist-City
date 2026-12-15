@@ -196,7 +196,7 @@ City settings are defaults only. Admin overrides of the size are deferred, becau
 ## PostgreSQL as the system of record (13.3)
 - **Admin:** every store is an async interface (`QuestionStore`, `UserRepository`, `SessionStore`, `AuditLog`, `PoolRepository`, `SettingsStore`, …) on PostgreSQL, built by `pgStores(pg)` (`admin/src/stores.ts`). Admin tests run the real app on a fresh schema each (`startAdmin`).
 - **Game server:** it reads the content it needs (questions, topics, settings, reward map) from PostgreSQL into memory (`GameContent`) at start and on every admin reload, so the 20 Hz loop and the challenge code stay synchronous and never wait on the network. Each match thread holds its own copy. `DATABASE_URL` names the database; outside production it defaults to the development cluster (`scripts/pg-dev.mjs`, which `npm run dev:server` starts).
-- **Commands:** `node scripts/pg-dev.mjs start` (private dev cluster, port 54329), `npm run db:migrate`, `npm run db:import-sqlite` (one-shot copy of `data/dev.db`).
+- **Commands:** `node scripts/pg-dev.mjs start` (private dev cluster, port 54329), `npm run db:migrate`, `npm run db:import-sqlite` (one-shot copy of a SQLite file from before Phase 49, e.g. `data/dev.db`; the one-container mode does this by itself for `/data/heist.db`).
 - **Tests:** PostgreSQL tests use `TEST_DATABASE_URL` (CI service container) or start the private cluster; each test file gets its own schema. With no PostgreSQL reachable they are skipped with a warning.
 
 ## The game page (`web`, Phase 38.8)
