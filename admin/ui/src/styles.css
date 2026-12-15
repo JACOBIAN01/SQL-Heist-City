@@ -874,15 +874,22 @@ tr[aria-selected='true'] {
 }
 
 /* ---------- Tabs: the same underline as the top bar, one level down ---------- */
+/* One row that scrolls sideways on a phone, rather than wrapping into two. */
 .tabs {
   display: flex;
-  flex-wrap: wrap;
   gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--border);
+}
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 .tabs button,
 .tabs a {
-  margin-bottom: -1px;
+  flex: none;
+  white-space: nowrap;
+  margin-bottom: 0;
   padding: 10px 14px;
   border: none;
   border-bottom: 3px solid transparent;
