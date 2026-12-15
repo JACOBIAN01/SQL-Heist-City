@@ -1,29 +1,16 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { questionTemplateSchema, type QuestionTemplate } from '@heist/shared';
 import { sampleQuestion } from '@heist/shared/fixtures';
-import { openDatabase } from '../db/database';
 import { TEST_DATABASE_URL, freshPg } from '../pg/testing';
-import { InMemoryQuestionRepository } from './InMemoryQuestionRepository';
 import { PgQuestionStore } from './PgQuestionStore';
 import { DuplicateSlugError, QuestionNotFoundError } from './QuestionRepository';
-import { SqliteQuestionRepository } from './SqliteQuestionRepository';
-import { SyncQuestionStore, type QuestionStore } from './QuestionStore';
+import type { QuestionStore } from './QuestionStore';
 
-// SOLID: L (Liskov) — Why: SQLite, the in-memory fake and PostgreSQL all run the same suite, so
-// moving the system of record to PostgreSQL cannot change what a question store does.
+// The admin's question store against a real database.
 const drops: (() => Promise<void>)[] = [];
 afterAll(() => Promise.all(drops.map((d) => d())));
 
 const implementations: [string, () => Promise<QuestionStore>][] = [
-  [
-    'SyncQuestionStore(Sqlite)',
-    async () =>
-      new SyncQuestionStore(new SqliteQuestionRepository(openDatabase({ path: ':memory:' }))),
-  ],
-  [
-    'SyncQuestionStore(InMemory)',
-    async () => new SyncQuestionStore(new InMemoryQuestionRepository()),
-  ],
   ...(TEST_DATABASE_URL
     ? [
         [

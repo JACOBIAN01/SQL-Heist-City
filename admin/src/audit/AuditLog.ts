@@ -1,4 +1,3 @@
-import type { DatabaseSync } from 'node:sqlite';
 import type { PgDatabase } from '@heist/server/pg/PgDatabase';
 import type { AuditEntry } from '@heist/shared';
 import type { AdminEvent, AdminEventBus } from '../events/AdminEvents';
@@ -20,70 +19,12 @@ export interface AuditRecord {
   readonly detail: Record<string, unknown> | null;
 }
 
-// Pattern: Repository (async) — Why: the log is written on SQLite or PostgreSQL behind one contract.
+// Pattern: Repository (async) — Why: the services write the log without knowing the database.
 export interface AuditLog {
   record(entry: AuditRecord): Promise<void>;
   list(query?: AuditQuery): Promise<AuditEntry[]>;
   /** Blanks the detail of every entry about one entity (a deleted player's old names), keeping that it happened. */
   scrubDetail(entity: string, entityId: string): Promise<void>;
-}
-
-export class SqliteAuditLog implements AuditLog {
-  constructor(private readonly db: DatabaseSync) {}
-
-  async record(entry: AuditRecord): Promise<void> {
-    this.db
-      .prepare(
-        'INSERT INTO audit_log (user_id, actor, action, entity, entity_id, detail_json) VALUES (?, ?, ?, ?, ?, ?)',
-      )
-      .run(
-        entry.userId,
-        entry.actor,
-        entry.action,
-        entry.entity,
-        entry.entityId,
-        entry.detail === null ? null : JSON.stringify(entry.detail),
-      );
-  }
-
-  async scrubDetail(entity: string, entityId: string): Promise<void> {
-    this.db
-      .prepare('UPDATE audit_log SET detail_json = NULL WHERE entity = ? AND entity_id = ?')
-      .run(entity, entityId);
-  }
-
-  async list(query: AuditQuery = {}): Promise<AuditEntry[]> {
-    const where: string[] = [];
-    const args: (string | number)[] = [];
-    const add = (clause: string, value: string | number) => {
-      where.push(clause);
-      args.push(value);
-    };
-    if (query.entity) add('entity = ?', query.entity);
-    if (query.entityId) add('entity_id = ?', query.entityId);
-    if (query.before) add('id < ?', query.before);
-    const sql = `SELECT * FROM audit_log ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-                 ORDER BY id DESC LIMIT ?`;
-    const rows = this.db.prepare(sql).all(...args, Math.min(query.limit ?? 50, 200)) as unknown as {
-      id: number;
-      actor: string | null;
-      action: string;
-      entity: string;
-      entity_id: string | null;
-      detail_json: string | null;
-      at: string;
-    }[];
-    return rows.map((r) => ({
-      id: r.id,
-      actor: r.actor,
-      action: r.action,
-      entity: r.entity,
-      entityId: r.entity_id,
-      detail:
-        r.detail_json === null ? null : (JSON.parse(r.detail_json) as Record<string, unknown>),
-      at: r.at,
-    }));
-  }
 }
 
 /** The audit log on PostgreSQL. */
