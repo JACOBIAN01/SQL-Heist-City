@@ -830,7 +830,7 @@ Requested by the owner (2026-12-15): less code and far fewer admin settings, wit
 | 49.5 | Final check | every CI step and browser test green; download size, frame rate and server tick as before; docs true | ✅ CI green (3,071 tests) and 8 of 8 browser tests; `client/` and `shared/` are unchanged, so the download (526.8 kB code, 6,674 kB first load) and the frame rate are as before; tick 0.57 ms at 100 players (was 0.65). 2,000 lines of code and 750 of tests fewer; 23 settings sections down to 8. The container image was not built on the Mac (no Docker there); CI's image smoke test covers it |
 
 ---
-## Phase 50 — A simpler console for teachers and admins  🟨 (in progress)
+## Phase 50 — A simpler console for teachers and admins  ✅ (pushed to main 2026-12-15)
 Requested by the owner (2026-12-15): fewer things to configure, a clear structure, and the look of Newton School of Technology's own platform (white surfaces, Newton blue, amber for what needs attention, dark cards for what is live), formal and enterprise-ready. Today: a sidebar of 13 links, a class page of twelve stacked sections, a question editor that shows SQL and JSON side by side.
 
 | # | Subphase | Done when | Status |
@@ -843,7 +843,7 @@ Requested by the owner (2026-12-15): fewer things to configure, a clear structur
 | 50.6 | Final check | every CI step and browser test green; every page seen in light, dark and on a phone | ✅ CI and the 8 end-to-end tests pass; checked in light, dark and on a phone |
 
 ---
-## Phase 51 — The GTA details still missing in play  ⬜
+## Phase 51 — The GTA details still missing in play  ✅ (pushed to main 2026-12-15)
 What open-world crime games do that this game does not yet, in our own words and drawings. Already done in earlier phases: the round radar, wanted stars and search circle, weapon wheel, phone, big moment cards, a getaway opening.
 
 | # | Subphase | Done when | Status |
@@ -854,4 +854,35 @@ What open-world crime games do that this game does not yet, in our own words and
 | 51.4 | Mission titles | a heist or a story job opens with its title in large type | ✅ a side job or the story's next step opens with its title in large amber type |
 | 51.5 | Wasted and busted | the screen greys and slows with one large word, then the card | ✅ "Wasted" and "Busted" over a slow grey and a creeping zoom, then the card |
 | 51.6 | Final check | frame rate and first load as before; every check green | ✅ first load 6,676 kB of 8,192, code 528.8 kB gzip; the render-budget tests pass |
+
+---
+## Phase 52 — Python coding questions  ⬜
+Requested by the owner (2026-12-15): teachers write coding (DSA) questions beside the SQL ones; Python first, the answer checked by what the program prints. A coding question earns rewards exactly as a SQL question does, and the SQL questions do not change.
+
+**Decisions**
+- **One more task kind, not a second question system.** `task.kind: "code"` joins write, fix, choice and the rest, with its own `TaskHandler` (the Strategy registry from Phase 17). The challenge service, the socket, rewards, hints, lockouts, the learning record and class release work as they do for SQL. A code question has no tables, so `schema_sql` and `data_gen` become optional for this kind only.
+- **Student code never runs in the game server or the admin.** It runs in [Piston](https://github.com/engineer-man/piston) (MIT), self-hosted as its own pod. Python is baked into its image, so the pod needs no internet at all: a NetworkPolicy lets only the game server and the admin reach it, and lets it reach nothing. Piston uses Linux sandboxing (`isolate`) and needs a **privileged container**; it gets its own node where the cluster allows that (see "Needs the owner").
+- **One sandbox run per submission.** A small runner script in the job runs the student's file once per test with its own input, time limit and output cap, and prints one JSON line of results. That is one Python start-up per submission instead of one per test, which matters at 100 players.
+- **Checked by printed output.** Line by line, ignoring trailing spaces and trailing blank lines; a question may ask for an exact match.
+- **Different tests for each student** (the anti-copy rule, as for SQL). Test inputs may use `{param}` placeholders filled per student from the question's seeded params; the expected output is worked out by running the teacher's solution on that student's inputs, and cached per seed.
+- **What leaves the server:** the statement, the starter code and the sample tests. Never the solution, the hidden tests or their expected output. Feedback on a hidden test says only that it failed and why (wrong output, error, too slow), never its input.
+- **When the runner is down,** code tasks answer "unavailable" and the question picker leaves them out, so rewards can still be earned with SQL.
+- **Limits are fixed values** in `shared/src/config`: 2 s and 128 MB per test, 64 KB of output, 20 tests, 10 KB of code.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 52.1 | The code question as data | `task.kind: "code"` (language, starter, solution, tests with `sample` flags, compare rule) validates in `shared`; a code question needs no tables; import and export carry it; docs/questions.md describes it | ⬜ |
+| 52.2 | A sealed runner | a `CodeRunner` interface with a Piston client and an in-memory fake for tests; the runner script runs every test in one job with per-test limits; `npm run runner:dev` starts Piston with Python in Docker; `CODE_RUNNER_URL` configures it; a test proves code cannot reach the network or read the server's files | ⬜ |
+| 52.3 | Grading on the server | `CodeTaskHandler`: prepare sends statement, starter and samples; Run checks the samples for free (with the usual cooldown); Submit checks every test; feedback shows samples in full and hidden tests as passed or failed; a runner that is down gives "unavailable" and the picker skips code questions | ⬜ |
+| 52.4 | Different tests for each student | `{param}` in test inputs, expected output from the solution per seed (cached); two students get different hidden tests; the 100-seed QA gate covers code questions | ⬜ |
+| 52.5 | The pop-up for code | a Python editor (the language loaded only when a code question opens), the statement, the sample tests, Run and Submit, a results list, and a traceback trimmed to the student's own lines; the first load stays under 8 MB | ⬜ |
+| 52.6 | Writing a code question in the admin | the three steps become Story, Tests (sample and hidden; "fill expected output from the solution") and Solution (starter and solution); saving checks that the solution passes every test on five seeds and the starter fails at least one | ⬜ |
+| 52.7 | Starter content | 20 Python questions, four per tier (strings, lists, dictionaries, sorting and searching, recursion), with hints and concept cards, released to a class like SQL questions | ⬜ |
+| 52.8 | Deployment | a Piston image with Python built in CI; a Kubernetes Deployment, Service and NetworkPolicy (in from the game and admin only, nothing out); the all-in-one image can point at a runner or leave code questions off | ⬜ |
+| 52.9 | Final check | a load test at 100 players' submit rate keeps the tick under 15 ms and a submission answered within 3 s; CI green; an end-to-end test where a student solves a Python question for a heal | ⬜ |
+
+**Needs the owner**
+- **A privileged pod.** Piston needs one. Some managed clusters (GKE Autopilot, for example) refuse privileged pods; then the runner needs a separate small VM or node pool. Which cluster this deploys to decides it, before 52.8.
+- **Docker running on this Mac** for 52.2 onward. Everything before that, and every unit test, uses the fake runner.
+- **Later, not in this phase:** C++ and Java (Piston has them; mostly a matter of compile time and memory limits), and checking a function's return value instead of printed output.
 
