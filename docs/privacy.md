@@ -14,7 +14,7 @@ What SQL Heist City keeps, why, and for how long. It is written from the real da
 - **content**: questions, settings, text written by staff. About no one.
 - **technical**: ids, timestamps, flags that only make the system work.
 
-**How long** is in the last column, using the settings an administrator can change under Settings → Privacy (defaults in brackets; 0 keeps for ever): *unused account* (365 days), *archived class* (180 days), *open brief* (730 days), and the learning-record settings under Settings → Learning measures: *raw events* (180 days), *finished items* (730 days). "With the account" means it is removed when the student deletes their account, or the unused-account clean-up does.
+**How long** is in the last column, using the settings an administrator can change under Settings → Privacy (defaults in brackets; 0 keeps for ever): *unused account* (365 days), *archived class* (180 days), *open brief* (730 days), and the learning record's fixed periods (`shared/src/config/analytics.ts`): *raw events* (180 days), *finished items* (730 days). "With the account" means it is removed when the student deletes their account, or the unused-account clean-up does.
 
 ## Students
 

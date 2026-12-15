@@ -2,11 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ChallengeSettings,
   CheatAdminView,
-  CombatSettings,
   GoogleSignInChange,
   GoogleSignInView,
   RewardTierEntry,
-  TutorialSettings,
 } from '@heist/shared';
 import { api } from './client';
 
@@ -53,71 +51,10 @@ export function useSaveRewardMap() {
   });
 }
 
-export function useCombatSettings() {
-  return useQuery({
-    queryKey: ['config', 'combat'],
-    queryFn: async () =>
-      (
-        await api<{ combat: { current: CombatSettings; defaults: CombatSettings } }>(
-          '/config/combat',
-        )
-      ).combat,
-  });
-}
-
-export function useSaveCombatSettings() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (changes: Partial<CombatSettings>) =>
-      api<{ combat: CombatSettings }>('/config/combat', {
-        method: 'PUT',
-        body: { combat: changes },
-      }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['config'] }),
-  });
-}
-
-export function useTutorialSettings() {
-  return useQuery({
-    queryKey: ['config', 'tutorial'],
-    queryFn: async () =>
-      (
-        await api<{ tutorial: { current: TutorialSettings; defaults: TutorialSettings } }>(
-          '/config/tutorial',
-        )
-      ).tutorial,
-  });
-}
-
-export function useSaveTutorialSettings() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (changes: Partial<TutorialSettings>) =>
-      api<{ tutorial: TutorialSettings }>('/config/tutorial', {
-        method: 'PUT',
-        body: { tutorial: changes },
-      }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['config'] }),
-  });
-}
-
-export type SectionName =
-  | 'heist'
-  | 'vehicles'
-  | 'atmosphere'
-  | 'city'
-  | 'rewardIcons'
-  | 'names'
-  | 'analytics'
-  | 'dialects'
-  | 'privacy'
-  | 'progression'
-  | 'modes'
-  | 'story'
-  | 'cityDb';
+export type SectionName = 'names' | 'privacy' | 'modes' | 'story';
 export type SectionData = { current: Record<string, unknown>; defaults: Record<string, unknown> };
 
-/** Heist rules, cars, time of day or the city: plain numbers, edited by one generic card. */
+/** Privacy, modes, the story or name rules: edited by one generic card. */
 export function useSection(name: SectionName) {
   return useQuery({
     queryKey: ['config', name],
