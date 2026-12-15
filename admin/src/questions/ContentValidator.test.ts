@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sampleQuestion } from '@heist/shared/fixtures';
+import { sampleCodeQuestion, sampleQuestion } from '@heist/shared/fixtures';
+import { FakeCodeRunner } from '@heist/server/code/FakeCodeRunner';
 import { Grader } from '@heist/server/sql/Grader';
 import { InProcessSandboxRunner } from '@heist/server/sql/SandboxRunner';
 import { builtInDatasets } from '@heist/server/variants/datasets';
@@ -108,5 +109,76 @@ describe('ContentValidator', () => {
     expect(report.problems.map((p) => `${p.slug}: ${p.message}`)).toEqual([
       expect.stringMatching(/^fix-noop: 10\/10 seeds fail .*the given broken query already passes/),
     ]);
+  });
+});
+
+describe('ContentValidator on coding questions (52.4)', () => {
+  const summing = {
+    ...sampleCodeQuestion,
+    slug: 'sum-them',
+    title: 'Sum Them',
+    story_md: 'Read a count, then that many numbers, and print their sum.',
+    params: { big: { kind: 'int', min: 1, max: 100_000 } },
+    task: {
+      kind: 'code',
+      solution: 'n = int(input())\nprint(sum(int(input()) for _ in range(n)))\n',
+      tests: [{ input: '2\n3\n4', sample: true }, { input: '2\n{big}\n1' }],
+    },
+  };
+  // Stands in for running the solution: sums the numbers after the count.
+  const sums = () =>
+    new FakeCodeRunner((_code, input) => {
+      const [n = '0', ...rest] = input.split('\n');
+      return { stdout: `${rest.slice(0, Number(n)).reduce((a, b) => a + Number(b), 0)}\n` };
+    });
+  const validatorWith = (runner?: FakeCodeRunner) =>
+    new ContentValidator(
+      new QuestionTester(
+        new VariantBuilder(builtInDatasets),
+        new Grader(new InProcessSandboxRunner()),
+        undefined,
+        runner,
+      ),
+      { seeds: 40, minDifferentAnswerRate: 0.95, slowMs: 1000, exampleSeeds: 3 },
+    );
+
+  it('passes a question whose students get different tests', async () => {
+    const runner = sums();
+    const report = await validatorWith(runner).validate([{ name: 'c.json', data: [summing] }]);
+    expect(report.problems).toEqual([]);
+    expect(runner.requests.length).toBeGreaterThan(0);
+  });
+
+  it('warns that nothing was run without a runner, and still checks the inputs vary', async () => {
+    const report = await validatorWith().validate([{ name: 'c.json', data: [summing] }]);
+    expect(report.problems.map((p) => [p.level, p.message])).toEqual([
+      [
+        'warning',
+        'the solution was not run (set CODE_RUNNER_URL): its outputs, and that it passes its own tests, are unchecked',
+      ],
+    ]);
+  });
+
+  it('fails a question where every student gets the same tests', async () => {
+    const same = {
+      ...summing,
+      params: {},
+      task: { ...summing.task, tests: [{ input: '1\n5', sample: true }, { input: '2\n1\n1' }] },
+    };
+    const report = await validatorWith(sums()).validate([{ name: 'c.json', data: [same] }]);
+    expect(report.problems.map((p) => p.message)).toEqual([
+      '100% of player pairs get the same answer (max 5%) — players could share answers',
+    ]);
+  });
+
+  it('fails a question whose solution fails one of its tests', async () => {
+    const broken = new FakeCodeRunner(() => ({ status: 'error', stderr: 'NameError: x' }));
+    // A solution of its own: outputs are remembered by solution and input across questions.
+    const typo = { ...summing, task: { ...summing.task, solution: 'print(totl)\n' } };
+    const report = await validatorWith(broken).validate([{ name: 'c.json', data: [typo] }]);
+    expect(report.problems[0]?.message).toContain('40/40 seeds fail');
+    expect(report.problems[0]?.message).toContain(
+      'the solution fails test 1 (error): NameError: x',
+    );
   });
 });

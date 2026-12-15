@@ -14,6 +14,7 @@ import {
   questionTemplateSchema,
   shapeProblems,
 } from '@heist/shared';
+import { codeRunnerFromEnv } from '@heist/server/code/PistonRunner';
 import { Grader } from '@heist/server/sql/Grader';
 import { WorkerSandboxRunner } from '@heist/server/sql/WorkerSandboxRunner';
 import { builtInDatasets } from '@heist/server/variants/datasets';
@@ -44,8 +45,15 @@ const files: ContentFile[] = paths.map((path) => ({
 }));
 
 const runner = new WorkerSandboxRunner();
+// Coding questions' solutions run only if a runner is set up (npm run runner:dev -- start).
+const codeRunner = codeRunnerFromEnv();
 const validator = new ContentValidator(
-  new QuestionTester(new VariantBuilder(builtInDatasets), new Grader(runner)),
+  new QuestionTester(
+    new VariantBuilder(builtInDatasets),
+    new Grader(runner),
+    undefined,
+    codeRunner,
+  ),
 );
 const started = Date.now();
 const report = await validator.validate(files);

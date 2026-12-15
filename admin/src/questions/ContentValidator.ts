@@ -88,6 +88,12 @@ export class ContentValidator {
         slugs.set(q.slug, file.name);
 
         const result = await this.tester.test(q, seeds, undefined, this.rules.exampleSeeds);
+        const code = q.task.kind === 'code';
+        if (code && !this.tester.runsCode)
+          report(
+            'warning',
+            'the solution was not run (set CODE_RUNNER_URL): its outputs, and that it passes its own tests, are unchecked',
+          );
         const noExample = result.seeds.filter((s) => s.example && !s.example.found);
         if (noExample.length > 0)
           report(
@@ -102,6 +108,7 @@ export class ContentValidator {
             `${failing.length}/${seeds.length} seeds fail — ${first?.seed}: ${first?.error ?? first?.issues.join(', ')}`,
           );
         }
+        // For a coding question the "answer" is the student's tests: inputs and expected outputs.
         if (result.differentAnswerRate < this.rules.minDifferentAnswerRate) {
           report(
             'error',
@@ -109,7 +116,8 @@ export class ContentValidator {
           );
         }
         const slowest = Math.max(...result.seeds.map((s) => s.runtimeMs));
-        if (slowest > this.rules.slowMs)
+        // A program's time is bounded per test by the runner; this measures the reference query.
+        if (!code && slowest > this.rules.slowMs)
           report('warning', `slow reference query (${slowest.toFixed(0)} ms)`);
       }
     }

@@ -10,7 +10,12 @@ import type { Grader } from '@heist/server/sql/Grader';
 import { ReferenceQueryError } from '@heist/server/sql/Grader';
 import type { VariantBuilder } from '@heist/server/variants/VariantBuilder';
 import { taskHandler } from '@heist/server/challenges/tasks/handlers';
-import type { PreparedTask, TaskContext } from '@heist/server/challenges/tasks/TaskHandler';
+import type {
+  PreparedCodeTest,
+  PreparedTask,
+  TaskContext,
+} from '@heist/server/challenges/tasks/TaskHandler';
+import type { CodeRunner } from '@heist/server/code/CodeRunner';
 
 export const DEFAULT_PREVIEW_SEEDS = ['preview-1', 'preview-2', 'preview-3'];
 /** Reference queries slower than this are flagged (docs/questions.md). */
@@ -28,8 +33,15 @@ export class QuestionTester {
     private readonly variants: VariantBuilder,
     private readonly grader: Grader,
     private readonly now: () => number = () => performance.now(),
+    /** Runs coding questions' solutions; without one their outputs stay unchecked. */
+    private readonly runner?: CodeRunner,
   ) {
     this.examples = new ExampleBuilder(variants, grader);
+  }
+
+  /** Whether coding questions' solutions are run (a runner is set up). */
+  get runsCode(): boolean {
+    return this.runner !== undefined;
   }
 
   /** `exampleSeeds`: how many of the seeds (the first ones) also get the players' worked example. */
@@ -78,7 +90,12 @@ export class QuestionTester {
       tables: [...variant.tables].map(([name, t]) => ({ name, columns: t.columns, rows: t.rows })),
     };
     const handler = taskHandler(template.task.kind);
-    const ctx: TaskContext = { template, variant, grader: this.grader };
+    const ctx: TaskContext = {
+      template,
+      variant,
+      grader: this.grader,
+      ...(this.runner ? { runner: this.runner } : {}),
+    };
     let prepared: PreparedTask;
     try {
       prepared = await handler.prepare(ctx);
@@ -98,7 +115,7 @@ export class QuestionTester {
     if (given) return { ...base, runtimeMs, issues: ['error'], error: given };
     const example =
       withExample && prepared.hasExample ? await this.example(template, seed) : undefined;
-    const expected = prepared.expected;
+    const expected = prepared.codeTests ? codeTestTable(prepared.codeTests) : prepared.expected;
     const preview: SeedPreview = {
       ...base,
       ...(expected ? { expected: { columns: expected.columns, rows: expected.rows } } : {}),
@@ -157,6 +174,21 @@ export class QuestionTester {
 }
 
 /** Share of unordered pairs with different answers: 1 − Σ c(c−1) / n(n−1). */
+/**
+ * A coding question's tests for one student, as a table: the admin shows it, and the QA gate
+ * compares it across students (an output still unknown without a runner is null).
+ */
+function codeTestTable(tests: readonly PreparedCodeTest[]) {
+  return {
+    columns: ['test', 'input', 'output'],
+    rows: tests.map((t, i) => [
+      `${t.sample ? 'sample' : 'hidden'} ${i + 1}`,
+      t.input,
+      t.output ?? null,
+    ]),
+  };
+}
+
 function differentPairRate(fingerprints: readonly string[]): number {
   const n = fingerprints.length;
   if (n <= 1) return 1;
