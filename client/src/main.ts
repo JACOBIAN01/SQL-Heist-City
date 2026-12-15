@@ -190,6 +190,7 @@ import { ViewAside } from './render/ViewAside';
 import { followServerMap } from './world/followServerMap';
 import { PlaceCard, PlaceWatch } from './ui/hud/PlaceCard';
 import { MissionTitle, MissionWatch } from './ui/hud/MissionTitle';
+import { BustedView } from './ui/hud/BustedView';
 
 // Composition root for the client.
 // ?map=heist|city|city:<seed> picks the map; on joining, the page follows whatever map the server plays.
@@ -441,16 +442,21 @@ if (MAP.parkedCars?.length)
     })
     .catch((error: unknown) => console.warn('car models unavailable', error));
 const serverClock = new SnapshotClock();
-const hud = new Hud(document.body, () => {
-  const key = bindings.keys('use')[0];
-  return key ? keyLabel(key) : '–';
-});
-// GTA's words on screen (Phase 51): where you are, the car you took, a mission starting.
+const hud = new Hud(
+  document.body,
+  () => {
+    const key = bindings.keys('use')[0];
+    return key ? keyLabel(key) : '–';
+  },
+  i18n.t('hud.wasted'),
+);
+// GTA's words on screen (Phase 51): where you are, the car you took, a mission starting, busted.
 const placeCard = new PlaceCard();
 const placeWatch = new PlaceWatch();
 const missionTitle = new MissionTitle();
 const missionWatch = new MissionWatch(i18n);
-document.body.append(placeCard.root, missionTitle.root);
+const busted = new BustedView(i18n);
+document.body.append(placeCard.root, missionTitle.root, busted.root);
 let wasAboard = false;
 const rankView = new RankView(document.body);
 const skillTree = new SkillTreeView(i18n);
@@ -847,6 +853,7 @@ client.subscribe({
   json: (message) => {
     if (challengeApi.handle(message) || interactions.handle(message)) return;
     moments.handle(message);
+    if (message.t === 'arrest' && message.state === 'arrested') busted.show();
     if (vehicleControls.handle(message)) return;
     if (message.t === 'vaults') {
       world.applyVaults(message.vaults);

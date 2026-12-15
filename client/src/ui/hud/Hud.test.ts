@@ -80,10 +80,11 @@ describe('Hud', () => {
     expect(host.querySelectorAll('.hud-feed-item')).toHaveLength(0);
   });
 
-  it('shows the death screen with a countdown', () => {
+  it('shows the death screen with one word and a countdown (51.5)', () => {
     expect(q('.hud-dead').hidden).toBe(true);
     hud.setDead(true, 4.2);
     expect(q('.hud-dead').hidden).toBe(false);
+    expect(q('.hud-dead h1').textContent).toBe('Wasted');
     expect(q('.hud-dead').textContent).toContain('Respawning in 5');
     hud.setDead(false);
     expect(q('.hud-dead').hidden).toBe(true);

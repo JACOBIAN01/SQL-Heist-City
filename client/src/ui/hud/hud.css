@@ -236,6 +236,7 @@
 }
 .hud-dead h1 {
   margin: 0;
+  text-transform: uppercase;
   font-family: var(--gx-display);
   font-size: clamp(3rem, 11vw, 5.5rem);
   font-weight: 700;
@@ -1084,6 +1085,17 @@
 }
 .click-to-play[hidden] {
   display: none;
+}
+
+/* Busted (51.5): the same one large word as going down, in the police's blue. */
+.hud-busted {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.2), rgba(4, 12, 40, 0.72));
+}
+.hud-busted h1 {
+  color: #6fa8ff;
 }
 
 /* Where you are, lower right (51.1), and the car you got into (51.2). */

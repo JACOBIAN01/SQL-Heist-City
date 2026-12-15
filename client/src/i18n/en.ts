@@ -541,6 +541,8 @@ export const en = {
   'mission.data_theft': 'Copy That',
   'mission.escort': 'Safe Passage',
   'mission.sideJob': 'Side job',
+  'hud.wasted': 'Wasted',
+  'hud.busted': 'Busted',
 } as const;
 
 export type MessageKey = keyof typeof en;

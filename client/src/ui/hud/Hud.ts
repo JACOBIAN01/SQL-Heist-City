@@ -65,9 +65,11 @@ export class Hud implements HudView {
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** `useKey` is what the player's "use" key is called now. */
+  /** `wasted` is the one word on the screen when you go down, in the player's language. */
   constructor(
     host: HTMLElement,
     private readonly useKey: () => string = () => 'F',
+    wasted = 'Wasted',
   ) {
     this.fill = h('div', { class: 'hud-health-fill' });
     this.hpText = h('span');
@@ -77,7 +79,7 @@ export class Hud implements HudView {
     this.flash = h('div', { class: 'hud-flash' });
     this.feed = h('div', { class: 'hud-feed', attrs: { 'aria-live': 'polite' } });
     this.deadSub = h('div');
-    this.dead = h('div', { class: 'hud-dead' }, h('h1', { text: 'OUT COLD' }), this.deadSub);
+    this.dead = h('div', { class: 'hud-dead' }, h('h1', { text: wasted }), this.deadSub);
     this.dead.hidden = true;
     this.carriedText = h('b', { text: '$0' });
     this.bankedText = h('b', { text: '$0' });
