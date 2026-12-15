@@ -18,7 +18,7 @@ A lightweight, browser-based, multiplayer 3D game (target **100 players/match**,
 - Client: TypeScript, Vite, Three.js, CodeMirror 6 (SQL)
 - Game server: Node.js + TypeScript, `ws`, binary protocol, 20 Hz tick
 - Admin: Node.js + Express REST API + React web UI (Vite)
-- DB: SQLite via Node's built-in `node:sqlite` (questions, users, configs) — chosen over better-sqlite3 for its authorizer hook, which the SQL sandbox relies on; in-memory SQLite for grading sandboxes. Requires Node ≥ 24
+- DB: PostgreSQL for everything stored (questions, users, settings, players, classes, the learning record). Grading sandboxes are in-memory SQLite via Node's built-in `node:sqlite`, chosen for its authorizer hook. Requires Node ≥ 24
 - Tests: Vitest; Playwright for UI smoke tests
 - Monorepo with npm workspaces: `client/ server/ admin/ shared/`
 
@@ -53,7 +53,8 @@ SITE_HOST=heist.school.org deploy/k8s/deploy.sh production sha-<commit>   # depl
 - Production: one image on GHCR (`ghcr.io/jacobian01/sql-heist-city`, amd64+arm64; its first argument picks `server`, `admin`, `web` or `seed`) runs on Kubernetes from `deploy/k8s`; CI publishes and deploys (docs/deployment.md). The game server is a single pod (match state is in memory).
 - TypeScript is pinned to 6.0.x until typescript-eslint supports 7.
 - Game server env: `PORT` (default 8080), `GAME_ORIGINS` (pages allowed to open sockets and read the lobby; localhost is allowed outside production), `MATCH_WORKERS=N` runs N matches each in its own thread on its own port (clients ask `GET /lobby` where to connect; 0 = one in-process match), `/metrics` serves tick time, players and bandwidth.
-- Admin env: `DB_PATH` (default `data/dev.db`), `ADMIN_EMAIL` + `ADMIN_PASSWORD` (create the first admin on an empty DB), `INTERNAL_SECRET` + `GAME_SERVER_URL` (hot reload to the game server; same `INTERNAL_SECRET` on the game server).
+- Database: PostgreSQL only (`DATABASE_URL`; outside production the private cluster from `npm run pg:dev -- start` on port 54329, which `dev:server` and `dev:admin` start). SQLite remains only as the in-memory grading sandbox.
+- Admin env: `ADMIN_EMAIL` + `ADMIN_PASSWORD` (create the first admin on an empty DB), `INTERNAL_SECRET` + `GAME_SERVER_URL` (hot reload to the game server; same `INTERNAL_SECRET` on the game server).
 
 ## Conventions
 - TypeScript strict, no `any` without a comment. ESM everywhere.

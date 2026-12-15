@@ -1,19 +1,16 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { questionTemplateSchema } from '@heist/shared';
 import { sampleQuestion } from '@heist/shared/fixtures';
-import { openDatabase } from '@heist/server/db/database';
 import { TEST_DATABASE_URL, freshPg } from '@heist/server/pg/testing';
-import { pgStores, sqliteStores, type AdminStores } from './stores';
+import { pgStores, type AdminStores } from './stores';
 import { DuplicateEmailError } from './auth/UserRepository';
 import { DuplicatePoolNameError, UnknownQuestionsError } from './pools/PoolRepository';
 
-// SOLID: L (Liskov) — Why: SQLite and PostgreSQL stores run the same suite, so the
-// admin behaves the same on either database.
+// The admin's stores against a real database.
 const drops: (() => Promise<void>)[] = [];
 afterAll(() => Promise.all(drops.map((d) => d())));
 
 const implementations: [string, () => Promise<AdminStores>][] = [
-  ['sqliteStores', async () => sqliteStores(openDatabase({ path: ':memory:' }))],
   ...(TEST_DATABASE_URL
     ? [
         [

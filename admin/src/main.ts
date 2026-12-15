@@ -12,12 +12,11 @@ installCrashLogging();
 
 // Entry point: reads the environment, then delegates wiring to buildAdmin().
 const port = Number(process.env.PORT ?? 8081);
-const dbPath = process.env.DB_PATH ?? fileURLToPath(new URL('../../data/dev.db', import.meta.url));
 const logger = {
   error: (message: string, meta?: Record<string, unknown>) => log.error(message, meta),
 };
 
-const opened = await openStores(dbPath);
+const opened = await openStores();
 
 // Google sign-in for players (docs/identity.md): GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or a
 // client an admin saves on the settings page when the server cannot be given settings.

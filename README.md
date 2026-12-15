@@ -103,7 +103,7 @@ flowchart LR
     PA["ProfileAggregator"]
   end
   A["Admin / account API<br/>(Express)"]
-  DB[("PostgreSQL<br/>SQLite in dev")]
+  DB[("PostgreSQL")]
   G["Google OIDC"]
 
   S <-->|"binary WebSocket<br/>signed ticket"| M
@@ -129,7 +129,7 @@ Requires **Node ≥ 24**.
 
 ```bash
 npm install
-npm run dev:admin         # admin API :8081 + UI http://localhost:5174/admin/ (creates data/dev.db)
+npm run dev:admin         # admin API :8081 + UI http://localhost:5174/admin/ (starts the dev PostgreSQL)
 npm run db:seed           # import the question bank
 npm run dev:server        # game server :8080
 npm run dev:client        # game http://localhost:5173
@@ -151,7 +151,7 @@ npm run user:create -w @heist/admin -- --email you@school.test --password '…' 
 
 | Variable | Used by | Purpose |
 |---|---|---|
-| `DATABASE_URL` | admin, server | PostgreSQL system of record (without it: SQLite at `DB_PATH`, default `data/dev.db`) |
+| `DATABASE_URL` | admin, server | PostgreSQL, the only database (required in production; otherwise the dev cluster on port 54329) |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | admin | Create the first admin on an empty database |
 | `INTERNAL_SECRET`, `GAME_SERVER_URL` | admin, server | Hot-reload edits into running matches |
 | `TICKET_SECRET` | admin, server | Sign short-lived game tickets |

@@ -4,7 +4,7 @@ Production runs on **Kubernetes from one image in GitHub Container Registry (GHC
 builds the image, publishes it, and deploys it; a cluster only ever runs what CI built.
 
 ## Environments
-- **dev:** `npm run dev:*` (server :8080, admin :8081, client :5173); SQLite file `data/dev.db`. `docker compose up --build` runs the same image with PostgreSQL on one machine.
+- **dev:** `npm run dev:*` (server :8080, admin :8081, client :5173); PostgreSQL from `scripts/pg-dev.mjs` (port 54329), started by `dev:server` and `dev:admin`. `docker compose up --build` runs the same image with PostgreSQL on one machine.
 - **local cluster:** `deploy/k8s/local-up.sh`, the Kubernetes manifests on minikube with the image built locally.
 - **staging:** namespace `heist-staging`; every merge to `main` deploys there.
 - **production:** namespace `heist`; a release tag `v1.2.3` deploys there after approval.
@@ -179,7 +179,7 @@ Set in `deploy/k8s/base/config.env` (non-secret) and the `heist-secrets` Secret.
 |---|---|---|---|
 | `NODE_ENV` | both | `production` in the image | production enforces secrets, tickets, secure cookies |
 | `PORT` | both | 8080 game, 8081 admin | |
-| `DATABASE_URL` | both | — | PostgreSQL, the system of record (without it: SQLite at `DB_PATH`, development) |
+| `DATABASE_URL` | both | dev cluster outside production | PostgreSQL, the only database |
 | `GAME_ORIGINS` | both | localhost in development | comma-separated origins the game page is served from, e.g. `https://heist.school.org`; other origins cannot open sockets or read the lobby |
 | `TRUST_PROXY` | both | off | `1`: the client's address is the first `X-Forwarded-For` entry (only behind your own proxy or ingress) |
 | `TICKET_SECRET` | both | — | signs game tickets; required for the game server in production |

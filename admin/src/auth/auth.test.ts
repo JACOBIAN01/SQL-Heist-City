@@ -34,10 +34,10 @@ describe('auth API', () => {
   it('logging out revokes the session server-side', async () => {
     h = await startAdmin();
     await h.loginAs('t@school.test');
-    const n = () => (h?.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n;
-    expect(n()).toBe(1);
+    const n = async () => (await h?.db.query('SELECT 1 FROM sessions'))?.length;
+    expect(await n()).toBe(1);
     await h.client.post('/api/auth/logout');
-    expect(n()).toBe(0);
+    expect(await n()).toBe(0);
   });
 
   it('rejects wrong passwords and unknown emails the same way', async () => {
@@ -58,7 +58,7 @@ describe('auth API', () => {
   it('refuses disabled users', async () => {
     h = await startAdmin();
     const user = await h.createUser('t@school.test', 'teacher');
-    h.db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(user.id);
+    await h.db.query('UPDATE users SET disabled = true WHERE id = $1', [user.id]);
     expect(
       (await h.client.post('/api/auth/login', { email: 't@school.test', password: TEST_PASSWORD }))
         .status,

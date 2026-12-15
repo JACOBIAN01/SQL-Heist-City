@@ -1,22 +1,22 @@
 import { DEFAULT_RATE_LIMITS } from '@heist/shared';
 import type { Role } from '@heist/shared';
-import { openDatabase } from '@heist/server/db/database';
 import { ScryptPasswordHasher } from '../auth/PasswordHasher';
 import { InProcessSandboxRunner } from '@heist/server/sql/SandboxRunner';
 import type { PgDatabase } from '@heist/server/pg/PgDatabase';
+import { freshPg } from '@heist/server/pg/testing';
 import type { GameControl } from '../classes/GameControl';
 import { buildAdmin, type AdminConfig } from '../composition';
-import { pgStores, sqliteStores } from '../stores';
+import { pgStores } from '../stores';
 import { startTestServer } from './http';
 
 export const TEST_PASSWORD = 'correct-horse-battery';
 
-/** Full admin app on an in-memory DB, with a cheap hasher so tests stay fast. */
+/** Full admin app on a fresh PostgreSQL schema of its own, with a cheap hasher so tests stay fast. */
 export async function startAdmin(
   options: {
     now?: () => number;
     gameServer?: { url: string; secret: string };
-    /** Run on PostgreSQL (a migrated test schema) instead of in-memory SQLite. */
+    /** A database the test made itself (by default each admin gets a fresh schema). */
     pg?: PgDatabase;
     playerAuth?: AdminConfig['playerAuth'];
     google?: AdminConfig['google'];
@@ -26,9 +26,10 @@ export async function startAdmin(
     gameControl?: GameControl;
   } = {},
 ) {
-  const db = openDatabase({ path: ':memory:' });
+  const fresh = options.pg ? undefined : await freshPg();
+  const db = options.pg ?? (fresh as { db: PgDatabase }).db;
   const errors: string[] = [];
-  const stores = options.pg ? pgStores(options.pg) : sqliteStores(db);
+  const stores = pgStores(db);
   const admin = buildAdmin(
     stores,
     {
@@ -64,9 +65,13 @@ export async function startAdmin(
     if (res.status !== 200) throw new Error(`login failed: ${JSON.stringify(res.body)}`);
   }
 
+  let closed = false;
   const close = async () => {
+    if (closed) return;
+    closed = true;
     await client.close();
     await admin.close();
+    await fresh?.drop();
   };
   return { db, admin, stores, client, errors, createUser, loginAs, close };
 }

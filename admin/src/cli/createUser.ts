@@ -1,5 +1,4 @@
 import { parseArgs } from 'node:util';
-import { fileURLToPath } from 'node:url';
 import { createUserSchema } from '@heist/shared';
 import { openStores } from '../openStores';
 import { ScryptPasswordHasher } from '../auth/PasswordHasher';
@@ -28,9 +27,7 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-const dbPath =
-  process.env.DB_PATH ?? fileURLToPath(new URL('../../../data/dev.db', import.meta.url));
-const opened = await openStores(dbPath);
+const opened = await openStores();
 const users = opened.stores.users;
 const passwordHash = await new ScryptPasswordHasher().hash(parsed.data.password);
 const existing = await users.findByEmail(parsed.data.email);

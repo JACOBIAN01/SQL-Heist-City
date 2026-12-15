@@ -10,12 +10,17 @@ import {
 } from '@heist/shared';
 import { DEFAULT_TUTORIAL_SETTINGS } from '@heist/shared';
 import { sampleQuestion } from '@heist/shared/fixtures';
-import { SqliteSettingsReader } from '@heist/server/config/SettingsReader';
+import { GameContent } from '@heist/server/content/GameContent';
 import { verifyCode } from '@heist/server/security/CodeHash';
 import { startAdmin } from '../testing/harness';
 
 type Harness = Awaited<ReturnType<typeof startAdmin>>;
 let h: Harness | undefined;
+/** The settings as the game server reads them. */
+const gameSettings = async () => {
+  if (!h) throw new Error('no admin running');
+  return (await GameContent.from(h.db)).settings;
+};
 afterEach(() => h?.close());
 
 type Rewards = { rewards: RewardTierEntry[] };
@@ -29,7 +34,7 @@ describe('settings API', () => {
     });
     const res = await h.client.put('/api/config/settings', { challenges: { lockoutSec: 30 } });
     expect(res.body).toEqual({ challenges: { ...DEFAULT_CHALLENGE_SETTINGS, lockoutSec: 30 } });
-    expect(new SqliteSettingsReader(h.db).challengeSettings().lockoutSec).toBe(30);
+    expect((await gameSettings()).challengeSettings().lockoutSec).toBe(30);
   });
 
   it('rejects invalid values and non-admins', async () => {
@@ -60,7 +65,7 @@ describe('reward map API', () => {
       max: 3,
       isDefault: false,
     });
-    expect(new SqliteSettingsReader(h.db).rewardTiers('gun:rifle')).toEqual({ min: 2, max: 3 });
+    expect((await gameSettings()).rewardTiers('gun:rifle')).toEqual({ min: 2, max: 3 });
 
     const reset = await h.client.put<Rewards>('/api/config/reward-map', {
       rewards: [{ key: 'gun:rifle', min: 4, max: 4 }],
@@ -110,7 +115,7 @@ describe('combat (guns) API', () => {
       combat: { headshotMultiplier: 2.5, weapons: { smg: { damage: 14 } } },
     });
     expect(res.status).toBe(200);
-    const game = new SqliteSettingsReader(h.db).combatSettings();
+    const game = (await gameSettings()).combatSettings();
     expect(game.headshotMultiplier).toBe(2.5);
     expect(game.weapons.smg).toEqual({ ...DEFAULT_COMBAT_SETTINGS.weapons.smg, damage: 14 });
     expect(game.weapons.rifle).toEqual(DEFAULT_COMBAT_SETTINGS.weapons.rifle);
@@ -148,7 +153,7 @@ describe('tutorial API', () => {
       tutorial: { questions: { gun: 'easy-one' } },
     });
     expect(res.status).toBe(200);
-    expect(new SqliteSettingsReader(h.db).tutorialSettings().questions).toEqual({
+    expect((await gameSettings()).tutorialSettings().questions).toEqual({
       ...d,
       gun: 'easy-one',
     });
@@ -181,7 +186,7 @@ describe('heist, vehicle, atmosphere and city settings API (12.4)', () => {
     expect(res.body.vehicles.kinds.sedan.maxSpeed).toBe(31);
     expect(res.body.vehicles.kinds.sedan.accel).toBe(DEFAULT_VEHICLE_SETTINGS.kinds.sedan.accel);
     expect(res.body.vehicles.kinds.suv).toEqual(DEFAULT_VEHICLE_SETTINGS.kinds.suv);
-    const seen = new SqliteSettingsReader(h.db).vehicleSettings();
+    const seen = (await gameSettings()).vehicleSettings();
     expect(seen.kinds.sedan.maxSpeed).toBe(31);
     expect(seen.runOver.minSpeed).toBe(8);
   });
@@ -192,14 +197,14 @@ describe('heist, vehicle, atmosphere and city settings API (12.4)', () => {
     await h.client.put('/api/config/heist', {
       heist: { killBonus: 55, looseCashByTier: { '1': 9 } },
     });
-    const heist = new SqliteSettingsReader(h.db).heistSettings();
+    const heist = (await gameSettings()).heistSettings();
     expect(heist.killBonus).toBe(55);
     expect(heist.looseCashByTier['1']).toBe(9);
     expect(heist.looseCashByTier['5']).toBe(DEFAULT_HEIST_SETTINGS.looseCashByTier['5']);
     await h.client.put('/api/config/atmosphere', { atmosphere: { dayMinutes: 12 } });
-    expect(new SqliteSettingsReader(h.db).atmosphereSettings().dayMinutes).toBe(12);
+    expect((await gameSettings()).atmosphereSettings().dayMinutes).toBe(12);
     await h.client.put('/api/config/city', { city: { blocks: 6, seed: 'autumn' } });
-    expect(new SqliteSettingsReader(h.db).citySettings()).toMatchObject({
+    expect((await gameSettings()).citySettings()).toMatchObject({
       blocks: 6,
       seed: 'autumn',
     });
@@ -238,7 +243,7 @@ describe('reward icons API (12.5)', () => {
     );
     expect(res.body.rewardIcons['gun:smg']).toBe('rifle');
     expect(res.body.rewardIcons['gun:pistol']).toBe('pistol');
-    expect(new SqliteSettingsReader(h.db).rewardIcons()['gun:smg']).toBe('rifle');
+    expect((await gameSettings()).rewardIcons()['gun:smg']).toBe('rifle');
     expect(
       (await h.client.put('/api/config/rewardIcons', { rewardIcons: { 'gun:smg': 'banana' } }))
         .status,
@@ -259,7 +264,7 @@ describe('game modes settings API (28.1)', () => {
     };
     const ok = await h.client.put('/api/config/modes', { modes: { modes: [classic, marathon] } });
     expect(ok.status).toBe(200);
-    const seen = new SqliteSettingsReader(h.db).modesSettings();
+    const seen = (await gameSettings()).modesSettings();
     expect(seen.modes.map((m) => m.id)).toEqual(['classic', 'marathon']);
     expect(seen.modes[1]).toMatchObject({
       heist: { roundMinutes: 40 },
@@ -274,7 +279,7 @@ describe('game modes settings API (28.1)', () => {
     ])
       expect((await h.client.put('/api/config/modes', { modes: { modes: bad } })).status).toBe(400);
     // The refused saves changed nothing.
-    expect(new SqliteSettingsReader(h.db).modesSettings().modes.map((m) => m.id)).toEqual([
+    expect((await gameSettings()).modesSettings().modes.map((m) => m.id)).toEqual([
       'classic',
       'marathon',
     ]);
@@ -295,7 +300,7 @@ describe('cheat code settings API (37.1)', () => {
     expect(set.body.cheat).toMatchObject({ scope: 'dev', codeSet: true });
     expect(JSON.stringify(set.body)).not.toContain('a-secret-code');
     expect(set.body.cheat.codeHash).toBeUndefined();
-    const stored = new SqliteSettingsReader(h.db).cheatSettings();
+    const stored = (await gameSettings()).cheatSettings();
     expect(stored.codeHash).toMatch(/^scrypt\$/);
     expect(stored.codeHash).not.toContain('a-secret-code');
     expect(await verifyCode('a-secret-code', stored.codeHash)).toBe(true);
@@ -306,11 +311,11 @@ describe('cheat code settings API (37.1)', () => {
     h = await startAdmin();
     await h.loginAs('a@school.test', 'admin');
     await h.client.put('/api/config/cheat', { cheat: { newCode: 'first-code-1', scope: 'all' } });
-    const hash = new SqliteSettingsReader(h.db).cheatSettings().codeHash;
+    const hash = (await gameSettings()).cheatSettings().codeHash;
     await h.client.put('/api/config/cheat', {
       cheat: { combo: ['KeyA', 'KeyB'], codeHash: 'scrypt$1$1$1$AA$AA' },
     });
-    const after = new SqliteSettingsReader(h.db).cheatSettings();
+    const after = (await gameSettings()).cheatSettings();
     expect(after.codeHash).toBe(hash);
     expect(after.combo).toEqual(['KeyA', 'KeyB']);
   });
