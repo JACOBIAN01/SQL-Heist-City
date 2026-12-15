@@ -13,6 +13,10 @@ export class FakeCodeRunner implements CodeRunner {
     private readonly behave: (code: string, input: string) => Partial<TestRun> = () => ({}),
   ) {}
 
+  async probe(): Promise<boolean> {
+    return !this.down;
+  }
+
   async run(request: CodeRunRequest): Promise<TestRun[]> {
     this.requests.push(request);
     if (this.down) throw new CodeRunnerUnavailable('the fake runner is down');

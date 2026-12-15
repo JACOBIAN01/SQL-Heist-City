@@ -76,4 +76,19 @@ describe('PistonRunner (52.2)', () => {
     expect(codeRunnerFromEnv({ CODE_RUNNER_URL: '  ' })).toBeUndefined();
     expect(codeRunnerFromEnv({})).toBeUndefined();
   });
+
+  it('is ready only when Python at the pinned version is installed', async () => {
+    const answering = (body: unknown, status = 200) =>
+      new PistonRunner(
+        'http://runner.test:2000',
+        (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch,
+      );
+    expect(await answering([{ language: 'python', version: '3.12.0' }]).probe()).toBe(true);
+    expect(await answering([{ language: 'python', version: '3.10.0' }]).probe()).toBe(false);
+    expect(await answering([], 500).probe()).toBe(false);
+    expect(await answering({ nope: 1 }).probe()).toBe(false);
+    const down = new PistonRunner('http://runner.test:2000', (() =>
+      Promise.reject(new TypeError('fetch failed'))) as unknown as typeof fetch);
+    expect(await down.probe()).toBe(false);
+  });
 });

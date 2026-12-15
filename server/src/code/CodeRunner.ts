@@ -34,4 +34,6 @@ export class CodeRunnerUnavailable extends Error {
 export interface CodeRunner {
   /** Throws `CodeRunnerUnavailable` when nothing could be run. */
   run(request: CodeRunRequest): Promise<TestRun[]>;
+  /** Whether the runner answers and has every language installed; never throws. */
+  probe(): Promise<boolean>;
 }

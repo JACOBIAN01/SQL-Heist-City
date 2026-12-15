@@ -16,6 +16,7 @@ const MARGIN_MS = 4000;
 
 const RUN_TESTS = readFileSync(new URL('./run_tests.py', import.meta.url), 'utf8');
 
+const runtimesSchema = z.array(z.object({ language: z.string(), version: z.string() }));
 const replySchema = z.object({
   run: z.object({ stdout: z.string(), stderr: z.string(), code: z.number().nullable() }),
 });
@@ -46,6 +47,21 @@ export class PistonRunner implements CodeRunner {
     private readonly baseUrl: string,
     private readonly fetcher: typeof fetch = fetch,
   ) {}
+
+  async probe(): Promise<boolean> {
+    try {
+      const res = await this.fetcher(new URL('/api/v2/runtimes', this.baseUrl), {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return false;
+      const runtimes = runtimesSchema.parse(await res.json());
+      return Object.entries(PISTON_VERSIONS).every(([language, version]) =>
+        runtimes.some((r) => r.language === language && r.version === version),
+      );
+    } catch {
+      return false;
+    }
+  }
 
   async run(request: CodeRunRequest): Promise<TestRun[]> {
     const runMs = CODE_LIMITS.totalMs + CODE_LIMITS.testMs + MARGIN_MS;
