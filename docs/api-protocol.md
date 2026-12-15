@@ -12,8 +12,8 @@ Binary frames for high-rate data, JSON frames (`{t, ...}`) for rare messages. Fi
 | `input` | 30–60 Hz batched | seq, move axes, yaw, pitch, buttons bitmask (fire, jump, crouch, sprint, interact) |
 | `switch_weapon`, `reload` | event | slot |
 | `challenge_request` | ≤1/3 s | ref, rewardKey (e.g. `heal:small`, `vault:bank-3:lock-1`), target? |
-| `challenge_run` | ≤1/1.5 s | ref, challengeId, sql (≤5000 chars) |
-| `challenge_submit` | ≤1/2 s | ref, challengeId, sql |
+| `challenge_run` | ≤1/1.5 s | ref, challengeId, sql (≤5000 chars), answer? (a coding question's program as `answer.code`, ≤10 KB; `sql` is then empty) |
+| `challenge_submit` | ≤1/2 s | ref, challengeId, sql, answer? (choices, blanks, a brief's text or a program's `code`) |
 | `challenge_hint` | event | ref, challengeId, index (hints are revealed in order; asking again for a revealed hint is free) |
 | `challenge_abandon` | event | ref |
 | `ping` | 1 Hz | t |
@@ -27,8 +27,8 @@ A player not heard from for `idleTimeoutMs` (default 15 s) is dropped. Besides t
 | `snapshot` | 5–20 Hz | tick, ackSeq, quantised entities (id, x,y,z, yaw, state bits, hp bucket) — delta vs last ack |
 | `event` | event | shot, hit, kill, loot, bank, lock_opened, alarm |
 | `challenge` | reply | ref, now, result: `IssueResult` (challenge: id, rewardKey, tier, title, story, schemaSql, tables[name, columns, sampleRows, rowCount], example?{tables[…], output{columns, rows, rowCount}}, columnsMatter, orderMatters, solution? (tutorial rooms only: the reference query), hintCosts[], hintCostMode, expiresAt). `example` is the worked example on separate data (questions.md "Worked example") or a refusal reason |
-| `challenge_preview` | reply | ref, now, result: `RunResult` (columns, rows ≤5, truncated) or SQL error feedback / refusal |
-| `challenge_result` | reply | ref, now, result: `SubmitResult` (`correct` / `wrong` + feedback + lockedUntil / `locked` / `rejected`) |
+| `challenge_preview` | reply | ref, now, result: `RunResult` (columns, rows ≤5, truncated; for a program, `tests[]` on the samples) or error feedback / refusal |
+| `challenge_result` | reply | ref, now, result: `SubmitResult` (`correct` / `wrong` + feedback + lockedUntil / `locked` / `rejected`). A program's feedback has `tests[]`: a sample shows input, expected, got and stderr; a hidden test only passed and failure (`wrong_output`, `error`, `timeout`, `memory`, `output_limit`, `skipped`) |
 | `challenge_hint` | reply | ref, now, result: `HintResult` (hint: index, text, cost, costMode, charged — the game deducts `cost` once when `charged`) |
 | `challenge_abandoned` | reply | ref, now |
 | `challenge_error` | reply | ref?, now, code `bad_message`, message |

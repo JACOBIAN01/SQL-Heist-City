@@ -36,6 +36,7 @@ import type { QuestionSelector } from './QuestionSelector';
 import { ExampleBuilder, type WorkedExample } from './ExampleBuilder';
 import type { PreparedTask, TaskContext, TaskHandler } from './tasks/TaskHandler';
 import { taskHandler } from './tasks/handlers';
+import { CodeRunnerUnavailable, type CodeRunner } from '../code/CodeRunner';
 
 /** How a match may want a task issued (the tutorial: always the same question, solution free). */
 export interface IssueOptions {
@@ -91,6 +92,8 @@ export interface ChallengeServiceDeps {
   readonly attempts?: AttemptSink;
   /** Concept cards, for the free steps of the hint ladder. */
   readonly concepts?: ConceptReader;
+  /** Runs students' programs (coding questions); without one they are never handed out. */
+  readonly codeRunner?: CodeRunner;
 }
 
 /** Server-side state of one issued challenge. Never sent to clients. */
@@ -242,11 +245,24 @@ export class ChallengeService {
 
       const variant = this.deps.variants.build(question.template, seed);
       const handler = taskHandler(question.template.task.kind);
-      const ctx: TaskContext = { template: question.template, variant, grader: this.deps.grader };
+      const ctx: TaskContext = {
+        template: question.template,
+        variant,
+        grader: this.deps.grader,
+        ...(this.deps.codeRunner ? { runner: this.deps.codeRunner } : {}),
+      };
       let prepared: PreparedTask;
       try {
         prepared = await handler.prepare(ctx);
       } catch (err) {
+        if (err instanceof CodeRunnerUnavailable) {
+          // The runner went down between the pick and now: draw again (it is out of play now).
+          this.deps.logger?.warn('code runner unavailable', {
+            slug: question.slug,
+            error: err.message,
+          });
+          continue;
+        }
         if (!(err instanceof ReferenceQueryError)) throw err;
         this.deps.logger?.warn('skipping broken question', {
           slug: question.slug,
@@ -325,7 +341,12 @@ export class ChallengeService {
   }
 
   /** Free preview ("Run"). Rate-limited, never locks the challenge. */
-  async run(player: string, challengeId: string, sql: string): Promise<RunResult> {
+  async run(
+    player: string,
+    challengeId: string,
+    sql: string,
+    answer?: TaskAnswer,
+  ): Promise<RunResult> {
     const found = this.find(player, challengeId);
     if ('reason' in found) return { ok: false, reason: found.reason };
     const challenge = found.challenge;
@@ -338,7 +359,23 @@ export class ChallengeService {
     if (this.grading.has(player))
       return { ok: false, reason: 'rate_limited', retryAt: now + BUSY_RETRY_MS };
     challenge.lastRunAt = now;
-    challenge.lastSql = sql;
+    challenge.lastSql = answer?.code ?? sql;
+
+    const { handler, ctx, prepared } = challenge.task;
+    if (handler.tryOut) {
+      this.grading.add(player);
+      let tried;
+      try {
+        tried = await handler.tryOut(ctx, prepared, { sql, ...(answer ? { answer } : {}) });
+      } finally {
+        this.grading.delete(player);
+      }
+      if (tried.status === 'unavailable') return { ok: false, reason: 'unavailable' };
+      challenge.runs++;
+      this.note(challenge, 'run', { ok: tried.status === 'ok' });
+      if (tried.status === 'error') return { ok: false, reason: 'sql', feedback: tried.feedback };
+      return { ok: true, tests: tried.tests };
+    }
 
     this.grading.add(player);
     let preview;
@@ -380,7 +417,8 @@ export class ChallengeService {
     if (this.grading.has(player))
       return { status: 'rejected', reason: 'rate_limited', retryAt: now + BUSY_RETRY_MS };
     challenge.lastSubmitAt = now;
-    if (sql) challenge.lastSql = sql;
+    if (answer?.code) challenge.lastSql = answer.code;
+    else if (sql) challenge.lastSql = sql;
 
     const { handler, ctx, prepared } = challenge.task;
     this.grading.add(player);

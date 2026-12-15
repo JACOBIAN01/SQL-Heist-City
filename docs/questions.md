@@ -85,7 +85,9 @@ A question whose task is `code` asks for a program instead of a query. It has no
 - **Compare:** `lines` ignores trailing spaces on each line and trailing blank lines; `exact` compares byte for byte.
 - **Limits** (fixed, `shared/src/config/code.ts`): 2 s and 128 MB per test, 64 KB of output per test, 10 KB of code, 16 KB of input per test.
 - **What the student sees:** the story, the starter code and the sample tests with their expected output. The solution, the hidden tests and their expected output stay on the server.
-- **Until a runner is set up** (52.2), the question picker never draws a coding question, so a reward can always be earned with SQL.
+- **Run and Submit:** Run checks the sample tests for free (the usual Run cooldown); Submit checks every test, and a wrong answer locks as for SQL. The feedback lists each test: a sample with its input, expected output, what the program printed and its error; a hidden test only whether it passed and why not (wrong output, an error, too slow, too much memory or output).
+- **The runner:** programs run only in the sealed runner named by `CODE_RUNNER_URL`, never in the game server. When none is set, or it stops answering (checked every 30 s and on every run), the question picker leaves coding questions out, so a reward can always be earned with SQL; a program sent while it is down gets "unavailable", with no lockout.
+- **A broken solution:** outputs left out are worked out by running the solution when the question is handed out; if the solution fails one of its own tests, the question is skipped and logged, like a broken reference query.
 - Import and export carry the task in JSON, and in CSV as a JSON `task` cell.
 
 ## Tiers

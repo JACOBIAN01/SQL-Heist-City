@@ -8,6 +8,7 @@ import {
 } from '@heist/shared';
 import { ReferenceQueryError } from '../../sql/Grader';
 import { renderTemplate } from '../../variants/render';
+import { CodeTask } from './CodeTask';
 import type { PreparedTask, Submission, TaskContext, TaskGrade, TaskHandler } from './TaskHandler';
 
 type Task<K extends TaskKind> = Extract<QuestionTask, { kind: K }>;
@@ -271,35 +272,6 @@ class BriefTask implements TaskHandler {
         },
       };
     return { status: 'received' };
-  }
-}
-
-/**
- * A program (Phase 52). Until the sealed runner exists (52.2, 52.3) it shows the samples but cannot
- * grade; the question picker never draws a code question while no runner is set up.
- */
-class CodeTask implements TaskHandler {
-  readonly kind: TaskKind = 'code';
-
-  async prepare(ctx: TaskContext): Promise<PreparedTask> {
-    const task = taskOf<'code'>(ctx);
-    return {
-      public: {
-        kind: 'code',
-        language: task.language,
-        starter: task.starter,
-        samples: task.tests
-          .filter((t) => t.sample && t.output !== undefined)
-          .map((t) => ({ input: t.input, output: t.output ?? '' })),
-      },
-      canRun: false,
-      hasExample: false,
-      oneGo: false,
-    };
-  }
-
-  async grade(): Promise<TaskGrade> {
-    return { status: 'unavailable', reason: 'Programs cannot be checked yet.' };
   }
 }
 

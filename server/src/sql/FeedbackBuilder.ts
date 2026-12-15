@@ -1,16 +1,30 @@
+import type { CodeTestReport } from '@heist/shared';
 import { adviceFor } from './errorAdvice';
 import type { Mismatch } from './ResultComparator';
 import type { SandboxErrorCode } from './SqlSandbox';
 
-/** Task-specific codes: `too_slow` (faster), `partial` (choice, fill), `too_short` (brief). */
+/**
+ * Task-specific codes: `too_slow` (faster), `partial` (choice, fill), `too_short` (brief),
+ * `tests_failed`, `no_program` and `too_long` (code).
+ */
 export type FeedbackCode =
-  Mismatch['kind'] | SandboxErrorCode | 'timeout' | 'too_slow' | 'partial' | 'too_short';
+  | Mismatch['kind']
+  | SandboxErrorCode
+  | 'timeout'
+  | 'too_slow'
+  | 'partial'
+  | 'too_short'
+  | 'tests_failed'
+  | 'no_program'
+  | 'too_long';
 
 export interface Feedback {
   readonly code: FeedbackCode;
   readonly message: string;
   /** What the error usually means and what to try, in plain words. */
   readonly advice?: string;
+  /** A program's tests, in order (coding questions). */
+  readonly tests?: readonly CodeTestReport[];
 }
 
 /**
