@@ -6,7 +6,7 @@ import {
   type SeededRng,
 } from '@heist/shared';
 import type { Player } from '../game/Player';
-import type { CollectionStore } from '../progress/CollectionStore';
+import type { CollectionStore } from '../progress/PlayerItems';
 import type { MatchApi } from './MatchApi';
 
 type Settings = HeistSettings['collectibles'];
@@ -109,7 +109,7 @@ export class CollectibleSystem {
 
   private record(player: Player, id: number): void {
     if (!this.store || player.accountId === undefined) return;
-    void this.store.add(player.accountId, this.key(id)).catch(() => {});
+    void this.store.addFind(player.accountId, this.key(id)).catch(() => {});
   }
 
   private show(

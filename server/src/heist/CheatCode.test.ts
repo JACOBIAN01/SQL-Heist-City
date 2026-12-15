@@ -12,11 +12,9 @@ import {
 import { sampleQuestion } from '@heist/shared/fixtures';
 import { MemorySink } from '../analytics/AttemptSink';
 import { buildChallengeStack } from '../composition';
-import { SqliteSettingsStore, type SettingsStore } from '../config/SettingsStore';
-import { openDatabase } from '../db/database';
 import { Match } from '../game/Match';
 import { FakeConnection } from '../game/testing';
-import { SqliteQuestionRepository } from '../questions/SqliteQuestionRepository';
+import { testContent } from '../content/testing';
 import { hashCode } from '../security/CodeHash';
 import { InProcessSandboxRunner } from '../sql/SandboxRunner';
 
@@ -24,18 +22,14 @@ const CODE = 'open-says-me';
 
 /** A whole match with the real challenge stack and the cheat set in settings. */
 async function setup(over: Partial<CheatSettings> = {}) {
-  const db = openDatabase({ path: ':memory:' });
-  new SqliteQuestionRepository(db).create(questionTemplateSchema.parse(sampleQuestion), null);
-  const store: SettingsStore = new SqliteSettingsStore(db);
-  await store.put('cheat', {
-    ...DEFAULT_CHEAT_SETTINGS,
-    scope: 'all',
-    codeHash: await hashCode(CODE),
-    ...over,
+  const content = testContent([questionTemplateSchema.parse(sampleQuestion)], {
+    settings: {
+      cheat: { ...DEFAULT_CHEAT_SETTINGS, scope: 'all', codeHash: await hashCode(CODE), ...over },
+    },
   });
   let clock = Date.now();
   const attempts = new MemorySink();
-  const stack = buildChallengeStack(db, {
+  const stack = buildChallengeStack(content, {
     sandbox: new InProcessSandboxRunner(),
     matchSeed: 'cheat-test',
     attempts,

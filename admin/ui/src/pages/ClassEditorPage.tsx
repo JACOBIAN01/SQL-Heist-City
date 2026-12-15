@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import {
   CONSENT_STATEMENTS,
+  DEFAULT_DIALECT_SETTINGS,
   CONSENT_VERSION,
   QUESTION_USAGES,
   consentIsCurrent,
@@ -81,10 +82,7 @@ function ClassEditor({ record }: { record: ClassRecord }) {
   ];
   const [squadMode, setSquadMode] = useState(record.squadMode);
   const [squadSize, setSquadSize] = useState(record.squadSize);
-  const packs = useSection('dialects');
-  const packNames = Object.entries(
-    (packs.data?.current.packs ?? {}) as Record<string, { name?: string }>,
-  );
+  const packNames = Object.entries(DEFAULT_DIALECT_SETTINGS.packs);
 
   const save = () =>
     update.mutate({
@@ -157,13 +155,11 @@ function ClassEditor({ record }: { record: ClassRecord }) {
         <label>
           SQL dialect the class learns (the game runs SQLite; others get notes in the pop-up)
           <select value={dialect} onChange={(e) => setDialect(e.target.value)}>
-            {(packNames.length ? packNames : [['sqlite', { name: 'SQLite' }] as const]).map(
-              ([id, pack]) => (
-                <option key={id} value={id}>
-                  {pack.name ?? id}
-                </option>
-              ),
-            )}
+            {packNames.map(([id, pack]) => (
+              <option key={id} value={id}>
+                {pack.name}
+              </option>
+            ))}
           </select>
         </label>
         <label>

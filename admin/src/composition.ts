@@ -1,6 +1,11 @@
 import { PrivacyRetention } from './players/PrivacyRetention';
 import { log } from '@heist/server/log';
-import { DEFAULT_RATE_LIMITS, type RateLimits } from '@heist/shared';
+import {
+  DEFAULT_ANALYTICS_SETTINGS,
+  DEFAULT_PROGRESSION_SETTINGS,
+  DEFAULT_RATE_LIMITS,
+  type RateLimits,
+} from '@heist/shared';
 import { KeyedLimiter } from '@heist/server/net/KeyedLimiter';
 import type { Express } from 'express';
 import { AuthService } from './auth/AuthService';
@@ -33,10 +38,8 @@ import { classRoutes } from './classes/classRoutes';
 import { customHeistRoutes } from './classes/customHeistRoutes';
 import { playerStaffRoutes } from './players/staffRoutes';
 import {
-  ANALYTICS_SETTINGS_KEY,
   NAME_RULES_KEY,
   PRIVACY_SETTINGS_KEY,
-  PROGRESSION_SETTINGS_KEY,
   settingsParsers,
 } from '@heist/server/config/SettingsReader';
 import { playerRoutes, type PlayerAuthOptions } from './players/playerRoutes';
@@ -170,8 +173,8 @@ export function buildAdmin(
     })
     .register({
       name: 'loadout',
-      export: async (p) => stores.loadout.get(p.id),
-      erase: async (p) => stores.loadout.remove(p.id),
+      export: async (p) => stores.loadout.looks(p.id),
+      erase: async (p) => stores.loadout.removeLooks(p.id),
     })
     .register({
       name: 'briefs',
@@ -198,10 +201,8 @@ export function buildAdmin(
     attempts: stores.attempts,
     profiles: stores.profiles,
     results: stores.classResults,
-    progression: async () =>
-      settingsParsers.progressionFrom(await stores.settings.get(PROGRESSION_SETTINGS_KEY)),
-    analytics: async () =>
-      settingsParsers.analyticsFrom(await stores.settings.get(ANALYTICS_SETTINGS_KEY)),
+    progression: async () => DEFAULT_PROGRESSION_SETTINGS,
+    analytics: async () => DEFAULT_ANALYTICS_SETTINGS,
     now,
   });
 
@@ -254,8 +255,7 @@ export function buildAdmin(
         profiles: stores.profiles,
         assessments: stores.assessments,
         events,
-        settings: async () =>
-          settingsParsers.analyticsFrom(await stores.settings.get(ANALYTICS_SETTINGS_KEY)),
+        settings: async () => DEFAULT_ANALYTICS_SETTINGS,
       }),
       briefRoutes({
         briefs: stores.briefs,
@@ -270,13 +270,11 @@ export function buildAdmin(
         classes: stores.classes,
         results: stores.classResults,
         profiles: stores.profiles,
-        analytics: async () =>
-          settingsParsers.analyticsFrom(await stores.settings.get(ANALYTICS_SETTINGS_KEY)),
+        analytics: async () => DEFAULT_ANALYTICS_SETTINGS,
         league: new LeagueService(
           stores.classResults,
           stores.attempts,
-          async () =>
-            settingsParsers.progressionFrom(await stores.settings.get(PROGRESSION_SETTINGS_KEY)),
+          async () => DEFAULT_PROGRESSION_SETTINGS,
           async (id) => (await stores.players.findById(id))?.displayName,
         ),
         questions: stores.questions,

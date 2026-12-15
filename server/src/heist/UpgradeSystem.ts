@@ -7,7 +7,7 @@ import {
   type UpgradeId,
 } from '@heist/shared';
 import type { Player } from '../game/Player';
-import type { UpgradeStore } from '../progress/UpgradeStore';
+import type { UpgradeStore } from '../progress/PlayerItems';
 import { REACH_SLACK } from './InteractionService';
 import type { MatchApi } from './MatchApi';
 

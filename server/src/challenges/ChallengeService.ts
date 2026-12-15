@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
+  DEFAULT_ANALYTICS_SETTINGS,
+  DEFAULT_DIALECT_SETTINGS,
   SeededRng,
   seedOf,
   type Hint,
@@ -291,7 +293,7 @@ export class ChallengeService {
           tier: question.template.tier,
           rcsbe: question.template.rcsbe,
           bloom: question.template.bloom,
-          marks: marksFor(question.template, this.deps.settings.analyticsSettings()),
+          marks: marksFor(question.template, DEFAULT_ANALYTICS_SETTINGS),
           topics: question.template.topic,
         },
         runs: 0,
@@ -623,7 +625,7 @@ export class ChallengeService {
     template: QuestionTemplate,
   ): PublicChallenge['dialect'] {
     if (!id || id === ENGINE_DIALECT) return undefined;
-    const pack = this.deps.settings.dialectSettings().packs[id];
+    const pack = DEFAULT_DIALECT_SETTINGS.packs[id];
     if (!pack) return undefined;
     const here = new Set<string>(questionQuirks(template));
     const entries = Object.entries(pack.entries).flatMap(([quirk, e]) =>
@@ -636,7 +638,7 @@ export class ChallengeService {
 
   /** The weak topics to draw from this time, decided by the spaced-repetition chance (seeded, so tests repeat). */
   private focusFor(request: ChallengeRequest, seed: string): ReadonlySet<string> | undefined {
-    const spaced = this.deps.settings.analyticsSettings().spaced;
+    const { spaced } = DEFAULT_ANALYTICS_SETTINGS;
     if (!spaced.enabled || !request.focusTopics?.length || request.fixed) return undefined;
     return new SeededRng(`${seed}/focus`).bool(spaced.chance)
       ? new Set(request.focusTopics)

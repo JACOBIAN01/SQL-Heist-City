@@ -257,7 +257,7 @@ A class's target profile tells the teacher how much B and E they are signing up 
 ---
 
 ## 11. Decisions on the open questions
-Built with the proposed defaults, all of them settings (Settings → Learning measures), so the authors can change them without a release:
+Built with the proposed defaults, all of them in `shared/src/config/analytics.ts` (fixed values since Phase 49; a change is a code change):
 1. **Marks:** 1–5 by tier (`marksByTier`), overridable per question.
 2. **Hint penalty:** 25% of marks per paid hint, never below 25% of marks (`hintPenalty`, `minEarnedShare`).
 3. **Abandon threshold:** 20 s with no Run or Submit (`abandonSeconds`).

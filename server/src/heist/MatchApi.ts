@@ -44,10 +44,8 @@ export interface MatchApi {
   readonly spareMagazines: number;
   /** Every gun's numbers (sent to each client on join). */
   readonly weapons: Readonly<Record<string, WeaponSpec>>;
-  /** Re-reads combat settings the admin changed and tells every client (between rounds). */
-  refreshCombat(): void;
-  /** Re-reads heist, car and time-of-day settings the admin changed and tells every client (between rounds). */
-  refreshWorld(): void;
+  /** Between rounds: the class's mode and round length, as the teacher last set them, apply. */
+  refreshClassRules(): void;
   /** Sends one player the car and time-of-day numbers (on join). */
   sendWorld(player: Player): void;
   readonly map: GameMap;

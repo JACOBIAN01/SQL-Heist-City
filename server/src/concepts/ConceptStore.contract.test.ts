@@ -2,21 +2,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { conceptCardSchema, conceptFileSchema } from '@heist/shared';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { openDatabase } from '../db/database';
 import { TEST_DATABASE_URL, freshPg } from '../pg/testing';
-import {
-  PgConceptStore,
-  SqliteConceptReader,
-  SqliteConceptStore,
-  StaticConcepts,
-  type ConceptStore,
-} from './ConceptStore';
+import { PgConceptStore, StaticConcepts, type ConceptStore } from './ConceptStore';
 
 const drops: (() => Promise<void>)[] = [];
 afterAll(() => Promise.all(drops.map((d) => d())));
 
 const implementations: [string, () => Promise<ConceptStore>][] = [
-  ['SQLite', async () => new SqliteConceptStore(openDatabase({ path: ':memory:' }))],
   ...(TEST_DATABASE_URL
     ? [
         [
@@ -67,17 +59,6 @@ describe.each(implementations)('concept cards: %s', (_n, make) => {
 });
 
 describe('concept readers', () => {
-  it('the game reads cards from its snapshot, and sees edits after invalidate', async () => {
-    const db = openDatabase({ path: ':memory:' });
-    const store = new SqliteConceptStore(db);
-    const reader = new SqliteConceptReader(db);
-    expect(reader.get('where')).toBeUndefined();
-    await store.save(card({ topic: 'where' }), null);
-    expect(reader.get('where')).toBeUndefined(); // cached miss
-    reader.invalidate();
-    expect(reader.get('where')?.title).toBe('GROUP BY');
-  });
-
   it('a fixed set answers by topic', () => {
     expect(new StaticConcepts([card()]).get('group-by')?.nudge).toBe('Group rows.');
   });

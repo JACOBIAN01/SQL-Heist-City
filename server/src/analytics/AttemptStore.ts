@@ -247,7 +247,8 @@ export class PgProfileStore implements ProfileStore {
         delta.bloom[l].available,
         delta.bloom[l].items,
       ]);
-    const changed = rows.filter((r) => r[4] > 0 || r[3] > 0);
+    // A re-mark moves the earned marks alone, so a change in any of the three counts.
+    const changed = rows.filter((r) => r[2] !== 0 || r[3] !== 0 || r[4] !== 0);
     if (changed.length === 0) return;
     await this.db.tx(async (tx) => {
       for (const scope of scopes) {

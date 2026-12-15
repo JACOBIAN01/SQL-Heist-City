@@ -14,7 +14,7 @@ interface Entry {
   deleted: boolean;
 }
 
-/** Test fake with the same contract as SqliteQuestionRepository (see the contract tests). */
+/** Test fake that keeps the question store's rules (see the contract tests). */
 export class InMemoryQuestionRepository implements QuestionRepository {
   private readonly entries = new Map<number, Entry>();
   private nextId = 1;

@@ -20,12 +20,10 @@ import { ReloadNotifier } from '../reload/ReloadNotifier';
  * the game server is told to load what changed, as an admin edit would.
  */
 const update = process.argv.includes('--update');
-const dbPath =
-  process.env.DB_PATH ?? fileURLToPath(new URL('../../../data/dev.db', import.meta.url));
 const conceptsDir = fileURLToPath(new URL('../../../content/concepts', import.meta.url));
 const contentDir = fileURLToPath(new URL('../../../content/questions', import.meta.url));
 
-const opened = await openStores(dbPath);
+const opened = await openStores();
 const admin = buildAdmin(
   opened.stores,
   { secureCookies: false, sessionTtlMs: 0 },

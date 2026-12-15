@@ -51,10 +51,12 @@ describe('pools API', () => {
 
     expect((await client.del(`/api/pools/${id}`)).status).toBe(204);
     expect((await client.get(`/api/pools/${id}`)).status).toBe(404);
-    const actions = h?.db
-      .prepare("SELECT action FROM audit_log WHERE entity = 'pool' ORDER BY id")
-      .all()
-      .map((r) => (r as { action: string }).action);
+    await h?.admin.settled();
+    const actions = (
+      (await h?.db.query<{ action: string }>(
+        "SELECT action FROM audit_log WHERE entity = 'pool' ORDER BY id",
+      )) ?? []
+    ).map((r) => r.action);
     expect(actions).toEqual(['create', 'update', 'delete']);
   });
 
@@ -73,7 +75,7 @@ describe('pools API', () => {
     const { pool } = (
       await client.post<{ pool: Pool }>('/api/pools', { name: 'P', questionIds: ids })
     ).body;
-    h?.db.prepare('DELETE FROM questions WHERE id = ?').run(ids[0] ?? 0);
+    await h?.db.query('DELETE FROM questions WHERE id = $1', [ids[0] ?? 0]);
     expect(
       (await client.get<{ pool: Pool }>(`/api/pools/${pool.id}`)).body.pool.questionIds,
     ).toEqual([ids[1]]);

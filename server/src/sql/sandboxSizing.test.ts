@@ -28,8 +28,8 @@ describe('sandboxSizingFromEnv', () => {
 describe('a challenge stack with sandboxSizing', () => {
   it('starts a pool of exactly that many slots', async () => {
     const { buildChallengeStack } = await import('../composition');
-    const { openDatabase } = await import('../db/database');
-    const stack = buildChallengeStack(openDatabase({ path: ':memory:' }), {
+    const { testContent } = await import('../content/testing');
+    const stack = buildChallengeStack(testContent(), {
       sandboxSizing: { size: 1, spares: 0 },
     });
     try {

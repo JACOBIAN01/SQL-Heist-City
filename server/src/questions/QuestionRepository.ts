@@ -25,8 +25,8 @@ export interface QuestionVersion {
 }
 
 // SOLID: I (Interface Segregation) — Why: the game server only ever reads
-// questions. Giving it this narrow interface (and a read-only DB handle) makes
-// it impossible for game code to modify teacher content by accident.
+// questions. Giving it this narrow interface makes it impossible for game code
+// to modify teacher content by accident.
 export interface QuestionReader {
   getById(id: number): StoredQuestion | undefined;
   getBySlug(slug: string): StoredQuestion | undefined;
@@ -47,9 +47,8 @@ export interface QuestionWriter {
   versions(id: number): QuestionVersion[];
 }
 
-// Pattern: Repository — Why: services depend on these interfaces, not on
-// SQLite. The SQLite implementation and the in-memory fake are swappable, so
-// tests need no database and a future Postgres move touches only one class.
+// Pattern: Repository — Why: services depend on these interfaces, not on a database, so unit
+// tests run on the in-memory fake.
 export type QuestionRepository = QuestionReader & QuestionWriter;
 
 export class DuplicateSlugError extends Error {

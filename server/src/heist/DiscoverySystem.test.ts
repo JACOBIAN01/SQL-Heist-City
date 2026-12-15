@@ -10,12 +10,12 @@ import {
 } from '@heist/shared';
 import { Match } from '../game/Match';
 import { FakeConnection } from '../game/testing';
-import { InMemoryCollectionStore } from '../progress/CollectionStore';
+import { InMemoryPlayerItems } from '../progress/PlayerItems';
 
 const city = mapById('city') as GameMap;
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
-async function setup(accountId?: number, store = new InMemoryCollectionStore()) {
+async function setup(accountId?: number, store = new InMemoryPlayerItems()) {
   const match = new Match({
     map: city,
     settings: { ...DEFAULT_MATCH_SETTINGS, maxPlayers: 20, sandboxDummies: 0 },
@@ -62,7 +62,7 @@ describe('map discovery (30.5)', () => {
   });
 
   it('keeps a signed-in student’s discoveries across matches, and not a guest’s', async () => {
-    const store = new InMemoryCollectionStore();
+    const store = new InMemoryPlayerItems();
     const one = await setup(9, store);
     await one.tick();
     const mine = [...one.heist.discovery.explored(one.player)];

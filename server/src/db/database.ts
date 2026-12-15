@@ -9,8 +9,8 @@ export interface OpenDatabaseOptions {
 }
 
 /**
- * Opens the persistent question/config database and brings its schema up to
- * date. The game server opens it read-only; the admin service writes.
+ * Opens a database in the SQLite file format used before Phase 49, which `importSqlite` copies
+ * into PostgreSQL once. Opened for writing (tests) it is brought up to that format's last schema.
  */
 export function openDatabase(options: OpenDatabaseOptions): DatabaseSync {
   const db = new DatabaseSync(options.path, {
@@ -19,10 +19,6 @@ export function openDatabase(options: OpenDatabaseOptions): DatabaseSync {
     timeout: 5_000,
   });
   if (!options.readOnly) {
-    if (options.path !== ':memory:') {
-      // WAL lets the game server read while the admin writes (system-design.md §14).
-      db.exec('PRAGMA journal_mode = WAL');
-    }
     migrate(db, options.migrations ?? defaultMigrations);
   }
   return db;

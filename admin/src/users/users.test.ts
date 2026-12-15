@@ -60,20 +60,16 @@ describe('user management (admin)', () => {
     h = await startAdmin();
     const teacher = await h.createUser('t@school.test', 'teacher');
     await h.client.post('/api/auth/login', { email: 't@school.test', password: TEST_PASSWORD });
-    const teacherSessions = () =>
-      (
-        h?.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?').get(teacher.id) as {
-          n: number;
-        }
-      ).n;
-    expect(teacherSessions()).toBe(1);
+    const teacherSessions = async () =>
+      (await h?.db.query('SELECT 1 FROM sessions WHERE user_id = $1', [teacher.id]))?.length;
+    expect(await teacherSessions()).toBe(1);
     h.client.clearCookie();
     await h.loginAs('a@school.test', 'admin');
     expect(await h.client.put(`/api/users/${teacher.id}`, { disabled: true })).toMatchObject({
       status: 200,
       body: { user: { disabled: true } },
     });
-    expect(teacherSessions()).toBe(0);
+    expect(await teacherSessions()).toBe(0);
   });
 
   it("admins can't disable or demote themselves", async () => {

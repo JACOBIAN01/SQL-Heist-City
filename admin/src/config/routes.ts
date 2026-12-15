@@ -4,7 +4,7 @@ import { requireLogin, requireRole, requireUser } from '../auth/middleware';
 import { parse } from '../http/errors';
 import { SECTION_NAMES, type SectionName, type SettingsService } from './SettingsService';
 
-/** Anyone logged in can read; only admins change gameplay numbers. */
+/** Anyone logged in can read; only admins change settings. */
 export function configRoutes(settings: SettingsService): Router {
   const router = Router();
   router.use('/config', requireLogin);
@@ -20,26 +20,6 @@ export function configRoutes(settings: SettingsService): Router {
     });
   });
 
-  router.get('/config/combat', async (_req, res) => {
-    res.json({ combat: await settings.combatSettings() });
-  });
-
-  router.put('/config/combat', requireRole('admin'), async (req, res) => {
-    const body = (req.body ?? {}) as { combat?: unknown };
-    res.json({ combat: await settings.updateCombatSettings(body.combat ?? {}, requireUser(res)) });
-  });
-
-  router.get('/config/tutorial', async (_req, res) => {
-    res.json({ tutorial: await settings.tutorialSettings() });
-  });
-
-  router.put('/config/tutorial', requireRole('admin'), async (req, res) => {
-    const body = (req.body ?? {}) as { tutorial?: unknown };
-    res.json({
-      tutorial: await settings.updateTutorialSettings(body.tutorial ?? {}, requireUser(res)),
-    });
-  });
-
   // The cheat code (Phase 37): admin only, even to read; the code is write-only.
   router.get('/config/cheat', requireRole('admin'), async (_req, res) => {
     res.json({ cheat: await settings.cheatSettings() });
@@ -50,7 +30,7 @@ export function configRoutes(settings: SettingsService): Router {
     res.json({ cheat: await settings.updateCheatSettings(body.cheat ?? {}, requireUser(res)) });
   });
 
-  // Heist rules, cars, time of day and the city: plain numbers, one generic pair of routes each.
+  // Name rules, privacy, modes and the story: one generic pair of routes each.
   for (const name of SECTION_NAMES) {
     router.get(`/config/${name}`, async (_req, res) => {
       res.json({ [name]: await settings.section(name as SectionName) });

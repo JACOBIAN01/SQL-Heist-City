@@ -14,7 +14,7 @@ What SQL Heist City keeps, why, and for how long. It is written from the real da
 - **content**: questions, settings, text written by staff. About no one.
 - **technical**: ids, timestamps, flags that only make the system work.
 
-**How long** is in the last column, using the settings an administrator can change under Settings → Privacy (defaults in brackets; 0 keeps for ever): *unused account* (365 days), *archived class* (180 days), *open brief* (730 days), and the learning-record settings under Settings → Learning measures: *raw events* (180 days), *finished items* (730 days). "With the account" means it is removed when the student deletes their account, or the unused-account clean-up does.
+**How long** is in the last column, using the settings an administrator can change under Settings → Privacy (defaults in brackets; 0 keeps for ever): *unused account* (365 days), *archived class* (180 days), *open brief* (730 days), and the learning record's fixed periods (`shared/src/config/analytics.ts`): *raw events* (180 days), *finished items* (730 days). "With the account" means it is removed when the student deletes their account, or the unused-account clean-up does.
 
 ## Students
 
@@ -61,41 +61,16 @@ What a student has earned toward their rank (Phase 26): XP from solving question
 | `play_xp` | XP from rounds (kills, cash banked, finishing) | record | with the account |
 | `updated_at` | When it last changed | technical | with the account |
 
-### `player_loadout`
-Which unlocked cosmetics a student wears (which of the game's people they play as, outfit, mask, car paint), so other players see them.
+### `player_items`
+The small things a student keeps between rounds, one row each (Phase 49.4; before that four tables): which unlocked cosmetics they wear (which of the game's people they play as, outfit, mask, car paint), so other players see them; which data chips (hidden SQL trivia cards) and districts of the city they have found (Phases 30.3, 30.5); which safehouse upgrades they bought and at what level (Phase 30.4); how far they are through each bank's story chain (Phase 32.2).
 
 | Column | What it holds | Kind | Kept |
 |---|---|---|---|
 | `player_id` | The student | pseudonymous | with the account |
-| `choice` | One cosmetic id per slot (no free text) | record | with the account |
-| `updated_at` | When they last changed it | technical | with the account |
-
-### `player_collectibles`
-Which data chips (hidden SQL trivia cards) a student has found in the city (Phase 30.3), and which districts of the city they have explored (Phase 30.5).
-
-| Column | What it holds | Kind | Kept |
-|---|---|---|---|
-| `player_id` | The student | pseudonymous | with the account |
-| `chip` | Which chip (the city seed and its number) or which district (`district:` and the city seed and its name); no free text | record | with the account |
-| `found_at` | When they found it | technical | with the account |
-
-### `player_upgrades`
-Which safehouse upgrades a student has bought and at what level (Phase 30.4).
-
-| Column | What it holds | Kind | Kept |
-|---|---|---|---|
-| `player_id` | The student | pseudonymous | with the account |
-| `upgrade` | Which upgrade (a fixed name, no free text) | record | with the account |
-| `level` | How many levels they own | record | with the account |
-
-### `player_story`
-How far a student has got through each bank's story chain (Phase 32.2).
-
-| Column | What it holds | Kind | Kept |
-|---|---|---|---|
-| `player_id` | The student | pseudonymous | with the account |
-| `chain` | Which chain (a bank, such as `bank-3`; no free text) | record | with the account |
-| `step` | How many steps they have finished | record | with the account |
+| `kind` | `look`, `chip`, `upgrade` or `story` | technical | with the account |
+| `key` | Which chip (the city seed and its number) or district (`district:` and the city seed and its name), which upgrade, or which chain (a bank, such as `bank-3`); empty for looks. No free text | record | with the account |
+| `value` | One cosmetic id per slot (looks), the level (upgrade) or the steps finished (story); `true` for a chip | record | with the account |
+| `at` | When it last changed (for a chip, when it was found) | technical | with the account |
 
 ### `query_records`
 A student's leanest correct query for each question: how many rows it is estimated to read and how long it is (Phase 34.4). The query text itself is **not** kept. Shown on the question's table, in the student's class and across the game, by display name.

@@ -10,7 +10,7 @@
 # runs it three times, once per part (deploy/k8s). `docker compose up --build` runs it with
 # PostgreSQL (compose.yaml). scripts/container-entrypoint.sh picks the part.
 #
-# It runs as a numeric non-root user and writes only to /tmp (and /data for the game server), so
+# It runs as a numeric non-root user and writes only to /tmp (and /data with no argument), so
 # it runs with a read-only root filesystem.
 
 ARG NODE_IMAGE=node:24-slim
@@ -47,12 +47,16 @@ RUN npm run build -w @heist/client \
 # --- the image: production packages only -------------------------------------------------------
 FROM ${NODE_IMAGE} AS app
 # tini is PID 1: it forwards SIGTERM to Node (which then shuts down cleanly) and reaps the
-# sandbox child processes.
+# sandbox child processes. PostgreSQL's programs are for the one-container mode (no argument),
+# which runs its own database in /data; the other parts use DATABASE_URL. Debian is told not to
+# make its own cluster, as in the official postgres image.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends tini \
+  && apt-get install -y --no-install-recommends tini postgresql-common \
+  && sed -ri 's/#(create_main_cluster) .*$/\1 = false/' /etc/postgresql-common/createcluster.conf \
+  && apt-get install -y --no-install-recommends postgresql \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-ENV NODE_ENV=production PORT=8080 SNAPSHOT_PATH=/data/content-snapshot.db
+ENV NODE_ENV=production PORT=8080
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY server/package.json server/
@@ -70,7 +74,7 @@ COPY content content
 COPY --from=admin-build /app/admin/ui/dist admin/ui/dist
 COPY --from=client-build /app/client/dist client/dist
 COPY --chmod=755 scripts/container-entrypoint.sh /usr/local/bin/heist
-# /data holds the game server's content snapshot; nothing else is written but /tmp.
+# /data holds the one-container mode's database and secrets; nothing else is written but /tmp.
 RUN mkdir -p /data && chown 1000:1000 /data
 USER 1000:1000
 LABEL org.opencontainers.image.title="SQL Heist City" \

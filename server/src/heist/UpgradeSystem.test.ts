@@ -10,13 +10,13 @@ import {
 } from '@heist/shared';
 import { Match } from '../game/Match';
 import { FakeConnection } from '../game/testing';
-import { InMemoryUpgradeStore } from '../progress/UpgradeStore';
+import { InMemoryPlayerItems } from '../progress/PlayerItems';
 
 const city = mapById('city') as GameMap;
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const PRICES = DEFAULT_HEIST_SETTINGS.upgrades;
 
-async function setup(accountId?: number, store = new InMemoryUpgradeStore()) {
+async function setup(accountId?: number, store = new InMemoryPlayerItems()) {
   const match = new Match({
     map: city,
     settings: { ...DEFAULT_MATCH_SETTINGS, maxPlayers: 20, sandboxDummies: 0 },
@@ -96,7 +96,7 @@ describe('safehouse upgrades (30.4)', () => {
   });
 
   it('are kept for a signed-in student across matches, and not for a guest', async () => {
-    const store = new InMemoryUpgradeStore();
+    const store = new InMemoryPlayerItems();
     const one = await setup(5, store);
     one.player.banked = 100_000;
     one.heist.upgrades.buy(one.player, 'intel');

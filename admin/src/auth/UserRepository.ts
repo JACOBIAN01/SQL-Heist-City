@@ -1,4 +1,3 @@
-import type { DatabaseSync } from 'node:sqlite';
 import type { AdminUser, Role } from '@heist/shared';
 import { isUniqueViolation, type PgDatabase } from '@heist/server/pg/PgDatabase';
 
@@ -37,80 +36,6 @@ export class DuplicateEmailError extends Error {
   }
 }
 
-interface UserRow {
-  id: number;
-  email: string;
-  password_hash: string;
-  role: Role;
-  disabled: number;
-  created_at: string;
-}
-
-export class SqliteUserRepository implements UserRepository {
-  constructor(private readonly db: DatabaseSync) {}
-
-  async findByEmail(email: string): Promise<StoredUser | undefined> {
-    const row = this.db.prepare('SELECT * FROM users WHERE email = ?').get(email) as
-      UserRow | undefined;
-    return row && toStored(row);
-  }
-
-  async findById(id: number): Promise<StoredUser | undefined> {
-    const row = this.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
-    return row && toStored(row);
-  }
-
-  async list(): Promise<AdminUser[]> {
-    const rows = this.db.prepare('SELECT * FROM users ORDER BY id').all() as unknown as UserRow[];
-    return rows.map((r) => toPublic(toStored(r)));
-  }
-
-  async count(): Promise<number> {
-    return (this.db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n;
-  }
-
-  async create(user: NewUser): Promise<AdminUser> {
-    let id: number;
-    try {
-      const { lastInsertRowid } = this.db
-        .prepare('INSERT INTO users (email, password_hash, role) VALUES (?, ?, ?)')
-        .run(user.email.toLowerCase(), user.passwordHash, user.role);
-      id = Number(lastInsertRowid);
-    } catch (err) {
-      if (/UNIQUE/.test((err as Error).message)) throw new DuplicateEmailError(user.email);
-      throw err;
-    }
-    return toPublic((await this.findById(id)) as StoredUser);
-  }
-
-  async update(id: number, changes: UserChanges): Promise<AdminUser | undefined> {
-    const sets: string[] = [];
-    const args: (string | number)[] = [];
-    const set = (column: string, value: string | number) => {
-      sets.push(`${column} = ?`);
-      args.push(value);
-    };
-    if (changes.role !== undefined) set('role', changes.role);
-    if (changes.disabled !== undefined) set('disabled', changes.disabled ? 1 : 0);
-    if (changes.passwordHash !== undefined) set('password_hash', changes.passwordHash);
-    if (sets.length > 0)
-      this.db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).run(...args, id);
-    const user = await this.findById(id);
-    return user && toPublic(user);
-  }
-}
-
-function toStored(row: UserRow): StoredUser {
-  return {
-    id: row.id,
-    email: row.email,
-    role: row.role,
-    disabled: row.disabled === 1,
-    createdAt: row.created_at,
-    passwordHash: row.password_hash,
-  };
-}
-
 export function toPublic(user: StoredUser): AdminUser {
   return {
     id: user.id,
@@ -140,7 +65,7 @@ const fromPg = (row: PgUserRow): StoredUser => ({
   passwordHash: row.password_hash,
 });
 
-/** The same user store on PostgreSQL (emails compare without regard to case). */
+/** Staff accounts on PostgreSQL (emails compare without regard to case). */
 export class PgUserRepository implements UserRepository {
   constructor(private readonly db: PgDatabase) {}
 

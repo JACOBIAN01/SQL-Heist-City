@@ -15,7 +15,7 @@ rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 
 export const E2E_ADMIN = { email: 'e2e-admin@school.test', password: 'e2e-only-not-a-real-secret' };
-// Class rooms need PostgreSQL (the system of record). CI points TEST_DATABASE_URL at its service
+// Everything lives in PostgreSQL. CI points TEST_DATABASE_URL at its service
 // container; locally the repo's private cluster is started. The database is made new every run.
 const { devUrl, start } = await import('../scripts/pg-dev.mjs');
 let base = process.env.TEST_DATABASE_URL;
@@ -36,9 +36,7 @@ await admin.end();
 
 const env = {
   ...process.env,
-  DB_PATH: join(dir, 'e2e.db'),
   DATABASE_URL: dbUrl.toString(),
-  SNAPSHOT_PATH: join(dir, 'snapshot.json'),
   ADMIN_EMAIL: E2E_ADMIN.email,
   ADMIN_PASSWORD: E2E_ADMIN.password,
   DEV_LOGIN: '1',

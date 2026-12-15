@@ -16,7 +16,7 @@ import {
 import type { AttemptStore, ProfileStore } from '@heist/server/analytics/AttemptStore';
 import type { ClassResultRepository } from '@heist/server/classes/ClassResults';
 import type { ContractStore } from '@heist/server/progress/ContractStore';
-import type { LoadoutStore } from '@heist/server/progress/LoadoutStore';
+import type { LoadoutStore } from '@heist/server/progress/PlayerItems';
 import type { ProgressStore } from '@heist/server/progress/ProgressStore';
 import type { Player } from '@heist/server/players/PlayerRepository';
 
@@ -52,7 +52,7 @@ export class PlayerProfileService {
       this.deps.progress.get(player.id),
       this.deps.attempts.itemsOf(player.id),
       this.deps.profiles.load(player.id, { kind: 'all' }),
-      this.deps.loadout.get(player.id),
+      this.deps.loadout.looks(player.id),
       this.deps.contracts.getStreak(player.id),
       this.deps.progress.seasonXp(player.id),
       this.deps.results.recentForPlayer(player.id, HISTORY),

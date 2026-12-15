@@ -12,8 +12,8 @@
     "client"
   ],
   "scripts": {
-    "dev:server": "npm run dev -w @heist/server",
-    "dev:admin": "npm run dev -w @heist/admin",
+    "dev:server": "node scripts/pg-dev.mjs start && npm run dev -w @heist/server",
+    "dev:admin": "node scripts/pg-dev.mjs start && npm run dev -w @heist/admin",
     "dev:client": "npm run dev -w @heist/client",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint .",

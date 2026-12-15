@@ -12,7 +12,7 @@ The screenshot is the real game components with the default words (open `story.h
 |---|---|---|---|
 | A world and a cast | none | a premise, a crew of five fixers (one per bank), and an antagonist who never appears but signed every false entry (32.1) | `docs/story.md`, `story.test.ts` |
 | An arc | none | five chains that unlock in order and climb with the tiers, each giving a page of evidence (32.2) | `StorySystem.test.ts` |
-| Story in play | none | each chain is intel, a contract and the heist, so the story is made of what the player already does; progress is kept per student (32.2) | `StoryStore.contract.test.ts` |
+| Story in play | none | each chain is intel, a contract and the heist, so the story is made of what the player already does; progress is kept per student (32.2) | `PlayerItems.contract.test.ts` |
 | Voice | none | scenes open and close each chain and can be skipped; fixers speak at eight moments in a heist (32.3) | `StoryVoice.test.ts`, `SceneView.test.ts` |
 | Questions in the story | none | every story question sits under one line from the crew (32.4) | `ChallengeService.test.ts` |
 

@@ -3,11 +3,9 @@ import type { Server } from 'node:http';
 import {
   DEFAULT_MATCH_SETTINGS,
   TEST_MAP,
-  type CombatSettings,
   type GameMap,
   type HeistSettings,
   type MatchSettings,
-  type WorldSettings,
 } from '@heist/shared';
 import type { ChallengeGateway } from '../heist/ChallengeGateway';
 import { GameLoop } from './GameLoop';
@@ -44,11 +42,7 @@ export interface RunningGame {
 
 export interface GameOptions {
   readonly heist?: HeistSettings;
-  /** Read at the start and again at each new round, so admin edits to guns apply next round. */
-  readonly combat?: () => CombatSettings;
   readonly challenges?: ChallengeGateway;
-  /** Heist, car and sky settings, read at the start and again at each new round (admin edits apply then). */
-  readonly world?: () => WorldSettings;
   /** Who may join (signed tickets). None: anyone, under any name. */
   readonly auth?: GameAuth;
   /** This match is a room for a class. */
@@ -68,9 +62,7 @@ export function startGame(
     map,
     settings,
     ...(options.classConfig ? { classConfig: options.classConfig } : {}),
-    ...(options.world ? worldDeps(options.world) : {}),
     ...(options.heist ? { heist: options.heist } : {}),
-    ...(options.combat ? { combat: options.combat(), combatSource: options.combat } : {}),
     ...(options.challenges ? { challenges: options.challenges } : {}),
   });
   (map.dummies ?? [])
@@ -113,17 +105,5 @@ export function startGame(
       clearInterval(sampler);
       await socket.close();
     },
-  };
-}
-
-/** The first read of the world settings, plus the source for later rounds. */
-function worldDeps(world: () => WorldSettings) {
-  const first = world();
-  return {
-    heist: first.heist,
-    vehicles: first.vehicles,
-    atmosphere: first.atmosphere,
-    rewardIcons: first.rewardIcons,
-    worldSource: world,
   };
 }

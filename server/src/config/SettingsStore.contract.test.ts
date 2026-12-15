@@ -1,11 +1,9 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { questionTemplateSchema } from '@heist/shared';
 import { sampleQuestion } from '@heist/shared/fixtures';
-import { openDatabase } from '../db/database';
 import { TEST_DATABASE_URL, freshPg } from '../pg/testing';
 import { PgQuestionStore } from '../questions/PgQuestionStore';
-import { SqliteQuestionRepository } from '../questions/SqliteQuestionRepository';
-import { PgSettingsStore, SqliteSettingsStore, type SettingsStore } from './SettingsStore';
+import { PgSettingsStore, type SettingsStore } from './SettingsStore';
 
 const drops: (() => Promise<void>)[] = [];
 afterAll(() => Promise.all(drops.map((d) => d())));
@@ -14,17 +12,6 @@ type Made = { store: SettingsStore; addQuestion: (slug: string) => Promise<void>
 const template = (slug: string) => ({ ...questionTemplateSchema.parse(sampleQuestion), slug });
 
 const implementations: [string, () => Promise<Made>][] = [
-  [
-    'SqliteSettingsStore',
-    async () => {
-      const db = openDatabase({ path: ':memory:' });
-      const questions = new SqliteQuestionRepository(db);
-      return {
-        store: new SqliteSettingsStore(db),
-        addQuestion: async (slug) => void questions.create(template(slug), null),
-      };
-    },
-  ],
   ...(TEST_DATABASE_URL
     ? [
         [

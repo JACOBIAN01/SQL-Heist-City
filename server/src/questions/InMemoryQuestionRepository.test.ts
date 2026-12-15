@@ -1,22 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { questionTemplateSchema, type QuestionTemplate } from '@heist/shared';
 import { sampleQuestion } from '@heist/shared/fixtures';
-import { openDatabase } from '../db/database';
 import { InMemoryQuestionRepository } from './InMemoryQuestionRepository';
 import {
   DuplicateSlugError,
   QuestionNotFoundError,
   type QuestionRepository,
 } from './QuestionRepository';
-import { SqliteQuestionRepository } from './SqliteQuestionRepository';
 
-// SOLID: L (Liskov) — Why: every implementation runs the same suite, so the
-// in-memory fake used in other tests is guaranteed to behave like SQLite.
+// The in-memory fake other tests use keeps the rules PgQuestionStore keeps.
 const implementations: [string, () => QuestionRepository][] = [
-  [
-    'SqliteQuestionRepository',
-    () => new SqliteQuestionRepository(openDatabase({ path: ':memory:' })),
-  ],
   ['InMemoryQuestionRepository', () => new InMemoryQuestionRepository()],
 ];
 
@@ -93,16 +86,5 @@ describe.each(implementations)('%s', (_name, make) => {
   it('throws QuestionNotFoundError for unknown ids', () => {
     const repo = make();
     expect(() => repo.versions(42)).toThrow(QuestionNotFoundError);
-  });
-});
-
-describe('SqliteQuestionRepository specifics', () => {
-  it('rolls back a failed create (no orphan rows)', () => {
-    const db = openDatabase({ path: ':memory:' });
-    const repo = new SqliteQuestionRepository(db);
-    repo.create(question(), null);
-    expect(() => repo.create(question(), null)).toThrow();
-    const count = db.prepare('SELECT COUNT(*) AS n FROM question_versions').get() as { n: number };
-    expect(count.n).toBe(1);
   });
 });

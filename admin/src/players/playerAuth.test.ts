@@ -1,4 +1,9 @@
-import { CONSENT_STATEMENTS, CONSENT_VERSION, playerSettingsSchema } from '@heist/shared';
+import {
+  CONSENT_STATEMENTS,
+  CONSENT_VERSION,
+  classInputSchema,
+  playerSettingsSchema,
+} from '@heist/shared';
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -828,17 +833,16 @@ describe('the student profile page (26.9)', () => {
     };
     const id = me.player.id;
     await h.stores.progress.add(id, { learningXp: 250, playXp: 100 });
-    await h.stores.loadout.put(id, { outfit: 'outfit-crimson', mask: 'mask-balaclava' }); // second one is not earned
+    await h.stores.loadout.putLooks(id, { outfit: 'outfit-crimson', mask: 'mask-balaclava' }); // second one is not earned
     const ended = Date.now() - 3_600_000;
-    await h.stores.classResults
-      .record(1, {
-        number: 4,
-        startedAt: ended - 900_000,
-        endedAt: ended,
-        awards: [],
-        standings: [{ rank: 2, accountId: id, name: 'Ana', banked: 7000, kills: 3, deaths: 1 }],
-      })
-      .catch(() => undefined); // a class row may not exist in this harness; the history is checked below if it does
+    const cls = await h.stores.classes.create(classInputSchema.parse({ name: 'History' }), null);
+    await h.stores.classResults.record(cls.id, {
+      number: 4,
+      startedAt: ended - 900_000,
+      endedAt: ended,
+      awards: [],
+      standings: [{ rank: 2, accountId: id, name: 'Ana', banked: 7000, kills: 3, deaths: 1 }],
+    });
 
     const page = (await (
       await fetch(`${base}/auth/player/profile`, { headers: headers(cookies) })

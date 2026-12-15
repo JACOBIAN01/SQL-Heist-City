@@ -460,4 +460,24 @@ export const pgMigrations: readonly string[] = [
   `
   ALTER TABLE class_rounds ADD COLUMN replay JSONB;
   `,
+  // 26 — a student's looks, data chips, upgrades and story steps in one table (Phase 49.4)
+  `
+  CREATE TABLE player_items (
+    player_id BIGINT      NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+    kind      TEXT        NOT NULL CHECK (kind IN ('look', 'chip', 'upgrade', 'story')),
+    key       TEXT        NOT NULL,
+    value     JSONB       NOT NULL,
+    at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (player_id, kind, key)
+  );
+  INSERT INTO player_items (player_id, kind, key, value, at)
+    SELECT player_id, 'look', '', choice::jsonb, updated_at FROM player_loadout;
+  INSERT INTO player_items (player_id, kind, key, value, at)
+    SELECT player_id, 'chip', chip, 'true', found_at FROM player_collectibles;
+  INSERT INTO player_items (player_id, kind, key, value)
+    SELECT player_id, 'upgrade', upgrade, to_jsonb(level) FROM player_upgrades;
+  INSERT INTO player_items (player_id, kind, key, value)
+    SELECT player_id, 'story', chain, to_jsonb(step) FROM player_story;
+  DROP TABLE player_loadout, player_collectibles, player_upgrades, player_story;
+  `,
 ];

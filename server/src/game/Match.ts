@@ -1,4 +1,5 @@
 import {
+  DEFAULT_HEIST_SETTINGS,
   CAR_EYE_HEIGHT,
   type ShotResult,
   type Uniform,
@@ -58,7 +59,6 @@ import {
   type SkillsMessage,
   type RewardIcons,
   type WorldMessage,
-  type WorldSettings,
 } from '@heist/shared';
 import { classTaskOptions, closedTiers, type ClassMatchConfig } from '../classes/ClassMatchConfig';
 import { CarSystem, type CarHost } from './CarSystem';
@@ -97,16 +97,12 @@ export interface MatchDeps {
   readonly settings: MatchSettings;
   readonly movement?: MovementSettings;
   readonly combat?: CombatSettings;
-  /** Where to read combat settings again at each new round (admin edits); none keeps `combat`. */
-  readonly combatSource?: () => CombatSettings;
   readonly heist?: HeistSettings;
   readonly vehicles?: VehicleSettings;
   /** The class this match is for: its question set, open banks and round length. */
   readonly classConfig?: ClassMatchConfig;
   readonly atmosphere?: AtmosphereSettings;
   readonly rewardIcons?: RewardIcons;
-  /** Where to read heist, car and time-of-day settings again at each new round (admin edits); none keeps the fixed ones. */
-  readonly worldSource?: () => WorldSettings;
   /** SQL tasks; without it every task request is answered "unavailable". */
   readonly challenges?: ChallengeGateway;
   /** How this match wants each task issued (the tutorial fixes the questions); none: the normal way. */
@@ -166,7 +162,7 @@ export class Match implements MatchApi {
   private readonly spawnPolicy: SpawnPolicy;
   private readonly now: () => number;
   private readonly movement: MovementSettings;
-  private combat: CombatSettings;
+  private readonly combat: CombatSettings;
   /** The heist rules (vaults, loot, tasks); public so tests and tools can drive them. */
   readonly heist: HeistController;
   /** Every car in the match; the server drives them (docs/gameplay.md "Vehicles"). */
@@ -174,9 +170,9 @@ export class Match implements MatchApi {
   private readonly roadTraffic: TrafficSystem | undefined;
   /** What people and cars do to each other. */
   readonly cars: CarSystem;
-  private vehicleSettings: VehicleSettings;
-  private atmosphere: AtmosphereSettings;
-  private rewardIcons: RewardIcons = DEFAULT_REWARD_ICONS;
+  private readonly vehicleSettings: VehicleSettings;
+  private readonly atmosphere: AtmosphereSettings;
+  private readonly rewardIcons: RewardIcons;
   private readonly vehicleScratch: VehicleWire[] = [];
   private readonly vehicleRemoved: number[] = [];
   private readonly inRange = new Set<number>();
@@ -312,20 +308,10 @@ export class Match implements MatchApi {
     return this.combat.weapons;
   }
 
-  /**
-   * Picks up combat settings the admin changed, between rounds, and tells
-   * every client. The lag-compensation window stays as the match started
-   * (it sized the position history).
-   */
-  refreshWorld(): void {
-    const next = this.deps.worldSource?.();
-    if (!next) return;
-    this.heist.refreshSettings(this.withClassOverrides(next.heist));
-    this.vehicleSettings = next.vehicles;
-    this.atmosphere = next.atmosphere;
-    this.rewardIcons = next.rewardIcons;
-    this.cars.configure(next.vehicles);
-    this.broadcastJson(this.worldMessage());
+  /** Between rounds: the class's mode and round length, as the teacher last set them, apply. */
+  refreshClassRules(): void {
+    if (!this.classConfig) return;
+    this.heist.refreshSettings(this.withClassOverrides(this.deps.heist ?? DEFAULT_HEIST_SETTINGS));
   }
 
   /** The car and sky numbers, to one player (on join). */
@@ -371,13 +357,6 @@ export class Match implements MatchApi {
       atmosphere: this.atmosphere,
       rewardIcons: this.rewardIcons,
     };
-  }
-
-  refreshCombat(): void {
-    const next = this.deps.combatSource?.();
-    if (!next) return;
-    this.combat = { ...next, maxLagCompMs: this.combat.maxLagCompMs };
-    this.broadcastJson({ t: 'weapons', weapons: this.combat.weapons });
   }
 
   get unarmedStart(): boolean {

@@ -58,11 +58,8 @@ GET  /analytics/questions   GET /audit
 ## Seed bootstrap
 `npm run db:seed` creates the first admin from env (`ADMIN_EMAIL`, `ADMIN_PASSWORD`) and imports the 150 seed questions through the same import path teachers use.
 
-## Gameplay settings reach a running match (12.4)
-The Settings page has a card for heist rules, vehicles, day and night, and the city, drawn from whatever numbers the server sends (a new setting appears with no UI change; only edited fields are sent).
-- **Heist, vehicles, day and night:** every match re-reads them when a new round starts and tells its clients (`world` message), so the cars a client predicts with are the server's. The heist numbers are rewritten in place in the running match, including locks per vault and banking time.
-- **City:** the generation settings travel in the map id (`city:autumn~blocks=6~banks=4`), so a client builds exactly the server's city. A city cannot change under a running match: a new one applies to matches created afterwards (a server restart for the single in-process match).
-- **Tutorial** questions were already editable (Tutorial card).
+## What the Settings page edits (Phase 49)
+Only what a school decides: challenge rules (lockout, cooldowns, hint costs, free hint steps, which task kinds each reward asks), reward tiers, name rules, privacy, game modes, the story, the cheat code (admins only) and the Google sign-in client (admins only). Privacy, modes and the story are drawn by one generic card from whatever the server sends; only edited fields are sent. Everything else the game uses (heist rules, guns, cars, day and night, the city, XP and ranks, the city database, dialect packs, reward icons, learning measures, the tutorial's questions) is a fixed value in `shared/src/config`, changed in code and released like any other change.
 
 ## Round replay (Phase 35.2)
 

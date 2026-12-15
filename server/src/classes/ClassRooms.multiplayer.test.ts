@@ -1,7 +1,4 @@
 import { CONSENT_VERSION } from '@heist/shared';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join as joinPath } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import {
@@ -17,13 +14,11 @@ import {
 } from '@heist/shared';
 import type { RoundResult } from '../heist/HeistEvents';
 import { issueTicket } from '../auth/ticket';
-import { openDatabase } from '../db/database';
 import { MatchPool } from '../game/MatchPool';
 import { InMemoryClassRepository } from './ClassRepository';
 import { ClassRooms } from './ClassRooms';
 
 const SECRET = 'rooms-test-secret-rooms-test-secret';
-let dir: string;
 let pool: MatchPool;
 let classes: InMemoryClassRepository;
 let rooms: ClassRooms;
@@ -31,9 +26,6 @@ const finished: { classId: number; result: RoundResult }[] = [];
 const sockets: WebSocket[] = [];
 
 beforeEach(() => {
-  dir = mkdtempSync(joinPath(tmpdir(), 'heist-rooms-'));
-  const dbPath = joinPath(dir, 'game.db');
-  openDatabase({ path: dbPath }).close();
   finished.length = 0;
   pool = new MatchPool((classId, result) => finished.push({ classId, result }));
   classes = new InMemoryClassRepository();
@@ -41,7 +33,7 @@ beforeEach(() => {
     classes,
     pool,
     matchSettings: { ...DEFAULT_MATCH_SETTINGS, sandboxDummies: 0 },
-    extras: () => ({ dbPath, ticketSecret: SECRET, requireTicket: true }),
+    extras: () => ({ ticketSecret: SECRET, requireTicket: true }),
     city: () => DEFAULT_CITY_SETTINGS,
     heist: () => DEFAULT_HEIST_SETTINGS,
   });
@@ -49,7 +41,6 @@ beforeEach(() => {
 afterEach(async () => {
   for (const s of sockets.splice(0)) s.terminate();
   await pool.stop();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 interface Client {

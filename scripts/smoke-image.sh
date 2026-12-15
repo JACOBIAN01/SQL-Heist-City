@@ -4,21 +4,37 @@
 # HEALTHCHECK command and stops cleanly on SIGTERM. CI runs it for every part before publishing
 # (Phase 38).
 #   scripts/smoke-image.sh <server|admin|web|all> <image>
-# `all` starts the image with no argument: every part behind one port, data in /data.
+# `all` starts the image with no argument: every part behind one port, its own PostgreSQL in /data.
+# `server` and `admin` get a throw-away PostgreSQL container (postgres:17) on a private network.
 set -euo pipefail
 role=${1:?usage: smoke-image.sh <server|admin|web|all> <image>}
 image=${2:?usage: smoke-image.sh <server|admin|web|all> <image>}
 name="smoke-$role-$$"
 run=(docker run -d --name "$name" --read-only --tmpfs /tmp --cap-drop ALL
   --security-opt no-new-privileges -p 127.0.0.1::8080)
+net="smoke-net-$$"; pg="smoke-pg-$$"
+cleanup() {
+  docker rm -f "$name" "$pg" >/dev/null 2>&1 || true
+  docker network rm "$net" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+database() {
+  docker network create "$net" >/dev/null
+  docker run -d --name "$pg" --network "$net" -e POSTGRES_USER=heist \
+    -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
+  for _ in $(seq 1 60); do
+    if docker exec "$pg" pg_isready -U heist -h 127.0.0.1 >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  run+=(--network "$net" -e "DATABASE_URL=postgres://heist@$pg:5432/heist")
+}
 case $role in
-  server) run+=(--tmpfs /data:uid=1000,gid=1000 -e NODE_ENV=development -e SANDBOX_PROCESSES=1 -e SANDBOX_SPARES=0) ;;
-  admin) run+=(-e NODE_ENV=development -e DB_PATH=/tmp/smoke.db) ;;
+  server) database; run+=(-e NODE_ENV=development -e SANDBOX_PROCESSES=1 -e SANDBOX_SPARES=0) ;;
+  admin) database; run+=(-e NODE_ENV=development) ;;
   web) ;;
   all) run+=(--tmpfs /data:uid=1000,gid=1000 -e SANDBOX_PROCESSES=1 -e SANDBOX_SPARES=0) ;;
   *) echo "unknown part $role (server, admin, web or all)" >&2; exit 2 ;;
 esac
-trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 if [ "$role" = all ]; then "${run[@]}" "$image" >/dev/null; else "${run[@]}" "$image" "$role" >/dev/null; fi
 url="http://127.0.0.1:$(docker port "$name" 8080/tcp | head -n1 | sed 's/.*://')"
 for _ in $(seq 1 120); do

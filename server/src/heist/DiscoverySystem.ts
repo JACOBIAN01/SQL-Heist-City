@@ -1,6 +1,6 @@
 import { districtAtPoint, type DiscoveryMessage } from '@heist/shared';
 import type { Player } from '../game/Player';
-import type { CollectionStore } from '../progress/CollectionStore';
+import type { CollectionStore } from '../progress/PlayerItems';
 import type { MatchApi } from './MatchApi';
 
 /** How often (ticks) a player's position is checked against the districts. */
@@ -53,7 +53,7 @@ export class DiscoverySystem {
       if (id === undefined || mine.has(id)) continue;
       mine.add(id);
       if (this.store && player.accountId !== undefined)
-        void this.store.add(player.accountId, this.key(id)).catch(() => {});
+        void this.store.addFind(player.accountId, this.key(id)).catch(() => {});
       this.send(player);
     }
   }

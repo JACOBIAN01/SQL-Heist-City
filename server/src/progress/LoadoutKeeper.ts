@@ -10,7 +10,7 @@ import {
   type ProgressionSettings,
   type SkillView,
 } from '@heist/shared';
-import type { LoadoutStore } from './LoadoutStore';
+import type { LoadoutStore } from './PlayerItems';
 
 export interface Wardrobe {
   readonly items: CosmeticView[];
@@ -41,7 +41,7 @@ export class LoadoutKeeper {
       this.settings(),
       await this.seasonXpOf(accountId),
     );
-    const stored = await this.store.get(accountId);
+    const stored = await this.store.looks(accountId);
     return { items, choice: validChoice(stored, items) };
   }
 
@@ -53,7 +53,7 @@ export class LoadoutKeeper {
     const kept = validChoice(next, now.items);
     // An id that did not pass keeps what was worn.
     const choice = id !== null && kept[slot] !== id ? now.choice : kept;
-    await this.store.put(accountId, choice);
+    await this.store.putLooks(accountId, choice);
     return { items: now.items, choice };
   }
 

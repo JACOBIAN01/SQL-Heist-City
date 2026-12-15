@@ -7,9 +7,8 @@ import { MemorySink } from '../analytics/AttemptSink';
 import { issueTicket } from '../auth/ticket';
 import { InMemoryAssessmentStore } from '../classes/AssessmentStore';
 import { buildChallengeStack } from '../composition';
-import { openDatabase } from '../db/database';
 import { ticketAuth } from '../game/GameAuth';
-import { SqliteQuestionRepository } from '../questions/SqliteQuestionRepository';
+import { testContent } from '../content/testing';
 import { InProcessSandboxRunner } from '../sql/SandboxRunner';
 import { attachAssessmentSocket, type AssessmentSocket } from './AssessmentSocket';
 
@@ -26,13 +25,15 @@ afterEach(async () => {
 });
 
 async function start(isOpen = true) {
-  const db = openDatabase({ path: ':memory:' });
-  const repo = new SqliteQuestionRepository(db);
   const base = questionTemplateSchema.parse(sampleQuestion);
-  const q1 = repo.create({ ...base, slug: 'q-one', tier: 1 }, null);
-  const q2 = repo.create({ ...base, slug: 'q-two', tier: 4 }, null);
+  const content = testContent([
+    { ...base, slug: 'q-one', tier: 1 },
+    { ...base, slug: 'q-two', tier: 4 },
+  ]);
+  const [q1, q2] = content.questions.list();
+  if (!q1 || !q2) throw new Error('no questions');
   const sink = new MemorySink();
-  const stack = buildChallengeStack(db, {
+  const stack = buildChallengeStack(content, {
     sandbox: new InProcessSandboxRunner(),
     matchSeed: 't',
     attempts: sink,

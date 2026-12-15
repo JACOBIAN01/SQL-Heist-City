@@ -4,8 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { questionTemplateSchema, type ChallengeServerMessage } from '@heist/shared';
 import { sampleQuestion } from '@heist/shared/fixtures';
 import { buildChallengeStack } from '../composition';
-import { openDatabase } from '../db/database';
-import { SqliteQuestionRepository } from '../questions/SqliteQuestionRepository';
+import { testContent } from '../content/testing';
 import { InProcessSandboxRunner } from '../sql/SandboxRunner';
 import { attachChallengeSocket, type ChallengeSocket } from './ChallengeSocket';
 
@@ -21,9 +20,7 @@ afterEach(async () => {
 });
 
 async function start() {
-  const db = openDatabase({ path: ':memory:' });
-  new SqliteQuestionRepository(db).create(questionTemplateSchema.parse(sampleQuestion), null);
-  const stack = buildChallengeStack(db, {
+  const stack = buildChallengeStack(testContent([questionTemplateSchema.parse(sampleQuestion)]), {
     sandbox: new InProcessSandboxRunner(),
     matchSeed: 'test',
   });

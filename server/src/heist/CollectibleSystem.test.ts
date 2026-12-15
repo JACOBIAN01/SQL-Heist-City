@@ -11,7 +11,7 @@ import {
 } from '@heist/shared';
 import { Match } from '../game/Match';
 import { FakeConnection } from '../game/testing';
-import { InMemoryCollectionStore } from '../progress/CollectionStore';
+import { InMemoryPlayerItems } from '../progress/PlayerItems';
 
 const city = mapById('city') as GameMap;
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -27,7 +27,7 @@ function setup(over: Partial<HeistSettings['collectibles']> = {}) {
     },
     seed: 'chip-test',
   });
-  const store = new InMemoryCollectionStore();
+  const store = new InMemoryPlayerItems();
   match.heist.collectibles.bindStore(store);
   const join = (accountId?: number) => {
     const connection = new FakeConnection();
@@ -82,7 +82,7 @@ describe('collectible data chips (30.3)', () => {
     expect((await one.store.found(7)).size).toBe(1);
     // A fresh match, the same store and the same account: the chip is already theirs.
     const two = setup();
-    await two.store.add(7, [...(await one.store.found(7))][0] as string);
+    await two.store.addFind(7, [...(await one.store.found(7))][0] as string);
     two.match.heist.collectibles.bindStore(two.store);
     const b = two.join(7);
     await two.tick();
