@@ -13,6 +13,9 @@ import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, placeholder as placeholderExt } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 
+/** What the editor holds: a query, or a coding question's program. */
+export type EditorLanguage = 'sql' | 'python';
+
 export interface SqlEditorOptions {
   placeholder?: string;
   onChange?: (value: string) => void;
@@ -75,6 +78,11 @@ export class SqlEditor {
   private readonly completion = new Compartment();
   /** True while restoring a draft, so it isn't reported (and saved) as a new edit. */
   private silent = false;
+  /** SQL, or Python once loaded: highlighting, indentation and what the editor is called. */
+  private readonly language = new Compartment();
+  private currentLanguage: EditorLanguage = 'sql';
+  /** The latest switch asked for: a slow Python download must not undo a later switch back. */
+  private languageAsked: EditorLanguage = 'sql';
 
   constructor(
     host: HTMLElement,
@@ -88,13 +96,11 @@ export class SqlEditor {
           lineNumbers(),
           history(),
           bracketMatching(),
-          sql({ dialect: SQLite }),
+          this.language.of(sqlEditing(options.placeholder)),
           this.completion.of(completionFor([])),
           syntaxHighlighting(highlight),
           theme,
           EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ 'aria-label': 'SQL query' }),
-          ...(options.placeholder ? [placeholderExt(options.placeholder)] : []),
           this.readOnly.of(EditorState.readOnly.of(false)),
           // Above the default keymap so Mod-Enter doesn't insert a newline.
           Prec.highest(
@@ -111,6 +117,38 @@ export class SqlEditor {
           }),
         ],
       }),
+    });
+  }
+
+  get languageName(): EditorLanguage {
+    return this.currentLanguage;
+  }
+
+  /**
+   * Switches between a query and a program. Python is downloaded the first time it is asked for;
+   * nothing else about the editor (its text, history, size) changes.
+   */
+  async setLanguage(language: EditorLanguage): Promise<void> {
+    this.languageAsked = language;
+    if (language === this.currentLanguage) return;
+    const extension =
+      language === 'python'
+        ? [
+            (await import('./pythonLanguage')).pythonEditing,
+            EditorView.contentAttributes.of({ 'aria-label': 'Python program' }),
+            placeholderExt('# read with input(), answer with print()'),
+          ]
+        : sqlEditing(this.options.placeholder);
+    if (this.languageAsked !== language) return;
+    this.currentLanguage = language;
+    this.view.dispatch({
+      effects: [
+        this.language.reconfigure(extension),
+        // Python gets the words in the program itself; SQL keeps its keywords and tables.
+        this.completion.reconfigure(
+          language === 'python' ? autocompletion({ icons: false }) : completionFor([]),
+        ),
+      ],
     });
   }
 
@@ -134,6 +172,7 @@ export class SqlEditor {
    * names from another question never show up.
    */
   setSchema(tables: readonly { name: string; columns: readonly string[] }[]): void {
+    if (this.currentLanguage !== 'sql') return;
     this.view.dispatch({ effects: this.completion.reconfigure(completionFor(tables)) });
   }
 
@@ -195,4 +234,13 @@ function completionFor(tables: readonly { name: string; columns: readonly string
       columnSource(tables),
     ],
   });
+}
+
+/** The SQL editing bits that a program does not want. */
+function sqlEditing(placeholder: string | undefined) {
+  return [
+    sql({ dialect: SQLite }),
+    EditorView.contentAttributes.of({ 'aria-label': 'SQL query' }),
+    ...(placeholder ? [placeholderExt(placeholder)] : []),
+  ];
 }

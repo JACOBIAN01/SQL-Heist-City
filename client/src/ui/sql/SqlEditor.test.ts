@@ -98,3 +98,44 @@ describe('SqlEditor', () => {
     expect(await editor.completionsFor('SELECT * FROM acc')).toContain('accounts');
   });
 });
+
+describe('SqlEditor holding a program (52.5)', () => {
+  it('switches to Python and back, keeping the text', async () => {
+    editor = new SqlEditor(host, { placeholder: 'SELECT …' });
+    editor.setValue('n = int(input())');
+    await editor.setLanguage('python');
+    expect(editor.languageName).toBe('python');
+    expect(content().getAttribute('aria-label')).toBe('Python program');
+    expect(editor.getValue()).toBe('n = int(input())');
+    await editor.setLanguage('sql');
+    expect(content().getAttribute('aria-label')).toBe('SQL query');
+  });
+
+  it('shows Python’s placeholder in an empty program', async () => {
+    editor = new SqlEditor(host, { placeholder: 'SELECT …' });
+    await editor.setLanguage('python');
+    expect(host.querySelector('.cm-placeholder')?.textContent).toBe(
+      '# read with input(), answer with print()',
+    );
+  });
+
+  it('keeps the last switch asked for when Python arrives late', async () => {
+    editor = new SqlEditor(host);
+    const slow = editor.setLanguage('python');
+    await editor.setLanguage('sql');
+    await slow;
+    expect(editor.languageName).toBe('sql');
+    expect(content().getAttribute('aria-label')).toBe('SQL query');
+  });
+
+  it('indents with Tab in a program', async () => {
+    editor = new SqlEditor(host);
+    await editor.setLanguage('python');
+    editor.setValue('x');
+    editor.focus();
+    content().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+    );
+    expect(editor.getValue()).toBe('    x');
+  });
+});
