@@ -1,4 +1,7 @@
-import { mapById, TEST_MAP } from '@heist/shared';
+import { readFileSync } from 'node:fs';
+import { mapById, questionTemplateSchema, TEST_MAP } from '@heist/shared';
+import { PistonRunner } from '../code/PistonRunner';
+import { formatCodeLoad, runCodeLoad } from '../loadtest/CodeLoad';
 import { makeBenchMap } from '../loadtest/benchMap';
 import { formatBench } from '../loadtest/format';
 import { runHeadlessBench } from '../loadtest/HeadlessBench';
@@ -10,6 +13,9 @@ import { runSocketBots } from '../loadtest/SocketBots';
  *       in-process: server cost per tick with N scripted bots (no network)
  *   npm run load:bots -- --mode socket --players 50 [--url ws://localhost:8080/ws/game]
  *       real WebSocket clients against a running server
+ *   npm run load:bots -- --code http://127.0.0.1:2000 [--players 100] [--seconds 60] [--every 10]
+ *       students submitting the shipped Python questions to that runner, beside as many bots
+ *       (Phase 52.9; `npm run runner:dev -- start` gives a local runner)
  * Add --map sandbox to use the small test yard, or --map city[:seed] for the real city
  * (with its parked cars), instead of the city-sized bench map.
  * Several sizes at once: --players 60,100,200
@@ -25,7 +31,26 @@ const seconds = Number(args.get('seconds') ?? 20);
 const fireRate = Number(args.get('fire') ?? 0.1);
 const mode = args.get('mode') ?? 'headless';
 
-if (mode === 'socket') {
+const codeRunner = args.get('code');
+if (codeRunner) {
+  const file = new URL('../../../content/questions/code-python.json', import.meta.url);
+  const questions = (
+    JSON.parse(readFileSync(file, 'utf8')) as { questions: unknown[] }
+  ).questions.map((q) => questionTemplateSchema.parse(q));
+  const map = mapById(args.get('map') ?? 'city');
+  if (!map) throw new Error(`unknown map ${args.get('map') ?? ''}`);
+  for (const players of sizes) {
+    const r = await runCodeLoad({
+      runner: new PistonRunner(codeRunner),
+      questions,
+      players,
+      seconds: Number(args.get('seconds') ?? 60),
+      everySec: Number(args.get('every') ?? 10),
+      map,
+    });
+    console.log(formatCodeLoad(r));
+  }
+} else if (mode === 'socket') {
   const url = args.get('url') ?? 'ws://localhost:8080/ws/game';
   for (const players of sizes) {
     console.log(`connecting ${players} bots to ${url} for ${seconds}s…`);
