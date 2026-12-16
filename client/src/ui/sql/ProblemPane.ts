@@ -35,16 +35,11 @@ export class ProblemPane {
       story(challenge.story),
       ...(this.task ? [this.task.element] : []),
       ...(challenge.solution === undefined ? [] : [this.solution(challenge.solution)]),
-      h('h2', { class: 'sqlp-h2', text: challenge.tables.length === 1 ? 'Table' : 'Tables' }),
-      ...challenge.tables.map(tableCard),
+      // A coding question has no tables.
+      ...(challenge.tables.length ? tablesOf(challenge) : []),
       ...expectedOutput(challenge),
       ...(challenge.dialect ? [dialectNotes(challenge.dialect)] : []),
-      h(
-        'details',
-        { class: 'sqlp-schema' },
-        h('summary', { text: 'Show CREATE TABLE statements' }),
-        h('pre', { text: challenge.schemaSql }),
-      ),
+      ...(challenge.schemaSql ? [schemaDetails(challenge.schemaSql)] : []),
       this.hints,
     );
     this.host.scrollTop = 0;
@@ -149,6 +144,23 @@ export function answerRules(challenge: PublicChallenge): string {
     ? 'Rows must come in this order.'
     : 'Rows can come in any order.';
   return `${columns} ${rows}`;
+}
+
+/** The tables the query runs against. */
+function tablesOf(challenge: PublicChallenge): HTMLElement[] {
+  return [
+    h('h2', { class: 'sqlp-h2', text: challenge.tables.length === 1 ? 'Table' : 'Tables' }),
+    ...challenge.tables.map(tableCard),
+  ];
+}
+
+function schemaDetails(schemaSql: string): HTMLElement {
+  return h(
+    'details',
+    { class: 'sqlp-schema' },
+    h('summary', { text: 'Show CREATE TABLE statements' }),
+    h('pre', { text: schemaSql }),
+  );
 }
 
 /**

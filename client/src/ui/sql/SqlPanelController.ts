@@ -1,5 +1,6 @@
 import type {
   CheatOutcome,
+  CodeTestReport,
   HintReveal,
   PublicChallenge,
   RunResult,
@@ -61,7 +62,8 @@ export class SqlPanelController {
     );
     this.problem = new ProblemPane(deps.panel.slots.problem, (sql) => {
       this.work.editor.setValue(sql);
-      if (this.task) this.drafts.set(this.task.key, sql);
+      const key = this.draftKey();
+      if (key) this.drafts.set(key, sql);
       this.work.editor.focus();
     });
     this.work = new WorkPane(deps.panel.slots.work, {
@@ -70,7 +72,8 @@ export class SqlPanelController {
       onHint: () => void this.hint(),
       // Every keystroke is remembered under the current task, so switching away and back keeps it.
       onChange: (text) => {
-        if (this.task) this.drafts.set(this.task.key, text);
+        const key = this.draftKey();
+        if (key) this.drafts.set(key, text);
       },
     });
     this.problem.showMessage('No task yet.');
@@ -104,13 +107,19 @@ export class SqlPanelController {
         return;
       }
       this.challenge = result.challenge;
-      this.work.editor.setSchema(result.challenge.tables);
-      this.deps.panel.setBarSchema(result.challenge.tables);
       this.showHeader(result.challenge);
       this.problem.show(result.challenge);
       const view = this.problem.task;
+      // A program gets the Python editor (downloaded the first time) and its own draft, so a
+      // query typed for this task earlier is not mixed with code.
+      await this.work.editor.setLanguage(view?.program ?? 'sql');
+      if (this.challenge !== result.challenge) return; // another task was picked meanwhile
+      this.work.editor.setSchema(result.challenge.tables);
+      this.deps.panel.setBarSchema(result.challenge.tables);
+      if (view?.program) this.work.editor.setValue(this.drafts.get(this.draftKey() ?? ''));
       this.work.setEditorShown(view?.usesEditor ?? true);
-      // Fix and faster tasks start from the given query (unless the player already changed it).
+      // Fix and faster tasks start from the given query, and a program from its starter
+      // (unless the player already changed it).
       if (view?.startSql && !this.work.editor.getValue().trim())
         this.work.editor.setValue(view.startSql);
       this.refreshHintButton();
@@ -134,15 +143,20 @@ export class SqlPanelController {
   async run(): Promise<void> {
     const challenge = this.challenge;
     if (!challenge || this.busy) return;
-    const sql = this.work.editor.getValue().trim();
-    if (!sql) {
-      this.work.result.showMessage('Write a query first.');
+    const text = this.work.editor.getValue();
+    const program = this.problem.task?.program;
+    if (!text.trim()) {
+      this.work.result.showMessage(program ? 'Write a program first.' : 'Write a query first.');
       return;
     }
     this.setBusy(true);
-    this.work.result.showMessage('Running…');
+    this.work.result.showMessage(program ? 'Running your program on the samples…' : 'Running…');
     try {
-      this.showRunResult(await this.deps.api.run(challenge.id, sql));
+      this.showRunResult(
+        await (program
+          ? this.deps.api.run(challenge.id, '', { code: text })
+          : this.deps.api.run(challenge.id, text.trim())),
+      );
     } catch (err) {
       this.work.result.showMessage(this.describe(err), 'error');
     } finally {
@@ -177,10 +191,13 @@ export class SqlPanelController {
   async submit(): Promise<void> {
     const challenge = this.challenge;
     if (!challenge || this.busy) return;
-    const sql = this.work.editor.getValue().trim();
+    const text = this.work.editor.getValue();
+    const sql = text.trim();
     const view = this.problem.task;
     if (!sql && !view?.formAnswer) {
-      this.work.result.showMessage('Write a query first.');
+      this.work.result.showMessage(
+        view?.program ? 'Write a program first.' : 'Write a query first.',
+      );
       return;
     }
     if (this.lockoutSeconds() > 0) {
@@ -191,14 +208,18 @@ export class SqlPanelController {
       return;
     }
     this.setBusy(true);
-    this.work.result.showMessage('Checking your answer…');
+    this.work.result.showMessage(
+      view?.program ? 'Running your program on every test…' : 'Checking your answer…',
+    );
     try {
       this.showSubmitResult(
-        await this.deps.api.submit(
-          challenge.id,
-          view?.usesEditor === false ? '' : sql,
-          ...(view?.formAnswer ? [view.answer()] : []),
-        ),
+        await (view?.program
+          ? this.deps.api.submit(challenge.id, '', { code: text })
+          : this.deps.api.submit(
+              challenge.id,
+              view?.usesEditor === false ? '' : sql,
+              ...(view?.formAnswer ? [view.answer()] : []),
+            )),
       );
     } catch (err) {
       this.work.result.showMessage(this.describe(err), 'error');
@@ -224,7 +245,7 @@ export class SqlPanelController {
     try {
       const outcome = await cheat(challenge.id, code);
       if (outcome.ok) {
-        if (this.task) this.drafts.clear(this.task.key);
+        this.clearDraft();
         this.endTask();
         this.work.editor.setReadOnly(true);
         this.work.result.showWith(
@@ -261,7 +282,7 @@ export class SqlPanelController {
     const view = this.work.result;
     switch (result.status) {
       case 'correct':
-        if (this.task) this.drafts.clear(this.task.key);
+        this.clearDraft();
         this.endTask();
         this.work.editor.setReadOnly(true);
         view.showWith(
@@ -282,7 +303,7 @@ export class SqlPanelController {
         return;
       case 'answered':
         // One go (multiple choice, blanks): the question is over; part marks still count.
-        if (this.task) this.drafts.clear(this.task.key);
+        this.clearDraft();
         this.endTask();
         this.work.editor.setReadOnly(true);
         view.showWith(
@@ -292,13 +313,15 @@ export class SqlPanelController {
         );
         return;
       case 'received':
-        if (this.task) this.drafts.clear(this.task.key);
+        this.clearDraft();
         this.endTask();
         this.work.editor.setReadOnly(true);
         view.showWith('✔ Handed in. Your teacher will mark it.', 'ok', this.closeButton('Close'));
         return;
       case 'wrong':
-        view.showMessage(`✘ Not quite. ${withAdvice(result.feedback)}`, 'wrong');
+        if (result.feedback.tests)
+          view.showTests(`✘ ${result.feedback.message}`, 'wrong', result.feedback.tests);
+        else view.showMessage(`✘ Not quite. ${withAdvice(result.feedback)}`, 'wrong');
         this.lockOut(result.lockedUntil);
         return;
       case 'locked': {
@@ -317,6 +340,18 @@ export class SqlPanelController {
     }
   }
 
+  /** Where what is typed for this task is kept: a program apart from a query for the same task. */
+  private draftKey(): string | null {
+    if (!this.task) return null;
+    const program = this.challenge ? this.problem.task?.program : undefined;
+    return program ? `${this.task.key}#${program}` : this.task.key;
+  }
+
+  private clearDraft(): void {
+    const key = this.draftKey();
+    if (key) this.drafts.clear(key);
+  }
+
   private closeButton(text: string): HTMLElement {
     return h(
       'p',
@@ -333,9 +368,9 @@ export class SqlPanelController {
   private showRunResult(result: RunResult): void {
     const view = this.work.result;
     if (result.ok) {
-      // A program's test results get their own list with the code pop-up (Phase 52.5).
       if ('preview' in result)
         view.showPreview(result.preview.columns, result.preview.rows, result.preview.truncated);
+      else view.showTests(runSummary(result.tests), 'info', result.tests);
     } else if (result.reason === 'sql') {
       view.showMessage(withAdvice(result.feedback), 'error');
     } else if (result.reason === 'expired') {
@@ -503,4 +538,10 @@ export class SqlPanelController {
 /** The message, and under it what an error usually means and what to try (when known). */
 function withAdvice(feedback: { message: string; advice?: string | undefined }): string {
   return feedback.advice ? `${feedback.message}\n\nTip: ${feedback.advice}` : feedback.message;
+}
+
+/** Run's line above the samples: Run never grades, so it says only how many passed. */
+function runSummary(tests: readonly CodeTestReport[]): string {
+  const passed = tests.filter((t) => t.passed).length;
+  return `${passed} of ${tests.length} sample test${tests.length === 1 ? '' : 's'} passed. Run checks only the samples; Submit runs the hidden tests too.`;
 }

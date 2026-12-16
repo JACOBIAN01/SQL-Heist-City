@@ -57,7 +57,7 @@ Non-blocking right-side panel (~46% width on desktop, full screen under 760 px);
 | Shell | `SqlPanel.ts` | frame, open / minimise (slim bar) / close, observable state (game can auto-crouch) |
 | Controller (Facade) | `SqlPanelController.ts` | the one object the game calls: `start(task)`; owns timer, lockout, hints, drafts |
 | Problem pane | `ProblemPane.ts` | story (shared inline-Markdown tokens → elements, never innerHTML), tables with sample rows, **Expected output** (the answer's columns, the rules on names and row order, and an open "Example" with made-up input tables and the output they give), hints |
-| Work pane | `WorkPane.ts`, `SqlEditor.ts`, `ResultView.ts` | CodeMirror SQL editor, Run / Submit / Hint, preview rows and verdicts |
+| Work pane | `WorkPane.ts`, `SqlEditor.ts`, `ResultView.ts`, `TestList.ts` | CodeMirror editor (SQL, or Python for a coding question), Run / Submit / Hint, preview rows, a program's test list and verdicts |
 | Task switcher | `TaskSwitcher.ts`, `DraftStore.ts` | header menu of tasks; per-task drafts kept (memory or sessionStorage) |
 | Network | `net/ChallengeApi.ts`, `net/WebSocketChallengeApi.ts` | interface + WebSocket adapter (connect on demand, ref matching, timeouts, server-clock sync) |
 
@@ -69,6 +69,7 @@ Behaviour (all decided by the server, shown by the client):
 - **Keys:** Ctrl/⌘+Enter run, Ctrl/⌘+Shift+Enter submit, Esc in the editor leaves it, Esc elsewhere in the panel minimises (focus returns to the game).
 - **Resizable:** drag the panel's left edge (width), the divider between task and editor (split), or the bar under the editor (editor height). Arrow keys on a focused handle nudge it, double-click or Home resets. Sizes are remembered in localStorage. Under 760 px the layout is stacked and the handles are hidden.
 - **Icons:** each reward shows a game-icons.net silhouette (CC BY 3.0, see `docs/credits.md`) on a tile whose border colour is the question tier. They appear in the panel header, the minimised bar and the task switcher, which is an icon grid rather than a native select. The reward → icon map is presentation-only, like `labels.ts`.
+- **Coding questions (Phase 52.5):** the editor switches to Python (`pythonLanguage.ts`, its own 18 kB gzipped chunk, downloaded the first time a coding question opens, never in the first load), starts from the starter code and indents with Tab. The task shows the sample tests; there are no tables. Run and Submit send the program as `answer.code`. Results come as a list, one line per test: a sample opens to its input, expected output, the program's output and its error, trimmed to the student's own `main.py` lines (`trimTraceback`); a hidden test shows only passed or failed and why. A program's draft is kept apart from a query typed for the same task.
 - Hooks for the game: `onSolved({rewardKey, target})`, `onHintCharged(hint)`, `panel.onStateChange(...)`.
 
 Measured size (gzipped, `npm run size`): client code ≈ 266 kB for the demo page (Three.js ≈ 128 kB, panel + CodeMirror ≈ 137 kB) against a 1 MB code budget; the check runs in CI.

@@ -588,3 +588,127 @@ describe('SqlPanelController: the cheat code (37.4)', () => {
     expect(controller.hasOpenTask).toBe(true);
   });
 });
+
+describe('SqlPanelController: a coding question (52.5)', () => {
+  const codeChallenge = () =>
+    sampleChallenge({
+      title: 'Double It',
+      story: 'Print the number **doubled**.',
+      schemaSql: '',
+      tables: [],
+      task: {
+        kind: 'code',
+        language: 'python',
+        starter: 'n = int(input())\n',
+        samples: [{ input: '3', output: '6\n' }],
+      },
+    });
+  const editor = () => controller['work'].editor;
+
+  async function openCode() {
+    api.onRequest = async () => ({ ok: true, challenge: codeChallenge() });
+    await controller.start(task('heal:small', 'self'));
+  }
+
+  it('opens a Python editor on the starter, with the samples and no tables', async () => {
+    await openCode();
+    expect(editor().languageName).toBe('python');
+    expect(editor().getValue()).toBe('n = int(input())\n');
+    expect($('.sqlp-task .sqlp-h2').textContent).toBe('Your Python program');
+    expect([...host.querySelectorAll('.sqlp-sample pre')].map((p) => p.textContent)).toEqual([
+      '3',
+      '6\n',
+    ]);
+    expect(host.querySelector('.sqlp-schema')).toBeNull();
+    expect([...host.querySelectorAll('.sqlp-h2')].map((e) => e.textContent)).not.toContain('Table');
+  });
+
+  it('Run sends the program and lists the samples', async () => {
+    await openCode();
+    editor().setValue('n = int(input())\nprint(n)\n');
+    api.onRun = async () => ({
+      ok: true,
+      tests: [
+        {
+          sample: true,
+          passed: false,
+          failure: 'wrong_output',
+          ms: 9,
+          input: '3',
+          expected: '6\n',
+          got: '3\n',
+          stderr: '',
+        },
+      ],
+    });
+    await controller.run();
+    expect(api.calls.at(-1)).toEqual({
+      method: 'run',
+      args: ['c1', '', { code: 'n = int(input())\nprint(n)\n' }],
+    });
+    expect($('.sqlp-result .sqlp-msg').textContent).toBe(
+      '0 of 1 sample test passed. Run checks only the samples; Submit runs the hidden tests too.',
+    );
+    expect($('.sqlp-test summary').textContent).toBe(
+      '✘ Sample test 1: printed something else · 9 ms',
+    );
+  });
+
+  it('Submit sends the program, and a wrong answer lists every test', async () => {
+    await openCode();
+    editor().setValue('print(0)\n');
+    api.onSubmit = async () => ({
+      status: 'wrong',
+      lockedUntil: api.clock + 10_000,
+      feedback: {
+        code: 'tests_failed',
+        message: '1 of 2 tests passed. Hidden test 2 printed something else.',
+        tests: [
+          {
+            sample: true,
+            passed: true,
+            ms: 4,
+            input: '3',
+            expected: '6\n',
+            got: '6\n',
+            stderr: '',
+          },
+          { sample: false, passed: false, failure: 'wrong_output', ms: 5 },
+        ],
+      },
+    });
+    await controller.submit();
+    expect(api.calls.at(-1)).toEqual({
+      method: 'submit',
+      args: ['c1', '', { code: 'print(0)\n' }],
+    });
+    expect($('.sqlp-result .sqlp-msg').textContent).toBe(
+      '✘ 1 of 2 tests passed. Hidden test 2 printed something else.',
+    );
+    expect(host.querySelectorAll('.sqlp-test')).toHaveLength(2);
+  });
+
+  it('keeps the program apart from a query typed for the same task', async () => {
+    await controller.start(task('heal:small', 'self'));
+    editor().setValue('SELECT 1');
+    controller['work'].editor['options'].onChange?.('SELECT 1');
+    await openCode();
+    expect(editor().getValue()).toBe('n = int(input())\n');
+    editor().setValue('print(2)');
+    controller['work'].editor['options'].onChange?.('print(2)');
+    api.onRequest = async () => ({ ok: true, challenge: sampleChallenge() });
+    await controller.start(task('heal:small', 'self'));
+    expect(editor().languageName).toBe('sql');
+    expect(editor().getValue()).toBe('SELECT 1');
+    await openCode();
+    expect(editor().getValue()).toBe('print(2)');
+  });
+
+  it('asks for a program before running an empty editor', async () => {
+    await openCode();
+    editor().setValue('  ');
+    await controller.run();
+    expect($('.sqlp-result .sqlp-msg').textContent).toBe('Write a program first.');
+    expect(api.calls.filter((c) => c.method === 'run')).toEqual([]);
+  });
+});

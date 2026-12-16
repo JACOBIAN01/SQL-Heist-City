@@ -1,12 +1,14 @@
-import type { PublicTask, TaskAnswer } from '@heist/shared';
+import type { CodeLanguage, PublicTask, TaskAnswer } from '@heist/shared';
 import { h } from '../dom';
 import { dataTable } from './DataTable';
 
 /** What the pop-up shows for a task kind, and the answer it collects (non-SQL kinds). */
 export interface TaskView {
   readonly element: HTMLElement;
-  /** The SQL to start the editor with (the broken or slow query), if any. */
+  /** The text the editor starts with (the broken or slow query, a program's starter), if any. */
   readonly startSql?: string;
+  /** The editor holds a program in this language (coding questions): it is sent as `answer.code`. */
+  readonly program?: CodeLanguage;
   /** Whether the answer is in the form (choice, fill, brief) rather than only the editor. */
   readonly formAnswer: boolean;
   /** Whether the editor is used at all. */
@@ -76,14 +78,38 @@ export function taskView(task: PublicTask, onAnswerChange: () => void = () => {}
     case 'brief':
       return briefView(task, onAnswerChange);
     case 'code':
-      // The game never hands out a program before its pop-up exists (Phase 52.5).
-      return {
-        element: section('A program', note('This game cannot open programs yet.')),
-        formAnswer: true,
-        usesEditor: false,
-        answer: () => ({}),
-      };
+      return programView(task);
   }
+}
+
+const LANGUAGE_NAMES: Record<CodeLanguage, string> = { python: 'Python' };
+
+/** A coding question: how the program is run, then each sample test's input and expected output. */
+function programView(task: Extract<PublicTask, { kind: 'code' }>): TaskView {
+  const samples = task.samples.map((t, i) =>
+    h(
+      'div',
+      { class: 'sqlp-card sqlp-sample' },
+      h('div', { class: 'sqlp-example-label', text: `Sample ${i + 1}: input` }),
+      h('pre', { class: 'sqlp-task-sql', text: t.input || '(nothing)' }),
+      h('div', { class: 'sqlp-example-label', text: 'Expected output' }),
+      h('pre', { class: 'sqlp-task-sql', text: t.output }),
+    ),
+  );
+  return {
+    element: section(
+      `Your ${LANGUAGE_NAMES[task.language]} program`,
+      note(
+        'Read the input with input() and print the answer. Run tries your program on the samples below, for free; Submit also runs hidden tests you cannot see.',
+      ),
+      ...samples,
+    ),
+    startSql: task.starter,
+    program: task.language,
+    formAnswer: false,
+    usesEditor: true,
+    answer: () => ({}),
+  };
 }
 
 function choiceView(task: Extract<PublicTask, { kind: 'choice' }>, onChange: () => void): TaskView {
