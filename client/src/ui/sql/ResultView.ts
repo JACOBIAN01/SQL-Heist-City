@@ -1,6 +1,7 @@
-import type { SqlCell } from '@heist/shared';
+import type { CodeTestReport, SqlCell } from '@heist/shared';
 import { clear, h } from '../dom';
 import { dataTable } from './DataTable';
+import { testList } from './TestList';
 
 export type ResultKind = 'info' | 'error' | 'ok' | 'wrong';
 
@@ -43,6 +44,12 @@ export class ResultView {
         : dataTable(columns, rows),
       h('p', { class: 'sqlp-muted', text: 'Preview only — nothing is checked until you Submit.' }),
     );
+  }
+
+  /** A program's tests (coding questions): Run's samples, or Submit's verdict with every test. */
+  showTests(text: string, kind: ResultKind, tests: readonly CodeTestReport[]): void {
+    this.showMessage(text, kind);
+    this.host.append(testList(tests));
   }
 
   /** For richer verdicts (4.5): a message followed by arbitrary content. */

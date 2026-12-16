@@ -414,6 +414,47 @@
   font-weight: 600;
 }
 
+/* A program's tests (coding questions, Phase 52.5) */
+.sqlp-sample {
+  margin-top: 8px;
+}
+.sqlp-tests {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 1px solid var(--sqlp-border);
+}
+.sqlp-test {
+  padding: 6px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.sqlp-test + .sqlp-test {
+  border-top: 1px solid var(--sqlp-border);
+}
+.sqlp-test summary {
+  cursor: pointer;
+}
+.sqlp-test-mark {
+  font-weight: 700;
+}
+.sqlp-test.passed .sqlp-test-mark {
+  color: var(--sqlp-ok);
+}
+.sqlp-test.failed .sqlp-test-mark {
+  color: var(--sqlp-bad);
+}
+.sqlp-test pre {
+  white-space: pre-wrap;
+  max-height: 12em;
+  overflow: auto;
+}
+.sqlp-test pre.sqlp-test-error {
+  color: var(--sqlp-bad);
+  /* Scrolls instead of wrapping, so the ^^^ stays under the code it points at. */
+  white-space: pre;
+  overflow-x: auto;
+}
+
 .sqlp-toolbar .spacer {
   flex: 1;
 }
