@@ -77,7 +77,12 @@ describe.skipIf(!python)('run_tests.py (52.2)', () => {
     const results = run('import time\ntime.sleep(0.3)\nprint(1)\n', ['a', 'b', 'c'], {
       totalMs: 400,
     });
-    expect(results.map((r) => r.status)).toEqual(['ok', 'ok', 'skipped']);
+    // How many fit in the budget depends on how fast Python starts on a busy machine; what must
+    // hold is that the first runs, the last is skipped, and nothing runs after a skip.
+    const statuses = results.map((r) => r.status);
+    expect(statuses[0]).toBe('ok');
+    expect(statuses[2]).toBe('skipped');
+    expect(statuses.join(' ')).toMatch(/^(ok )+(skipped ?)+$/);
   });
 
   it('gives the program none of the runner’s environment', () => {
