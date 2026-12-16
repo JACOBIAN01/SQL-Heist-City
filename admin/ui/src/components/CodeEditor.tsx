@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { json } from '@codemirror/lang-json';
+import { python } from '@codemirror/lang-python';
 import { sql, SQLite } from '@codemirror/lang-sql';
 import { HighlightStyle, bracketMatching, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
@@ -10,7 +11,7 @@ import { EditorView, keymap, lineNumbers, placeholder as placeholderExt } from '
 export interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
-  language: 'sql' | 'json';
+  language: 'sql' | 'json' | 'python';
   label: string;
   placeholder?: string;
   minLines?: number;
@@ -64,7 +65,7 @@ export function CodeEditor({
           bracketMatching(),
           syntaxHighlighting(themedHighlight),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          language === 'sql' ? sql({ dialect: SQLite }) : json(),
+          language === 'sql' ? sql({ dialect: SQLite }) : language === 'python' ? python() : json(),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ 'aria-label': label }),
           EditorView.theme({ '.cm-content': { minHeight: `${minLines * 1.4}em` } }),

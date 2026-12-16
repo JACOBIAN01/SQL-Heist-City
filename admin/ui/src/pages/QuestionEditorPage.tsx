@@ -15,6 +15,14 @@ import { CodeEditor } from '../components/CodeEditor';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { PageHead } from '../components/PageHead';
 import { STARTER_TEMPLATE, fromDraft, toDraft, type Draft } from '../questions/draft';
+import {
+  CODE_STARTER,
+  CodeSolutionStep,
+  CodeTestsStep,
+  codeTaskJson,
+  codeTaskOf,
+  type CodeTaskDraft,
+} from '../questions/CodeTaskSteps';
 import { PreviewPanel } from '../questions/PreviewPanel';
 import { VersionsPanel } from '../questions/VersionsPanel';
 
@@ -26,6 +34,13 @@ const STEPS: readonly { readonly id: Step; readonly label: string; readonly deta
   { id: 'story', label: 'Story', detail: 'What the student reads and does' },
   { id: 'tables', label: 'Tables and data', detail: 'What their query runs on' },
   { id: 'answer', label: 'Answer', detail: 'What a right answer returns' },
+];
+
+/** A coding question (Phase 52.6) has no tables: its steps are the story, the tests, the solution. */
+const CODE_STEPS: typeof STEPS = [
+  STEPS[0] as (typeof STEPS)[number],
+  { id: 'tables', label: 'Tests', detail: 'What each program is run on' },
+  { id: 'answer', label: 'Solution', detail: 'The starter and the right program' },
 ];
 
 const TIER_WORDS: Record<number, string> = {
@@ -68,7 +83,7 @@ function taskKind(json: string): TaskKind {
 /** The task JSON with another kind; a plain query needs nothing else. */
 function withKind(json: string, kind: TaskKind): string {
   if (kind === 'write') return JSON.stringify({ kind: 'write' }, null, 2);
-  if (kind === 'code') return JSON.stringify(CODE_STARTER, null, 2);
+  if (kind === 'code') return codeTaskJson(CODE_STARTER);
   let rest: Record<string, unknown>;
   try {
     rest = JSON.parse(json) as Record<string, unknown>;
@@ -77,18 +92,6 @@ function withKind(json: string, kind: TaskKind): string {
   }
   return JSON.stringify({ ...rest, kind }, null, 2);
 }
-
-/** A program task that already validates, to edit from (Phase 52; its own steps come in 52.6). */
-const CODE_STARTER = {
-  kind: 'code',
-  language: 'python',
-  starter: 'n = int(input())\n',
-  solution: 'n = int(input())\nprint(n * 2)\n',
-  tests: [
-    { input: '3', output: '6', sample: true },
-    { input: '50', output: '100' },
-  ],
-};
 
 const slugify = (title: string) =>
   title
@@ -158,12 +161,19 @@ export function QuestionEditorPage() {
 
   const built = fromDraft(draft);
   const kind = taskKind(draft.task);
+  const code = kind === 'code' ? codeTaskOf(draft.task) : null;
+  const setCode = (task: CodeTaskDraft) => set('task', codeTaskJson(task));
+  const steps = code ? CODE_STEPS : STEPS;
   const done: Record<Step, boolean> = {
     story: draft.title.trim() !== '' && draft.story_md.trim() !== '',
-    tables: draft.schema_sql.trim() !== '' && parses(draft.data_gen),
-    answer: draft.reference_sql.trim() !== '' || !SQL_TASKS.has(kind),
+    tables: code
+      ? code.tests.some((t) => t.sample) && code.tests.some((t) => !t.sample)
+      : draft.schema_sql.trim() !== '' && parses(draft.data_gen),
+    answer: code
+      ? code.solution.trim() !== ''
+      : draft.reference_sql.trim() !== '' || !SQL_TASKS.has(kind),
   };
-  const next = STEPS[STEPS.findIndex((x) => x.id === step) + 1];
+  const next = steps[steps.findIndex((x) => x.id === step) + 1];
 
   return (
     <div className="stack">
@@ -172,7 +182,9 @@ export function QuestionEditorPage() {
         title={isNew ? 'New question' : draft.title}
         description={
           isNew
-            ? 'Three steps: the story, the tables it runs on, and the answer that grades it.'
+            ? code
+              ? 'Three steps: the story, the tests a program is run on, and the solution that sets their outputs.'
+              : 'Three steps: the story, the tables it runs on, and the answer that grades it.'
             : `Tier ${draft.tier}${loaded ? `, version ${loaded.version}` : ''}. Every save is checked against five sets of generated data.`
         }
         actions={
@@ -226,7 +238,7 @@ export function QuestionEditorPage() {
       {tab === 'edit' && (
         <div className="stack">
           <nav className="steps" aria-label="Steps">
-            {STEPS.map((x, n) => (
+            {steps.map((x, n) => (
               <button
                 key={x.id}
                 type="button"
@@ -289,7 +301,7 @@ export function QuestionEditorPage() {
                   ))}
                 </select>
               </label>
-              {kind !== 'write' && (
+              {kind !== 'write' && kind !== 'code' && (
                 <div className="stack tight">
                   <strong>Details of this task</strong>
                   <p className="hint">
@@ -445,7 +457,16 @@ export function QuestionEditorPage() {
             </div>
           )}
 
-          {step === 'tables' && (
+          {step === 'tables' && code && (
+            <CodeTestsStep
+              task={code}
+              onChange={setCode}
+              params={draft.params}
+              onParams={(v) => set('params', v)}
+            />
+          )}
+          {step === 'answer' && code && <CodeSolutionStep task={code} onChange={setCode} />}
+          {step === 'tables' && !code && (
             <div className="card stack">
               <div className="stack tight">
                 <strong>Tables</strong>
@@ -491,7 +512,7 @@ export function QuestionEditorPage() {
             </div>
           )}
 
-          {step === 'answer' && (
+          {step === 'answer' && !code && (
             <div className="card stack">
               <div className="stack tight">
                 <strong>Reference answer</strong>

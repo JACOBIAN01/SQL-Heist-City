@@ -150,3 +150,74 @@ describe('QuestionEditorPage', () => {
     });
   });
 });
+
+describe('QuestionEditorPage: a Python question (52.6)', () => {
+  function newCodeQuestion(runner = { configured: false, available: false }) {
+    const calls = fakeApi({
+      'GET /auth/me': () => ({ body: { user: teacher } }),
+      'GET /questions/code-runner': () => ({ body: runner }),
+      'POST /questions': () => ({ status: 201, body: { question: detail({ id: 9 }) } }),
+      'GET /questions/9': () => ({ body: { question: detail({ id: 9 }) } }),
+    });
+    renderEditor('/questions/new');
+    return calls;
+  }
+
+  it('asks for the story, the tests and the solution, not tables or task JSON', async () => {
+    newCodeQuestion();
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText('Task kind'), 'code');
+    expect(screen.queryByLabelText('task JSON')).toBeNull();
+    const steps = within(screen.getByRole('navigation', { name: 'Steps' }));
+    expect(steps.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      '✓StoryWhat the student reads and does',
+      '✓TestsWhat each program is run on',
+      '✓SolutionThe starter and the right program',
+    ]);
+  });
+
+  it('edits the tests and saves them as the task, without tables', async () => {
+    const calls = newCodeQuestion();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Title'), 'Triple It');
+    await user.selectOptions(screen.getByLabelText('Task kind'), 'code');
+    await user.click(screen.getByRole('button', { name: /Tests/ }));
+    await user.click(screen.getByRole('button', { name: 'Add test' }));
+    await user.type(screen.getByLabelText('Test 3 input'), '7');
+    expect(screen.queryByLabelText('Test 3 output')).toBeNull();
+    // Test 2 takes its output from the solution instead of the written one.
+    const fromSolution = screen.getAllByLabelText(/whatever the solution prints/);
+    await user.click(fromSolution[1] as HTMLElement);
+    expect(screen.queryByLabelText('Test 2 output')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved ✓');
+    const body = calls.find((c) => c.method === 'POST')?.body as Record<string, unknown>;
+    expect(body).toMatchObject({ schema_sql: '', reference_sql: '', data_gen: {} });
+    expect(body.task).toMatchObject({
+      kind: 'code',
+      tests: [{ input: '3', output: '6', sample: true }, { input: '50' }, { input: '7' }],
+      compare: 'lines',
+    });
+  });
+
+  it('says plainly when saving cannot run the solution', async () => {
+    newCodeQuestion();
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText('Task kind'), 'code');
+    await user.click(screen.getByRole('button', { name: /Solution/ }));
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'No code runner is set up (CODE_RUNNER_URL)',
+    );
+    expect(screen.getByLabelText('Solution code')).toBeTruthy();
+    expect(screen.getByLabelText('Starter code')).toBeTruthy();
+  });
+
+  it('says what saving checks when the runner answers', async () => {
+    newCodeQuestion({ configured: true, available: true });
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText('Task kind'), 'code');
+    await user.click(screen.getByRole('button', { name: /Solution/ }));
+    expect(await screen.findByText(/Saving runs the solution on five students/)).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});

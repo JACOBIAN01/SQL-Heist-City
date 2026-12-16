@@ -55,6 +55,15 @@ export function useQuestion(id: number | undefined) {
   });
 }
 
+/** Whether saving can run coding questions' solutions (a runner is set up and answering). */
+export function useCodeRunner() {
+  return useQuery({
+    queryKey: ['questions', 'code-runner'] as const,
+    queryFn: () => api<{ configured: boolean; available: boolean }>('/questions/code-runner'),
+    staleTime: 30_000,
+  });
+}
+
 export function useQuestionVersions(id: number) {
   return useQuery({
     queryKey: keys.versions(id),

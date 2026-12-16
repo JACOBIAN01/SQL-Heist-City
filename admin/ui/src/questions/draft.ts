@@ -99,6 +99,9 @@ export function fromDraft(d: Draft): DraftResult {
   const task = parseJson('task', d.task);
   const themes = parseJson('themes', d.themes);
   if (errors.length) return { ok: false, errors };
+  // A coding question has no tables: what was typed for them stays in the draft (in case the
+  // kind is switched back) but is not saved.
+  const code = (task as { kind?: unknown } | null)?.kind === 'code';
   return {
     ok: true,
     template: {
@@ -114,11 +117,11 @@ export function fromDraft(d: Draft): DraftResult {
         .filter(Boolean),
       enabled: d.enabled,
       story_md: d.story_md,
-      schema_sql: d.schema_sql,
-      reference_sql: d.reference_sql,
+      schema_sql: code ? '' : d.schema_sql,
+      reference_sql: code ? '' : d.reference_sql,
       task: task as QuestionTemplateInput['task'],
       themes: themes as QuestionTemplateInput['themes'],
-      data_gen: dataGen as QuestionTemplateInput['data_gen'],
+      data_gen: (code ? {} : dataGen) as QuestionTemplateInput['data_gen'],
       params: params as QuestionTemplateInput['params'],
       order_matters: d.order_matters,
       allow_empty: d.allow_empty,
