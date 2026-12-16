@@ -17,6 +17,7 @@ on:
       - server/src/code/**
       - server/src/challenges/**
       - server/src/loadtest/**
+      - server/src/heist/PythonHeal.test.ts
       - content/questions/code-python.json
       - .github/workflows/runner.yml
   pull_request:
@@ -26,6 +27,7 @@ on:
       - server/src/code/**
       - server/src/challenges/**
       - server/src/loadtest/**
+      - server/src/heist/PythonHeal.test.ts
       - content/questions/code-python.json
       - .github/workflows/runner.yml
   workflow_dispatch:
@@ -79,10 +81,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # The isolation tests, and a hurt student in a class healed by a Python question (52.9).
       - name: Isolation tests against the real runner
         env:
           SEALED_RUNNER_URL: http://127.0.0.1:2000
-        run: npx vitest run --project server src/code/PistonRunner.sealed.test.ts
+        run: npx vitest run --project server src/code/PistonRunner.sealed.test.ts src/heist/PythonHeal.test.ts
       # Phase 52.9: the tick stays under 15 ms and every Run and Submit is answered within 3 s.
       - name: Load test, 100 students submitting Python
         env:
