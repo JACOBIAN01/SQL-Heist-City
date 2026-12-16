@@ -6,6 +6,7 @@ import {
   skillTree,
   wardrobe,
   type PlayerProfilePage,
+  DEFAULT_SKILL_TREE,
 } from '@heist/shared';
 import { I18n } from '../../i18n/I18n';
 import { ProfilePage } from './ProfilePage';
@@ -48,7 +49,7 @@ describe('ProfilePage', () => {
     expect(text).toContain('350 XP to Cracker'); // Runner starts at 300; Cracker is 700
     expect(text).toContain('250 from learning · 100 from playing');
     expect(text).toContain('Day streak: 3');
-    expect(text).toContain('1 of 17 topics mastered');
+    expect(text).toContain(`1 of ${DEFAULT_SKILL_TREE.length} topics mastered`);
     expect(p.root.querySelector('.profile-mastered')?.textContent).toBe('Selecting');
     expect(text).toContain('Round 4 · #2 of 24 · $7,000 banked · 3 kills');
     expect(text).toContain('Wearing: Crimson jacket');

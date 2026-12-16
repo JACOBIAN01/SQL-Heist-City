@@ -73,6 +73,11 @@ export const DEFAULT_SKILL_TREE: readonly SkillNode[] = [
     ['insert', 'update', 'delete', 'create-table', 'index'],
     ['filter'],
   ),
+  // Phase 52.7: Python coding questions are their own branch, beside SQL rather than after it.
+  node('py-basics', 'Python strings and lists', ['python-strings', 'python-lists']),
+  node('py-dicts', 'Python dictionaries', ['python-dicts'], ['py-basics']),
+  node('py-sorting', 'Python sorting and searching', ['python-sorting'], ['py-basics']),
+  node('py-recursion', 'Python recursion', ['python-recursion'], ['py-dicts', 'py-sorting']),
 ];
 
 /** Every `requires` points at a node that exists, and there is no loop. */
