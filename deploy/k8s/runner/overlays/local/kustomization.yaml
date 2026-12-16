@@ -1,0 +1,16 @@
+# The runner for the local game (namespace heist-local); deploy/k8s/deploy.sh local applies it
+# before the game.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: heist-local-runner
+resources:
+  - namespace.yaml
+  - ../../base
+patches:
+  - target:
+      kind: NetworkPolicy
+      name: heist-runner
+    patch: |-
+      - op: replace
+        path: /spec/ingress/0/from/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name
+        value: heist-local

@@ -1,0 +1,21 @@
+# The sealed code runner (Phase 52.8): Piston with Python built in (deploy/runner/Dockerfile).
+# It runs students' programs, so it lives in a namespace of its own that allows privileged pods
+# (Piston's isolate sandbox needs one), apart from the game's "restricted" namespace. Only the game
+# server and the admin may reach it, and it may reach nothing. Each overlay names its namespace
+# and the game's; deploy/k8s/deploy.sh applies it before the game.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: sql-heist-city
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - runner.yaml
+  - networkpolicy.yaml
+# Rebuilt only when deploy/runner changes. Change the tag with the image (a new Python version, a
+# new Piston): CI publishes the image under this tag when it is new, and deploys use it.
+images:
+  - name: heist-runner
+    newName: ghcr.io/jacobian01/sql-heist-city-runner
+    newTag: py3.12.0-1

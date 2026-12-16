@@ -13,3 +13,22 @@ metadata:
   labels:
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/warn: restricted
+---
+# The code runners (Phase 52.8). Privileged, because Piston's isolate sandbox needs it; nothing but
+# the runner goes in them (deploy/k8s/runner), and its NetworkPolicy lets only the game and the
+# admin of the matching namespace in, and nothing out.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: heist-staging-runner
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: privileged
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: heist-runner
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: privileged

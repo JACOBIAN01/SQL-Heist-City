@@ -10,6 +10,7 @@
 #   DRY_RUN=1     render and check against the cluster (server-side dry run); change nothing
 #   TIMEOUT       how long to wait for each rollout (default 300s)
 #   RENDERED      also save the rendered manifests to this file
+#   RUNNER=0      leave the code runner alone (deploy/k8s/runner; coding questions stay as they are)
 # A rollout that fails is undone: every deployment goes back to its previous version.
 set -euo pipefail
 
@@ -78,7 +79,18 @@ fi
 
 rendered="$work/rendered.yaml"
 kubectl kustomize "$work" > "$rendered"
-[ -n "${RENDERED:-}" ] && cp "$rendered" "$RENDERED"
+# The code runner (Phase 52.8) lives in a namespace of its own; its image tag is its own too.
+runner_dir="$here/runner/overlays/$overlay"
+runner_rendered=""
+if [ "${RUNNER:-1}" != 0 ] && [ -d "$runner_dir" ]; then
+  runner_ns=$(sed -n 's/^namespace: *//p' "$runner_dir/kustomization.yaml")
+  runner_rendered="$work/runner.yaml"
+  kubectl kustomize "$runner_dir" > "$runner_rendered"
+fi
+if [ -n "${RENDERED:-}" ]; then
+  cp "$rendered" "$RENDERED"
+  [ -n "$runner_rendered" ] && { echo '---'; cat "$runner_rendered"; } >> "$RENDERED"
+fi
 if grep -q 'example\.com' "$rendered"; then
   echo "the $overlay overlay needs its hosts: set SITE_HOST (and ADMIN_HOST if not admin.\$SITE_HOST)" >&2
   exit 2
@@ -86,6 +98,7 @@ fi
 log "deploying $image:$tag to namespace $ns ($(kubectl config current-context))"
 
 if [ "${DRY_RUN:-0}" = 1 ]; then
+  [ -n "$runner_rendered" ] && kubectl apply --dry-run=server -f "$runner_rendered"
   kubectl apply --dry-run=server -f "$rendered"
   echo "dry run: nothing changed"
   exit 0
@@ -95,6 +108,23 @@ fi
 if ! grep -q '^  name: heist-secrets' "$rendered" && ! kubectl -n "$ns" get secret heist-secrets >/dev/null 2>&1; then
   echo "namespace $ns has no heist-secrets Secret: make one first (docs/deployment.md, \"Secrets\")" >&2
   exit 1
+fi
+
+# --- the code runner first: the game finds it when it starts ---------------------------------
+# A runner that fails to roll out goes back to its previous version, and the game deploys anyway:
+# without a runner it leaves coding questions out and SQL carries on.
+if [ -n "$runner_rendered" ]; then
+  log "code runner in namespace $runner_ns"
+  if kubectl apply -f "$runner_rendered" &&
+    kubectl -n "$runner_ns" rollout status deploy/heist-runner --timeout="$timeout"; then
+    :
+  else
+    kubectl -n "$runner_ns" get events --sort-by=.lastTimestamp 2>/dev/null | tail -n 15 || true
+    kubectl -n "$runner_ns" logs deploy/heist-runner --tail=40 2>/dev/null | sed 's/^/[heist-runner] /' || true
+    kubectl -n "$runner_ns" rollout undo deploy/heist-runner 2>/dev/null ||
+      echo "heist-runner: no previous version to go back to"
+    echo "::warning::the code runner did not start: coding questions stay out of play" >&2
+  fi
 fi
 
 # --- apply and wait ----------------------------------------------------------------------------

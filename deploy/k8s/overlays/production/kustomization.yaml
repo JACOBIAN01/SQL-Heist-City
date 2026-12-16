@@ -11,6 +11,13 @@ components:
   - ../../components/postgres
   - ../../components/backup
   - ../../components/tls
+# The code runner beside this game (deploy/k8s/runner, Phase 52.8). Without it coding questions
+# are simply left out of play.
+configMapGenerator:
+  - name: heist-config
+    behavior: merge
+    literals:
+      - CODE_RUNNER_URL=http://heist-runner.heist-runner.svc.cluster.local:2000
 patches:
   # 100 players a match, several class rooms: room for the tick and the sandboxes.
   - target:

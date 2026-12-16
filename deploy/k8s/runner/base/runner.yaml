@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heist-runner
+  labels:
+    app.kubernetes.io/name: heist-runner
+    app.kubernetes.io/component: code-runner
+spec:
+  # One is enough for a school (16 jobs at a time). While it restarts the game leaves coding
+  # questions out and SQL questions carry on (server/src/code/WatchedCodeRunner.ts).
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: heist-runner
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: heist-runner
+        app.kubernetes.io/component: code-runner
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      # Piston publishes amd64 only.
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      containers:
+        - name: runner
+          image: heist-runner
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 2000
+          # Privileged: isolate makes a cgroup, namespaces and a chroot for every job. That is the
+          # sandbox students' code runs in; the pod itself is the second wall (no network out, no
+          # service account token, nothing else in its namespace).
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              memory: 4Gi
+          startupProbe:
+            httpGet: { path: /api/v2/runtimes, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /api/v2/runtimes, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /api/v2/runtimes, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: heist-runner
+  labels:
+    app.kubernetes.io/name: heist-runner
+spec:
+  selector:
+    app.kubernetes.io/name: heist-runner
+  ports:
+    - name: http
+      port: 2000
+      targetPort: http

@@ -1,0 +1,23 @@
+# In: only the game server and the admin, from the game's namespace (each overlay names it).
+# Out: nothing at all, not even DNS. Python is in the image, and a student's program has no
+# business talking to anything (Piston also turns networking off inside every job).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: heist-runner
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: GAME_NAMESPACE
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [heist-game, heist-admin]
+      ports:
+        - port: 2000
+  egress: []

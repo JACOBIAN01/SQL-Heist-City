@@ -1,0 +1,9 @@
+# A local cluster has no one-time setup step, so this overlay makes its own namespace. Privileged:
+# the runner's isolate sandbox needs it (deploy/k8s/cluster does this for staging and production).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: heist-local-runner
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: privileged

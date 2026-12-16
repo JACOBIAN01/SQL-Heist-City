@@ -19,6 +19,21 @@ case ${LOAD:-minikube} in
   *) echo "LOAD must be minikube, kind or none" >&2; exit 2 ;;
 esac
 
+# The code runner (Phase 52.8), at the tag the manifests ask for. Piston is amd64 only (emulated on
+# Apple silicon). If it cannot be built, the game runs without it and leaves coding questions out.
+runner_image=$(sed -n 's/^ *newName: *//p' "$here/runner/base/kustomization.yaml")
+runner_tag=$(sed -n 's/^ *newTag: *//p' "$here/runner/base/kustomization.yaml")
+export RUNNER=1
+if docker build --platform linux/amd64 -t "$runner_image:$runner_tag" "$root/deploy/runner"; then
+  case ${LOAD:-minikube} in
+    minikube) minikube image load "$runner_image:$runner_tag" ;;
+    kind) kind load docker-image "$runner_image:$runner_tag" ;;
+  esac
+else
+  echo "the code runner image did not build: deploying without it (coding questions off)" >&2
+  RUNNER=0
+fi
+
 [ -f "$here/overlays/local/secrets.env" ] || "$here/make-secrets.sh" "$here/overlays/local/secrets.env"
 "$here/deploy.sh" local "$tag"
 echo

@@ -65,6 +65,9 @@ jobs:
           touch deploy/k8s/overlays/local/secrets.env
           kubectl kustomize deploy/k8s/overlays/local > /dev/null
           kubectl kustomize deploy/k8s/cluster > /dev/null
+          for overlay in local staging production; do
+            kubectl kustomize deploy/k8s/runner/overlays/$overlay > /dev/null
+          done
 
   images:
     needs: verify

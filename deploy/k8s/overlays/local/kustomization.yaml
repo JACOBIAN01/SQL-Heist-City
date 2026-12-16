@@ -21,6 +21,8 @@ configMapGenerator:
     literals:
       - GAME_ORIGINS=http://heist.localhost,http://heist.localhost:8089
       - GOOGLE_REDIRECT_URI=http://heist.localhost:8089/auth/google/callback
+      # The code runner beside it (deploy/k8s/runner/overlays/local, Phase 52.8).
+      - CODE_RUNNER_URL=http://heist-runner.heist-local-runner.svc.cluster.local:2000
 patches:
   - target:
       kind: Ingress

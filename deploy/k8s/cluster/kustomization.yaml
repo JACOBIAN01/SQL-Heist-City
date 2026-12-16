@@ -3,9 +3,12 @@
 # Makes the staging and production namespaces (Pod Security "restricted") and in each a
 # heist-deployer account that CI deploys with: it can manage this app in its own namespace and
 # nothing else. deploy/k8s/kubeconfig-for-ci.sh turns it into the KUBE_CONFIG secret.
+# Also the code runners' namespaces (Pod Security "privileged", Phase 52.8), where each
+# environment's deployer may roll out its runner.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespaces.yaml
   - staging
   - production
+  - runner-access.yaml
