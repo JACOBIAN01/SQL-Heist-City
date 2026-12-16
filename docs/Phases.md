@@ -882,7 +882,7 @@ Requested by the owner (2026-12-15): teachers write coding (DSA) questions besid
 | 52.9 | Final check | a load test at 100 players' submit rate keeps the tick under 15 ms and a submission answered within 3 s; CI green; an end-to-end test where a student solves a Python question for a heal | ⬜ |
 
 **Needs the owner**
-- **A privileged pod.** Piston needs one. Some managed clusters (GKE Autopilot, for example) refuse privileged pods; then the runner needs a separate small VM or node pool. Which cluster this deploys to decides it, before 52.8.
+- **A privileged pod.** Piston needs one. Some managed clusters (GKE Autopilot, for example) refuse privileged pods; then the runner needs a separate small VM or node pool. Which cluster this deploys to decides it, before 52.8. **Decided (2026-12-16):** the game deploys to a cluster that allows privileged pods (not GKE Autopilot), and the runner runs in that same cluster beside the game, reachable only from the game server and the admin.
 - **Docker running on this Mac** for 52.2 onward. Everything before that, and every unit test, uses the fake runner.
 - **Later, not in this phase:** C++ and Java (Piston has them; mostly a matter of compile time and memory limits), and checking a function's return value instead of printed output.
 
