@@ -51,7 +51,7 @@ npm run fuzz:sql -w @heist/server -- --iterations 3000 --seed x   # SQL sandbox 
 deploy/k8s/local-up.sh                          # the Kubernetes manifests on minikube with locally built images
 SITE_HOST=heist.school.org deploy/k8s/deploy.sh production sha-<commit>   # deploy a GHCR tag (CI does this)
 ```
-- Production: one image on GHCR (`ghcr.io/jacobian01/sql-heist-city`, amd64+arm64; its first argument picks `server`, `admin`, `web` or `seed`) runs on Kubernetes from `deploy/k8s`; CI publishes and deploys (docs/deployment.md). The game server is a single pod (match state is in memory).
+- Production: one image on GHCR (`ghcr.io/jacobian01/sql-heist-city`, amd64+arm64; its first argument picks `server`, `admin`, `web` or `seed`) runs on Kubernetes from `deploy/k8s`; CI publishes and deploys (docs/deployment.md). The game server is a single pod (match state is in memory). Students' Python runs in a second image, `ghcr.io/jacobian01/sql-heist-city-runner` (Piston with Python, `deploy/runner`), in its own privileged namespace per environment (`deploy/k8s/runner`), published by `.github/workflows/runner.yml`.
 - TypeScript is pinned to 6.0.x until typescript-eslint supports 7.
 - Game server env: `PORT` (default 8080), `GAME_ORIGINS` (pages allowed to open sockets and read the lobby; localhost is allowed outside production), `MATCH_WORKERS=N` runs N matches each in its own thread on its own port (clients ask `GET /lobby` where to connect; 0 = one in-process match), `/metrics` serves tick time, players and bandwidth.
 - Database: PostgreSQL only (`DATABASE_URL`; outside production the private cluster from `npm run pg:dev -- start` on port 54329, which `dev:server` and `dev:admin` start). SQLite remains only as the in-memory grading sandbox.

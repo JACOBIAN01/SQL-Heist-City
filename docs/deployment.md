@@ -98,6 +98,7 @@ base/          game (1 pod), admin (2), web (2), Services, Ingress, PDBs, Networ
 components/    postgres (in-cluster database), backup (nightly pg_dump), tls (cert-manager)
 overlays/      local, staging, production
 cluster/       one-time setup: namespaces and the CI deployer account; issuer.yaml for TLS
+runner/        the sealed code runner (Phase 52.8): base and an overlay per environment
 deploy.sh      render an overlay with a tag and hosts, apply, wait, undo on failure, seed
 ```
 
@@ -114,6 +115,38 @@ Probes on `/health` (`/healthz` for web), a startup probe while migrations run, 
 server (throttling would stretch the tick). NetworkPolicies let only this app's pods reach the
 database (where the CNI enforces them).
 
+### The code runner (Phase 52.8)
+Students' Python programs run in [Piston](https://github.com/engineer-man/piston) (MIT), never in the
+game server or the admin. Its image, `ghcr.io/jacobian01/sql-heist-city-runner`, is Piston with
+Python 3.12.0 built in (`deploy/runner/Dockerfile`), so the pod needs no internet.
+
+- **Its own namespace per environment:** `heist-staging-runner` and `heist-runner` (`heist-local-runner`
+  locally). Piston sandboxes every job with isolate, which needs a **privileged** container, so these
+  namespaces allow privileged pods while the game's stay **restricted**. Nothing else runs there.
+- **Walled in:** its NetworkPolicy lets in only the game server and the admin of the matching
+  namespace, on port 2000, and lets nothing out (not even DNS); Piston also turns networking off
+  inside each job. No service-account token. Each test has its own time, memory and output limits
+  (`run_tests.py`); Piston bounds the whole job (20 s, 512 MB, 64 processes, 16 jobs at a time).
+- **The cluster must** allow privileged pods (GKE Autopilot, for one, does not), run cgroup v2 (any
+  recent distribution), have amd64 nodes (Piston publishes no other build) and enforce
+  NetworkPolicy for the wall to hold (Calico, Cilium; flannel alone does not).
+- **Found by the game:** each overlay sets `CODE_RUNNER_URL=http://heist-runner.<namespace>-runner.svc.cluster.local:2000`.
+  The game checks it every 30 s; while it does not answer, coding questions are left out and SQL
+  carries on.
+- **Published by its own workflow** (`.github/workflows/runner.yml`), only when `deploy/runner` or the
+  code that talks to it changes: build, start it privileged, run the isolation tests against it
+  (`server/src/code/PistonRunner.sealed.test.ts`: no network, none of the runner's files, time,
+  memory, output and process limits, many jobs at once), then on `main` publish it under the
+  `newTag` in `deploy/k8s/runner/base/kustomization.yaml`. A tag is published once: change it to
+  ship a new runner. **After the first publish, make the package public** (GitHub → Packages →
+  sql-heist-city-runner → settings), as the app's image is, or the cluster cannot pull it.
+- **Deployed with the game:** `deploy.sh` rolls out the runner first. If its rollout fails it goes back
+  to its previous version and the game deploys anyway, with coding questions off. `RUNNER=0` leaves
+  the runner alone. A push that changes both may deploy before the new runner image exists; the
+  runner then stays on its old version until the next deploy.
+- **The all-in-one image** runs no runner: set `CODE_RUNNER_URL` on it to use one (it reaches the
+  game and admin inside), or leave it unset and coding questions stay off.
+
 ### Cluster setup (once, by a cluster admin)
 1. An ingress controller with a default IngressClass. The Ingress carries ingress-nginx annotations
    (1 h socket timeouts, 8 MB bodies for question imports); other controllers ignore them. With
@@ -121,7 +154,9 @@ database (where the CNI enforces them).
 2. TLS: install cert-manager, then `kubectl apply -f deploy/k8s/cluster/issuer.yaml` (Let's Encrypt,
    HTTP-01 through the app's own Ingress, no e-mail needed).
 3. `kubectl apply -k deploy/k8s/cluster`: the `heist-staging` and `heist` namespaces and in each a
-   `heist-deployer` account that can manage this app in its own namespace and nothing else.
+   `heist-deployer` account that can manage this app in its own namespace and nothing else; and the
+   runners' privileged namespaces, where each deployer may roll out only its own runner. (Run it
+   again on a cluster set up before Phase 52.8.)
 4. DNS: point the game host and the admin host at the ingress's address. With no domain of your own,
    a free name from the address works: `heist.<ip-with-dashes>.sslip.io` and
    `admin.heist.<ip-with-dashes>.sslip.io`.
