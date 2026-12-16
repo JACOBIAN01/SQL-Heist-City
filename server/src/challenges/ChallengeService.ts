@@ -228,7 +228,9 @@ export class ChallengeService {
             tiers,
             new SeededRng(`${seed}/select`),
             request.allowedQuestions,
-            kindsFor(settings, request.rewardKey),
+            kindsFor(settings, request.rewardKey, {
+              released: request.allowedQuestions !== undefined,
+            }),
           )
         : (fixed ??
           this.deps.selector.select(
@@ -239,7 +241,9 @@ export class ChallengeService {
             request.allowedQuestions,
             this.focusFor(request, seed),
             request.onlyTopics?.length ? new Set(request.onlyTopics) : undefined,
-            kindsFor(settings, request.rewardKey),
+            kindsFor(settings, request.rewardKey, {
+              released: request.allowedQuestions !== undefined,
+            }),
           ));
       if (!question) return { ok: false, reason: 'no_questions' };
 

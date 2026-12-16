@@ -2,8 +2,12 @@ import { z } from 'zod';
 import { MAX_TIER, MIN_TIER } from '../questions/template';
 import { TASK_KINDS, type TaskKind } from '../questions/taskTypes';
 
-/** Every kind but the open brief: what an in-round task may ask by default. */
-const IN_ROUND_KINDS: TaskKind[] = TASK_KINDS.filter((k) => k !== 'brief');
+/**
+ * What an in-round task may ask by default: every SQL kind. Not the open brief (planning between
+ * rounds), and not a Python program (Phase 52.7): the game teaches SQL, so Python comes up only
+ * where a teacher releases it to a class (see `kindsFor`) or a school adds it here.
+ */
+const IN_ROUND_KINDS: TaskKind[] = TASK_KINDS.filter((k) => k !== 'brief' && k !== 'code');
 
 /**
  * Challenge rules. These are only defaults: every value can be overridden
@@ -50,10 +54,22 @@ export const challengeSettingsSchema = z.object({
     .default({ '*': IN_ROUND_KINDS, brief: ['brief'], inside: ['fix'] }),
 });
 
-/** The task kinds a reward may ask, from the settings. */
-export function kindsFor(settings: ChallengeSettings, rewardKey: string): ReadonlySet<TaskKind> {
+/**
+ * The task kinds a reward may ask, from the settings. `released`: the question comes from what a
+ * teacher released to a class. Releasing a coding question is that teacher's choice, so it may come
+ * up for any reward without kinds of its own (not briefs or inside jobs), even though open play
+ * leaves Python out.
+ */
+export function kindsFor(
+  settings: ChallengeSettings,
+  rewardKey: string,
+  { released = false }: { readonly released?: boolean } = {},
+): ReadonlySet<TaskKind> {
   const family = rewardKey.split(':')[0] ?? rewardKey;
-  return new Set(settings.taskKinds[family] ?? settings.taskKinds['*'] ?? IN_ROUND_KINDS);
+  const own = settings.taskKinds[family];
+  const kinds = new Set(own ?? settings.taskKinds['*'] ?? IN_ROUND_KINDS);
+  if (released && !own) kinds.add('code');
+  return kinds;
 }
 
 export type ChallengeSettings = z.infer<typeof challengeSettingsSchema>;

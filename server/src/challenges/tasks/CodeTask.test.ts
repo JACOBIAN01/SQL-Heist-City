@@ -44,7 +44,7 @@ const program = (code: string) => ({ code: `n = int(input())\n${code}\n` });
 
 function setUp(template = doubling) {
   const repo = new InMemoryQuestionRepository();
-  repo.create(template, null);
+  const { id } = repo.create(template, null);
   const fake = new FakeCodeRunner(pretend);
   const runner = new WatchedCodeRunner(fake);
   let clock = 0;
@@ -57,13 +57,15 @@ function setUp(template = doubling) {
     now: () => (clock += 60_000), // past every cooldown and lockout
     codeRunner: runner,
   });
-  return { service, fake, runner };
+  // Open play leaves Python out (52.7): these questions come as a class gets them, released.
+  const ask = { player: 'p', rewardKey: 'heal:small', allowedQuestions: new Set([id]) };
+  return { service, fake, runner, ask };
 }
 
 async function issued(template = doubling) {
   const s = setUp(template);
   await s.runner.probe();
-  const r = await s.service.issue({ player: 'p', rewardKey: 'heal:small' });
+  const r = await s.service.issue(s.ask);
   if (!r.ok) throw new Error(r.reason);
   s.fake.requests.length = 0;
   return { ...s, challenge: r.challenge };
@@ -95,11 +97,20 @@ describe('grading programs (52.3)', () => {
     expect(sent).not.toContain('"50"');
   });
 
-  it('is not handed out while the runner is down', async () => {
-    const { service, fake, runner } = setUp();
-    fake.down = true;
+  it('is left out of open play: only a class that released it gets it (52.7)', async () => {
+    const { service, runner } = setUp();
     await runner.probe();
     expect(await service.issue({ player: 'p', rewardKey: 'heal:small' })).toMatchObject({
+      ok: false,
+      reason: 'no_questions',
+    });
+  });
+
+  it('is not handed out while the runner is down', async () => {
+    const { service, fake, runner, ask } = setUp();
+    fake.down = true;
+    await runner.probe();
+    expect(await service.issue(ask)).toMatchObject({
       ok: false,
       reason: 'no_questions',
     });
@@ -197,10 +208,10 @@ describe('grading programs (52.3)', () => {
       ...doubling,
       task: { ...doubling.task, solution: 'raise SystemExit(1)' },
     });
-    const { service, runner } = setUp(broken);
+    const { service, runner, ask } = setUp(broken);
     await runner.probe();
     // As for a broken SQL question: every draw is skipped, then the service gives up.
-    expect(await service.issue({ player: 'p', rewardKey: 'heal:small' })).toEqual({
+    expect(await service.issue(ask)).toEqual({
       ok: false,
       reason: 'unavailable',
     });
