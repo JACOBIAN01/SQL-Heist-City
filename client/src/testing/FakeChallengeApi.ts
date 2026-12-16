@@ -79,8 +79,8 @@ export class FakeChallengeApi implements ChallengeApi {
     return this.onRequest(rewardKey, target);
   }
 
-  run(id: string, sql: string): Promise<RunResult> {
-    this.calls.push({ method: 'run', args: [id, sql] });
+  run(id: string, sql: string, answer?: TaskAnswer): Promise<RunResult> {
+    this.calls.push({ method: 'run', args: answer ? [id, sql, answer] : [id, sql] });
     return this.onRun(id, sql);
   }
 

@@ -64,12 +64,13 @@ export class WebSocketChallengeApi implements ChallengeApi {
     return (reply as Extract<ChallengeServerMessage, { t: 'challenge' }>).result;
   }
 
-  async run(challengeId: string, sql: string) {
+  async run(challengeId: string, sql: string, answer?: TaskAnswer) {
     const reply = await this.call('challenge_preview', (ref) => ({
       t: 'challenge_run',
       ref,
       challengeId,
       sql,
+      ...(answer ? { answer } : {}),
     }));
     return (reply as Extract<ChallengeServerMessage, { t: 'challenge_preview' }>).result;
   }

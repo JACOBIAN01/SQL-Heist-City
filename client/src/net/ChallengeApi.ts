@@ -17,8 +17,9 @@ import type {
 // changes one composition root, not the panel.
 export interface ChallengeApi {
   request(rewardKey: string, target?: string): Promise<IssueResult>;
-  run(challengeId: string, sql: string): Promise<RunResult>;
-  /** `answer` carries the picks, blanks or write-up of a non-SQL task. */
+  /** `answer` carries a coding question's program (`answer.code`; `sql` is then empty). */
+  run(challengeId: string, sql: string, answer?: TaskAnswer): Promise<RunResult>;
+  /** `answer` carries the picks, blanks, write-up or program of a non-SQL task. */
   submit(challengeId: string, sql: string, answer?: TaskAnswer): Promise<SubmitResult>;
   /** Reveals hint `index` (in order). The first reveal is charged by the game; repeats are free. */
   hint(challengeId: string, index: number): Promise<HintResult>;
