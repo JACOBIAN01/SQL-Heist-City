@@ -138,8 +138,8 @@ Python 3.12.0 built in (`deploy/runner/Dockerfile`), so the pod needs no interne
   (`server/src/code/PistonRunner.sealed.test.ts`: no network, none of the runner's files, time,
   memory, output and process limits, many jobs at once), then on `main` publish it under the
   `newTag` in `deploy/k8s/runner/base/kustomization.yaml`. A tag is published once: change it to
-  ship a new runner. **After the first publish, make the package public** (GitHub → Packages →
-  sql-heist-city-runner → settings), as the app's image is, or the cluster cannot pull it.
+  ship a new runner. The package is public like the app's image (checked 2026-12-16: pulled with no
+  credentials), so the cluster needs no pull secret for it.
 - **Deployed with the game:** `deploy.sh` rolls out the runner first. If its rollout fails it goes back
   to its previous version and the game deploys anyway, with coding questions off. `RUNNER=0` leaves
   the runner alone. A push that changes both may deploy before the new runner image exists; the
