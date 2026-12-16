@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Starts the whole game for the browser tests: a fresh database with the real questions, the game
-// server, the admin service and the client, on their usual ports. Answers 200 on :5199 once all
+// server, the admin service and the client, on their usual ports, and a code runner (the one
+// CODE_RUNNER_URL names, else the local stand-in in python-runner.mjs). Answers 200 on :5199 once all
 // four are up (that is what Playwright waits for), and stops everything when it is stopped.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
@@ -34,8 +35,16 @@ await admin.query('DROP DATABASE IF EXISTS heist_e2e WITH (FORCE)');
 await admin.query('CREATE DATABASE heist_e2e');
 await admin.end();
 
+// Up before the game server, which asks the runner whether it can grade Python as it starts.
+let runner;
+if (!process.env.CODE_RUNNER_URL) {
+  const { startPythonRunner } = await import('./python-runner.mjs');
+  runner = await startPythonRunner();
+}
+
 const env = {
   ...process.env,
+  CODE_RUNNER_URL: process.env.CODE_RUNNER_URL ?? runner.url,
   DATABASE_URL: dbUrl.toString(),
   ADMIN_EMAIL: E2E_ADMIN.email,
   ADMIN_PASSWORD: E2E_ADMIN.password,
@@ -79,6 +88,7 @@ let stopping = false;
 function stop(code = 0) {
   stopping = true;
   for (const c of children) c.kill('SIGTERM');
+  runner?.close();
   setTimeout(() => process.exit(code), 500);
 }
 process.on('SIGTERM', () => stop());
