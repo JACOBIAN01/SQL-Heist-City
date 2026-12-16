@@ -16,6 +16,7 @@ import type {
   TaskContext,
 } from '@heist/server/challenges/tasks/TaskHandler';
 import type { CodeRunner } from '@heist/server/code/CodeRunner';
+import { renderCode } from '@heist/server/variants/render';
 
 export const DEFAULT_PREVIEW_SEEDS = ['preview-1', 'preview-2', 'preview-3'];
 /** Reference queries slower than this are flagged (docs/questions.md). */
@@ -44,17 +45,38 @@ export class QuestionTester {
     return this.runner !== undefined;
   }
 
-  /** `exampleSeeds`: how many of the seeds (the first ones) also get the players' worked example. */
+  /** Whether the runner answers right now (false when none is set up). */
+  async runnerAnswers(): Promise<boolean> {
+    return (await this.runner?.probe()) ?? false;
+  }
+
+  /** The same tester with no runner: coding questions are filled in but nothing is run. */
+  withoutRunner(): QuestionTester {
+    return new QuestionTester(this.variants, this.grader, this.now);
+  }
+
+  /**
+   * `exampleSeeds`: how many of the seeds (the first ones) also get the players' worked example.
+   * `programSeeds`: on how many a coding question's solution and starter are run against its
+   * tests (each is a run in the sandbox). For a coding question `studentSql` is a program.
+   */
   async test(
     template: QuestionTemplate,
     seeds = DEFAULT_PREVIEW_SEEDS,
     studentSql?: string,
     exampleSeeds = seeds.length,
+    programSeeds = seeds.length,
   ): Promise<PreviewReport> {
     const results: SeedPreview[] = [];
     const fingerprints: string[] = [];
     for (const [i, seed] of seeds.entries()) {
-      const preview = await this.testSeed(template, seed, studentSql, i < exampleSeeds);
+      const preview = await this.testSeed(
+        template,
+        seed,
+        studentSql,
+        i < exampleSeeds,
+        i < programSeeds,
+      );
       results.push(preview);
       if (preview.expected) fingerprints.push(JSON.stringify(preview.expected.rows));
     }
@@ -70,6 +92,7 @@ export class QuestionTester {
     seed: string,
     studentSql: string | undefined,
     withExample: boolean,
+    checkProgram: boolean,
   ): Promise<SeedPreview> {
     const started = this.now();
     let variant;
@@ -111,7 +134,9 @@ export class QuestionTester {
     }
     const runtimeMs = this.now() - started;
     const issues: PreviewIssue[] = runtimeMs > SLOW_MS ? ['slow'] : [];
-    const given = await this.givenQueryPasses(ctx, prepared);
+    const given =
+      (await this.givenQueryPasses(ctx, prepared)) ??
+      (checkProgram ? await this.programProblem(ctx, prepared) : null);
     if (given) return { ...base, runtimeMs, issues: ['error'], error: given };
     const example =
       withExample && prepared.hasExample ? await this.example(template, seed) : undefined;
@@ -124,7 +149,13 @@ export class QuestionTester {
       issues,
     };
     if (studentSql === undefined) return preview;
-    const grade = await handler.grade(ctx, prepared, { sql: studentSql });
+    const grade = await handler.grade(
+      ctx,
+      prepared,
+      template.task.kind === 'code'
+        ? { sql: '', answer: { code: studentSql } }
+        : { sql: studentSql },
+    );
     return {
       ...preview,
       student: {
@@ -139,6 +170,27 @@ export class QuestionTester {
         ...('feedback' in grade ? { feedback: grade.feedback } : {}),
       },
     };
+  }
+
+  /**
+   * A coding question's solution must pass every one of its tests (outputs written by hand
+   * included), and its starter must not: otherwise students have nothing to do. Needs a runner.
+   */
+  private async programProblem(ctx: TaskContext, prepared: PreparedTask): Promise<string | null> {
+    const task = ctx.template.task;
+    if (task.kind !== 'code' || !ctx.runner) return null;
+    const handler = taskHandler('code');
+    const run = (code: string) =>
+      handler.grade(ctx, prepared, {
+        sql: '',
+        answer: { code: renderCode(code, ctx.variant.params) },
+      });
+    const own = await run(task.solution);
+    if (own.status !== 'correct')
+      return `the solution does not pass its own tests: ${'feedback' in own ? own.feedback.message : own.status === 'unavailable' ? own.reason : own.status}`;
+    if (task.starter.trim() && (await run(task.starter)).status === 'correct')
+      return 'the starter code already passes every test: students would have nothing to do';
+    return null;
   }
 
   /** A fix or faster task whose given query already passes asks nothing: say so. */

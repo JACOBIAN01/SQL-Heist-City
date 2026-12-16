@@ -22,6 +22,11 @@ export function questionRoutes(
   const router = Router();
   router.use('/questions', requireLogin);
 
+  // Whether coding questions can be checked: the editor says so when they cannot.
+  router.get('/questions/code-runner', async (_req, res) => {
+    res.json({ configured: tester.runsCode, available: await tester.runnerAnswers() });
+  });
+
   // Registered before /questions/:id so "export" isn't read as an id.
   router.get('/questions/export', async (req, res) => {
     const { format } = parse(

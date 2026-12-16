@@ -1,3 +1,4 @@
+import type { CodeRunner } from '@heist/server/code/CodeRunner';
 import { DEFAULT_RATE_LIMITS } from '@heist/shared';
 import type { Role } from '@heist/shared';
 import { ScryptPasswordHasher } from '../auth/PasswordHasher';
@@ -24,6 +25,8 @@ export async function startAdmin(
     rateLimits?: AdminConfig['rateLimits'];
     trustProxy?: boolean;
     gameControl?: GameControl;
+    /** Runs coding questions' solutions on save (a fake in tests). */
+    codeRunner?: CodeRunner;
   } = {},
 ) {
   const fresh = options.pg ? undefined : await freshPg();
@@ -51,6 +54,7 @@ export async function startAdmin(
       sandbox: new InProcessSandboxRunner(),
       ...(options.now ? { now: options.now } : {}),
       ...(options.gameControl ? { gameControl: options.gameControl } : {}),
+      ...(options.codeRunner ? { codeRunner: options.codeRunner } : {}),
     },
   );
   const client = await startTestServer(admin.app);

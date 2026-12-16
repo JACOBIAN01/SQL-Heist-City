@@ -9,6 +9,8 @@ export interface ContentRules {
   /** Seeds (of `seeds`) whose worked example must have rows. */
   readonly exampleSeeds: number;
   readonly slowMs: number;
+  /** Seeds on which a coding question's solution and starter are run against its tests. */
+  readonly programSeeds?: number;
 }
 
 export const CONTENT_RULES: ContentRules = {
@@ -18,6 +20,7 @@ export const CONTENT_RULES: ContentRules = {
   exampleSeeds: 10,
   /** A reference query slower than this on any seed is reported. */
   slowMs: 200,
+  programSeeds: 10,
 };
 
 export interface ContentProblem {
@@ -87,7 +90,13 @@ export class ContentValidator {
         if (seenIn) report('error', `duplicate slug (also in ${seenIn})`);
         slugs.set(q.slug, file.name);
 
-        const result = await this.tester.test(q, seeds, undefined, this.rules.exampleSeeds);
+        const result = await this.tester.test(
+          q,
+          seeds,
+          undefined,
+          this.rules.exampleSeeds,
+          this.rules.programSeeds ?? 10,
+        );
         const code = q.task.kind === 'code';
         if (code && !this.tester.runsCode)
           report(

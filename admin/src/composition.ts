@@ -24,6 +24,8 @@ import { QuestionAdminService } from './questions/QuestionAdminService';
 import { questionRoutes } from './questions/routes';
 import { QuestionTester } from './questions/QuestionTester';
 import { SandboxTemplateValidator } from './questions/TemplateValidator';
+import type { CodeRunner } from '@heist/server/code/CodeRunner';
+import { codeRunnerFromEnv } from '@heist/server/code/PistonRunner';
 import { QuestionImportService } from './questions/io/QuestionImportService';
 import { SettingsService } from './config/SettingsService';
 import { configRoutes } from './config/routes';
@@ -90,6 +92,8 @@ export interface AdminOverrides {
   readonly sandbox?: SandboxRunner;
   /** How the admin reaches the running game (live class controls); production builds an HTTP one. */
   readonly gameControl?: GameControl;
+  /** Runs coding questions' solutions on save (default: the one CODE_RUNNER_URL names, else none). */
+  readonly codeRunner?: CodeRunner;
 }
 
 export interface Admin {
@@ -136,7 +140,12 @@ export function buildAdmin(
     : undefined;
   reload?.attach(events);
   const sandbox = overrides.sandbox ?? new WorkerSandboxRunner({ size: 2 });
-  const tester = new QuestionTester(new VariantBuilder(builtInDatasets), new Grader(sandbox));
+  const tester = new QuestionTester(
+    new VariantBuilder(builtInDatasets),
+    new Grader(sandbox),
+    undefined,
+    overrides.codeRunner ?? codeRunnerFromEnv(),
+  );
   const validator = new SandboxTemplateValidator(tester);
   const questions = new QuestionAdminService(stores.questions, events, validator);
   const io = new QuestionImportService(questions, validator);
