@@ -1,0 +1,99 @@
+name: Code runner
+
+# The sealed code runner image (Phase 52.8): deploy/runner/Dockerfile, Piston with Python inside.
+#   Pull request or push that touches it: build it, start it privileged as the cluster runs it,
+#   and run the isolation tests against it (server/src/code/PistonRunner.sealed.test.ts).
+#   Push to main: then publish it as ghcr.io/<owner>/<repo>-runner:<tag>, where the tag is the
+#   newTag in deploy/k8s/runner/base/kustomization.yaml. A tag already published is left as it is:
+#   change the tag to publish a new runner.
+# Rebuilt only when the runner changes, not on every commit (the image is large and changes rarely).
+on:
+  push:
+    branches: [main]
+    paths:
+      - deploy/runner/**
+      - deploy/k8s/runner/base/kustomization.yaml
+      - server/src/code/**
+      - .github/workflows/runner.yml
+  pull_request:
+    paths:
+      - deploy/runner/**
+      - deploy/k8s/runner/base/kustomization.yaml
+      - server/src/code/**
+      - .github/workflows/runner.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  runner:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Image name and tag (GHCR wants lower case)
+        id: name
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}-runner" >> "$GITHUB_OUTPUT"
+          tag=$(sed -n 's/^ *newTag: *//p' deploy/k8s/runner/base/kustomization.yaml)
+          [[ $tag =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "bad runner tag: $tag"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - name: Build (amd64, the only platform Piston publishes)
+        uses: docker/build-push-action@v6
+        with:
+          context: deploy/runner
+          platforms: linux/amd64
+          load: true
+          tags: runner/sql-heist-city-runner:ci
+          cache-from: type=gha,scope=runner
+          cache-to: type=gha,mode=max,scope=runner
+      # As the cluster runs it: privileged, nothing else. Python must already be there.
+      - name: Start it
+        run: |
+          docker run -d --name runner --privileged -p 127.0.0.1:2000:2000 runner/sql-heist-city-runner:ci
+          for _ in $(seq 60); do
+            curl -fsS http://127.0.0.1:2000/api/v2/runtimes > runtimes.json 2>/dev/null && break
+            sleep 2
+          done
+          cat runtimes.json
+          jq -e 'any(.[]; .language == "python" and .version == "3.12.0")' runtimes.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Isolation tests against the real runner
+        env:
+          SEALED_RUNNER_URL: http://127.0.0.1:2000
+        run: npx vitest run --project server src/code/PistonRunner.sealed.test.ts
+      - name: Runner log
+        if: always()
+        run: docker logs runner 2>&1 | tail -n 100
+      - uses: docker/login-action@v3
+        if: env.PUBLISH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish (a tag not yet published)
+        if: env.PUBLISH == 'true'
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}
+          TAG: ${{ steps.name.outputs.tag }}
+        run: |
+          if docker manifest inspect "$IMAGE:$TAG" > /dev/null 2>&1; then
+            echo "::notice::$IMAGE:$TAG is already published; change newTag to publish a new runner."
+            exit 0
+          fi
+          docker tag runner/sql-heist-city-runner:ci "$IMAGE:$TAG"
+          docker push "$IMAGE:$TAG"
