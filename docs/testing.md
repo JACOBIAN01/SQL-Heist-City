@@ -10,10 +10,11 @@ How we know the game works, who looks at what, and when a build may go out. (Pha
 | Contract | Vitest | every `RewardStrategy`/`DataGenerator`/`Weapon`/store implementation passes the same suite (Liskov); the PostgreSQL stores pass the same suite as the in-memory ones | every push |
 | Integration | Vitest + in-process server | challenge flow, admin→reload→server, WS join/input/snapshot, privacy export/erase | every push |
 | Structural accessibility | Vitest + axe-core | SQL pop-up, menu, HUD, settings panel, touch controls | every push |
-| Browser (e2e) | Playwright (`npm run e2e`) | the real game, admin and client on a fresh database: sign in, settings, tutorial heal, wrong answer, settings in a match | every merge (CI) |
+| Browser (e2e) | Playwright (`npm run e2e`) | the real game, admin and client on a fresh database: sign in, settings, tutorial heal, wrong answer, settings in a match, a Python question solved in a class for a gun | every merge (CI) |
 | Question QA | `questions:validate` | each reference × 100 seeds | every push |
 | Coding content | Vitest + local `python3` (`codeContent.test.ts`) | each shipped Python solution passes and each starter fails, on 5 students, through `run_tests.py` with `LocalPythonRunner` (test-only: no sandbox) until Piston is in CI | every push, skipped without `python3` |
 | Load | `load:bots` / `capacity` / `soak` | 60/100/200 bots; tick ms, bytes/s, garbage | nightly and per release |
+| Python load | `codeLoad.test.ts` / `load:bots -- --code <url>` | 100 students submitting Python beside 100 bots: tick p95 < 15 ms, every Run and Submit within 3 s (docs/backend.md) | the runner job in CI, against the real runner |
 | Fuzz | `fuzz:sql` | SQL sandbox | nightly (10 000 iterations) |
 | Performance | scripted fly-through, `size` | fps, draw calls, triangles, first-load size | bundle size every push; the rest per release |
 | Real devices | by hand, `docs/performance.md` | low-end Chromebooks, gamepad, touch screen | per release (needs devices, #9) |
@@ -55,6 +56,8 @@ Blocks `DROP`, `ATTACH`, `PRAGMA`, multi-statement, `load_extension`; kills infi
 
 ## Browser tests (Phase 23.2)
 `npm run e2e` starts `e2e/stack.mjs`: a fresh SQLite file in `data/e2e/` seeded with the real questions, the game server, the admin service and the client, on the usual ports (stop your own dev servers first). Specs live in `e2e/*.spec.ts`. Headless Chromium uses SwiftShader, so these check behaviour, not frame rate. The tests found a real bug on their first run (the settings panel sat under the menu).
+
+The stack also starts a code runner (Phase 52.9): the one `CODE_RUNNER_URL` names, or `e2e/python-runner.mjs`, a stand-in that answers Piston's two calls and runs the job with the machine's `python3`. It is not a sandbox: it listens on 127.0.0.1 and only the tests' own programs reach it. `code.spec.ts` solves a Python question in a class for a gun (a student starts at full health, and a heal is refused then); `server/src/heist/PythonHeal.test.ts` heals a hurt student in a class match with a Python question, on the machine's `python3` in every test run and on the real runner in the runner job.
 
 ## Rules
 - Tests in the same commit as the code. Fakes via DI (`FakeClock`, `FakeRng`, `InMemoryQuestionRepository`, `FakeTransport`).
