@@ -53,12 +53,16 @@ export interface BenchResult {
   readonly gcTicks: number;
 }
 
-/**
- * Runs a whole match in-process with scripted bots and measures the server's
- * per-tick cost without any network noise. This is the number that has to stay
- * under 15 ms at 100 players (docs/backend.md).
- */
-export function runHeadlessBench(options: BenchOptions): BenchResult {
+export interface BotMatch {
+  readonly match: Match;
+  readonly settings: MatchSettings;
+  readonly connections: readonly CountingConnection[];
+  /** Hands every bot its next tick of input; call once before each `match.step()`. */
+  feed(): void;
+}
+
+/** A match full of scripted bots that wander and shoot, ready to be stepped. */
+export function startBotMatch(options: BenchOptions): BotMatch {
   const settings: MatchSettings = {
     ...DEFAULT_MATCH_SETTINGS,
     maxPlayers: Math.max(options.players, 1),
@@ -97,6 +101,16 @@ export function runHeadlessBench(options: BenchOptions): BenchResult {
       match.receiveInput(ids[b] as number, batch);
     }
   };
+  return { match, settings, connections, feed };
+}
+
+/**
+ * Runs a whole match in-process with scripted bots and measures the server's
+ * per-tick cost without any network noise. This is the number that has to stay
+ * under 15 ms at 100 players (docs/backend.md).
+ */
+export function runHeadlessBench(options: BenchOptions): BenchResult {
+  const { match, settings, connections, feed } = startBotMatch(options);
 
   const warmup = Math.round((options.warmupSeconds ?? 2) * settings.tickRate);
   for (let t = 0; t < warmup; t++) {
