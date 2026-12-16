@@ -373,6 +373,36 @@
       "title": "CREATE TABLE: a new table",
       "nudge": "List each column with its type, or build the table from a query with AS SELECT.",
       "body_md": "`CREATE TABLE totals (branch TEXT, total INTEGER);` makes an empty table to INSERT into. `CREATE TABLE vip AS SELECT id, owner FROM accounts WHERE balance > 10000;` makes it and fills it in one step."
+    },
+    {
+      "topic": "python-strings",
+      "title": "Python strings",
+      "nudge": "Read the line with input(), then change it with string methods or a loop over its letters.",
+      "body_md": "`input()` gives one line as a string. Useful methods: `s.upper()`, `s.lower()`, `s.count(\"a\")`, `s.replace(\" \", \"\")`, `s.split()`. `s[::-1]` is the string backwards. A loop `for ch in s:` visits each letter; `ord(ch)` turns a letter into a number and `chr(n)` turns it back. Join pieces with `\"\".join(parts)`."
+    },
+    {
+      "topic": "python-lists",
+      "title": "Python lists",
+      "nudge": "Turn the line into a list of numbers, then walk it once with a loop.",
+      "body_md": "`[int(x) for x in input().split()]` reads a line of numbers into a list. `sum(nums)`, `max(nums)`, `len(nums)` and `nums.index(v)` answer common questions. To keep some items: `[x for x in nums if x > 10]`. To track something while walking the list, keep a variable (a running total or the best so far) and update it in the loop."
+    },
+    {
+      "topic": "python-dicts",
+      "title": "Python dictionaries",
+      "nudge": "Use a dictionary to look things up by name, or to count and total by key.",
+      "body_md": "A dictionary maps keys to values: `balance[\"101\"] = 500`. `d.get(key, 0)` gives a default when the key is missing, so counting is `counts[k] = counts.get(k, 0) + 1`. Loop over pairs with `for k, v in d.items():`; they come in the order they were added. `d.setdefault(k, []).append(x)` builds a list per key."
+    },
+    {
+      "topic": "python-sorting",
+      "title": "Sorting and searching in Python",
+      "nudge": "Sort with a key that says what to compare, and search a sorted list with bisect.",
+      "body_md": "`sorted(items)` returns a sorted copy; `items.sort()` sorts in place. A key picks what to compare: `sorted(items, key=lambda it: (-it[0], it[1]))` sorts by the first field, largest first, then by the second. After sorting, neighbours are closest. In a sorted list, `bisect_left(nums, x)` (from `bisect`) finds where `x` is or would go, without scanning."
+    },
+    {
+      "topic": "python-recursion",
+      "title": "Recursion in Python",
+      "nudge": "Write a function that solves a smaller version of the problem by calling itself, with a case that stops.",
+      "body_md": "A recursive function has a base case that answers directly (an empty list, zero steps left) and a step that calls itself on something smaller. For nested lists, call the function again for each inner list. To try every choice, call once with an item taken and once without. If the same calls repeat, remember answers with `@functools.lru_cache` or a dictionary."
     }
   ]
 }

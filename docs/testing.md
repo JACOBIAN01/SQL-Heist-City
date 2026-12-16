@@ -12,6 +12,7 @@ How we know the game works, who looks at what, and when a build may go out. (Pha
 | Structural accessibility | Vitest + axe-core | SQL pop-up, menu, HUD, settings panel, touch controls | every push |
 | Browser (e2e) | Playwright (`npm run e2e`) | the real game, admin and client on a fresh database: sign in, settings, tutorial heal, wrong answer, settings in a match | every merge (CI) |
 | Question QA | `questions:validate` | each reference × 100 seeds | every push |
+| Coding content | Vitest + local `python3` (`codeContent.test.ts`) | each shipped Python solution passes and each starter fails, on 5 students, through `run_tests.py` with `LocalPythonRunner` (test-only: no sandbox) until Piston is in CI | every push, skipped without `python3` |
 | Load | `load:bots` / `capacity` / `soak` | 60/100/200 bots; tick ms, bytes/s, garbage | nightly and per release |
 | Fuzz | `fuzz:sql` | SQL sandbox | nightly (10 000 iterations) |
 | Performance | scripted fly-through, `size` | fps, draw calls, triangles, first-load size | bundle size every push; the rest per release |
