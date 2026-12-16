@@ -283,6 +283,10 @@ function TaskKindsTable({
   return (
     <fieldset>
       <legend>Kinds of task per reward (* = any other reward)</legend>
+      <p className="hint">
+        <code>code</code> is a Python program. It is off by default, so open play asks SQL only; a
+        class still gets the Python questions its teacher releases.
+      </p>
       <table className="table">
         <thead>
           <tr>
