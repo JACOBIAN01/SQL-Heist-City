@@ -1,8 +1,10 @@
 import type { Texture } from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
 import {
+  Break,
   Fn,
   If,
+  Loop,
   cameraProjectionMatrix,
   cameraViewMatrix,
   float,
@@ -66,22 +68,24 @@ export const mirrored = (seen: Seen, motion: Node<'vec2'>) =>
       const near = float(0).toVar();
       const far = float(0).toVar();
       const hit = float(0).toVar();
-      for (let i = 0; i < STEPS; i++)
-        If(hit.lessThan(0.5), () => {
-          near.assign(far);
-          const share = noise.mul(0.9).add(0.1).add(i).div(STEPS);
-          far.assign(share.mul(share).mul(longest));
-          const depth = behind(far).toVar();
-          const thick = far.sub(near).mul(THICKNESS).add(0.15);
-          hit.assign(depth.greaterThan(0.02).and(depth.lessThan(thick)).select(1, 0));
+      Loop(STEPS, ({ i }) => {
+        near.assign(far);
+        const share = noise.mul(0.9).add(0.1).add(float(i)).div(STEPS).toVar();
+        far.assign(share.mul(share).mul(longest));
+        const depth = behind(far).toVar();
+        const thick = far.sub(near).mul(THICKNESS).add(0.15);
+        If(depth.greaterThan(0.02).and(depth.lessThan(thick)), () => {
+          hit.assign(1);
+          Break();
         });
+      });
       If(hit.greaterThan(0.5), () => {
-        for (let i = 0; i < REFINES; i++) {
+        Loop(REFINES, () => {
           const middle = near.add(far).mul(0.5).toVar();
           const past = behind(middle).greaterThan(0);
           near.assign(past.select(near, middle));
           far.assign(past.select(middle, far));
-        }
+        });
         const at = onScreen(far).toVar();
         // Fades at the picture's edge, with roughness, and near the end of its reach.
         const edge = at.x.min(at.y).min(at.x.oneMinus()).min(at.y.oneMinus());
