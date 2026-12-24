@@ -1,10 +1,10 @@
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import type { NightGlow } from '../render/bakedColourMaterial';
 import { uniform } from 'three/tsl';
-import type { Object3D } from 'three';
+import type { Mesh, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { VehicleKind } from '@heist/shared';
-import { CarModel, createCarMaterial } from './CarModel';
+import { CarModel, createCarMaterial, plain } from './CarModel';
 import { MOTORBIKE, motorbikeTemplate } from './motorbike';
 
 /** Which driving spec each car model uses (art → gameplay kind; the numbers live in VehicleSettings). */
@@ -33,6 +33,11 @@ export interface CarAssets {
 
 /** Wraps loaded car templates (the children of the cars.glb scene) as a factory. Exported for tests. */
 export function carAssetsFrom(scene: Object3D): CarAssets {
+  // Once for every car that is drawn from it, driving or parked.
+  scene.traverse((node) => {
+    const mesh = node as Mesh;
+    if (mesh.isMesh) mesh.geometry = plain(mesh.geometry);
+  });
   const templates = new Map(scene.children.map((c) => [c.name, c] as const));
   const nightGlow = uniform(0);
   const material = createCarMaterial(nightGlow);

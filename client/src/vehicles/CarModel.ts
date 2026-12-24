@@ -29,19 +29,18 @@ export function createCarMaterial(nightGlow: NightGlow): MeshStandardNodeMateria
 }
 
 /**
- * A copy with fresh, plain attributes: loaded attributes can differ in
- * internal details (interleaving, GPU type) that stop geometries merging.
+ * A copy with fresh attributes, all plain numbers: loaded attributes can differ in internal
+ * details (interleaving, GPU type) that stop geometries merging, and WebGPU has no single bytes,
+ * which is how the file stores what glows.
  */
-function plain(source: BufferGeometry): BufferGeometry {
+export function plain(source: BufferGeometry): BufferGeometry {
   const out = new BufferGeometry();
   for (const [name, attr] of Object.entries(source.attributes)) {
     const a = attr as BufferAttribute;
-    const array = new (a.array.constructor as new (n: number) => Float32Array | Uint8Array)(
-      a.count * a.itemSize,
-    );
+    const array = new Float32Array(a.count * a.itemSize);
     for (let i = 0; i < a.count; i++)
       for (let c = 0; c < a.itemSize; c++) array[i * a.itemSize + c] = a.getComponent(i, c);
-    out.setAttribute(name, new BufferAttribute(array, a.itemSize, a.normalized));
+    out.setAttribute(name, new BufferAttribute(array, a.itemSize));
   }
   if (source.index) out.setIndex(Array.from(source.index.array as ArrayLike<number>));
   return out;
@@ -105,7 +104,7 @@ function mergedGeometry(template: Object3D): BufferGeometry {
   template.traverse((n) => {
     const mesh = n as Mesh;
     if (!mesh.isMesh) return;
-    parts.push(plain(mesh.geometry).applyMatrix4(inverse.clone().multiply(mesh.matrixWorld)));
+    parts.push(mesh.geometry.clone().applyMatrix4(inverse.clone().multiply(mesh.matrixWorld)));
   });
   merged = mergeGeometries(parts) ?? new BufferGeometry();
   stillGeometry.set(template, merged);

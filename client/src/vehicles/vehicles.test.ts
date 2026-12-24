@@ -2,7 +2,8 @@ import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Mesh, Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, type Mesh, type Object3D } from 'three';
+import { plain } from './CarModel';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CAR_KIND, carAssetsFrom, type CarAssets } from './carAssets';
 import { followAngle } from './PredictedVehicle';
@@ -25,6 +26,17 @@ describe('the car file', () => {
     };
     expect(manifest.cars.every((c) => c.tris < 4000)).toBe(true);
     expect(readFileSync(`${dir}cars.glb`).byteLength).toBeLessThan(512 * 1024);
+  });
+
+  it('has only data every graphics chip reads', () => {
+    // WebGPU has no single bytes: cars that moved were not drawn at all.
+    for (const car of cars.templates.values())
+      car.traverse((n) => {
+        const mesh = n as Mesh;
+        if (!mesh.isMesh) return;
+        for (const a of Object.values(mesh.geometry.attributes))
+          expect(a.array).toBeInstanceOf(Float32Array);
+      });
   });
 
   it('has a body and three wheels per car, wheels pivoting at their axles', () => {
@@ -137,5 +149,15 @@ describe('a parked car', () => {
     expect((visibleMeshes[0]?.geometry.index?.count ?? 0) / 3).toBe(tris);
     car.pose({ y: 0, x: 0, z: -1, yaw: 0, steer: 0 }, 1);
     expect(car.isMoving).toBe(true);
+  });
+});
+
+describe('plain', () => {
+  it('copies what a byte stands for into plain numbers, which every graphics chip reads', () => {
+    const from = new BufferGeometry();
+    from.setAttribute('_glow', new BufferAttribute(new Uint8Array([0, 255]), 1, true));
+    const { _glow: glow } = plain(from).attributes;
+    expect(glow?.array).toBeInstanceOf(Float32Array);
+    expect([glow?.getX(0), glow?.getX(1)]).toEqual([0, 1]);
   });
 });
