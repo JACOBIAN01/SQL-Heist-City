@@ -19,6 +19,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { HelicoptersMessage } from '@heist/shared';
 import { createBakedColourMaterial } from '../render/bakedColourMaterial';
 import { part } from '../render/bakedPart';
+import { SkyWay } from './SkyWay';
 
 type Report = HelicoptersMessage['list'][number];
 
@@ -41,6 +42,8 @@ interface Flying {
 /** Police helicopters (44.5), from simple shapes in code, each with a light on the ground it searches. */
 export class Helicopters {
   private readonly flying = new Map<number, Flying>();
+  /** Leads them round the towers, once those are known. */
+  way = new SkyWay();
   private readonly nightGlow = uniform(1);
   private readonly paint: Material;
   private readonly light: MeshBasicMaterial;
@@ -64,7 +67,7 @@ export class Helicopters {
     spot: new CircleGeometry(BEAM_RADIUS, 24).rotateX(-Math.PI / 2),
   };
   private readonly down = new Vector3(0, -1, 0);
-  private readonly way = new Vector3();
+  private readonly ray = new Vector3();
   private readonly search: StreetLight = {
     ...ALL_ROUND,
     x: 0,
@@ -126,24 +129,23 @@ export class Helicopters {
     const t = Math.min(1, CATCH_UP * dtSeconds);
     for (const f of this.flying.values()) {
       const { report: r, root, look } = f;
-      const dx = r.x - root.position.x;
-      const dz = r.z - root.position.z;
-      root.position.x += dx * t;
-      root.position.z += dz * t;
+      const [x, z] = [root.position.x, root.position.z];
+      this.way.move(root.position, r.x, r.z, t);
+      const ahead = Math.hypot(root.position.x - x, root.position.z - z) / (t || 1);
       look.x += (r.lookX - look.x) * t;
       look.z += (r.lookZ - look.z) * t;
       // Nose toward what it looks at, tipped forward while it flies.
       root.rotation.set(
-        -Math.min(0.25, Math.hypot(dx, dz) * 0.04),
+        -Math.min(0.25, ahead * 0.04),
         Math.atan2(root.position.x - look.x, root.position.z - look.z),
         0,
         'YXZ',
       );
       f.rotor.rotation.y += ROTOR_SPEED * dtSeconds;
       f.beam.position.copy(root.position).y -= 1;
-      this.way.subVectors(look, f.beam.position);
-      const length = this.way.length() || 1;
-      f.beam.quaternion.setFromUnitVectors(this.down, this.way.divideScalar(length));
+      this.ray.subVectors(look, f.beam.position);
+      const length = this.ray.length() || 1;
+      f.beam.quaternion.setFromUnitVectors(this.down, this.ray.divideScalar(length));
       f.beam.scale.set(BEAM_RADIUS, length, BEAM_RADIUS);
       f.spot.position.copy(look);
     }
@@ -155,8 +157,8 @@ export class Helicopters {
       const { x, y, z } = f.beam.position;
       const length = f.beam.scale.y || 1;
       const { search } = this;
-      this.way.subVectors(f.look, f.beam.position).divideScalar(length);
-      Object.assign(search, { x, y, z, dx: this.way.x, dy: this.way.y, dz: this.way.z });
+      this.ray.subVectors(f.look, f.beam.position).divideScalar(length);
+      Object.assign(search, { x, y, z, dx: this.ray.x, dy: this.ray.y, dz: this.ray.z });
       search.reach = length * 1.6;
       // As wide at the ground as the beam that is drawn.
       search.edge = length / Math.hypot(length, BEAM_RADIUS * 1.15);
