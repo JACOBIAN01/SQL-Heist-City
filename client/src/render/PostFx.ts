@@ -9,6 +9,8 @@ import {
 import { mrt, output, pass, vec4, velocity } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { NearLight } from './NearLight';
+import { SunRays } from './SunRays';
+import type { SunShadows } from './SunShadows';
 import { skyEnvironment, type Lit } from './skyLight';
 import { taau } from 'three/examples/jsm/tsl/display/TAAUNode.js';
 
@@ -46,6 +48,8 @@ export class PostFx {
     private readonly camera: PerspectiveCamera,
     /** Without them the scene goes straight to the screen. */
     effects: boolean,
+    /** The sun's shadows, for its rays in the air. */
+    shadows?: SunShadows,
   ) {
     if (!effects) return;
     this.scenePass = pass(scene, camera, { samples: 0 });
@@ -69,7 +73,9 @@ export class PostFx {
     ).getTextureNode();
     this.glow = bloom(sharp, BLOOM_DAY, BLOOM_RADIUS, BLOOM_THRESHOLD);
     this.glow.setResolutionScale(BLOOM_SCALE);
-    this.pipeline = new RenderPipeline(renderer, sharp.add(this.glow));
+    const picture = sharp.add(this.glow) as unknown as Node<'vec4'>;
+    const rays = shadows && new SunRays(this.scenePass, camera, shadows);
+    this.pipeline = new RenderPipeline(renderer, rays ? rays.over(picture) : picture);
   }
 
   get effects(): boolean {

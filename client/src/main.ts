@@ -293,7 +293,7 @@ const camera = new PerspectiveCamera(BASE_FOV, 1, 0.1, 1200);
 // With a question open the street is centred in what is left of the window (45.2).
 const viewAside = new ViewAside(camera, document.documentElement);
 const aimView = new AimView(BASE_FOV);
-const postFx = new PostFx(renderer, scene, camera, effects);
+const postFx = new PostFx(renderer, scene, camera, effects, lighting.shadows);
 /** Fewer pixels while frames run long, more when they do not. */
 const sharpness = new SharpnessControl();
 /** The player's fixed picture quality; none means automatic. */

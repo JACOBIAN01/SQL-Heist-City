@@ -17,6 +17,7 @@ export const CAMERA_SPOTS: readonly CameraSpot[] = [
   { name: 'street', at: [-32, 20, 0, 0], hour: 11, weather: 'clear' },
   { name: 'junction', at: [-104, 99.5, 0.2, -1.2], hour: 16, weather: 'clear' },
   { name: 'golden', at: [-32, 20, 0, 0], hour: 17.5, weather: 'clear' },
+  { name: 'lowsun', at: [-20, 92, 0, 1.8], hour: 17, weather: 'clear' },
   { name: 'night', at: [-96, 60, 0, 0.4], hour: 22, weather: 'clear' },
   { name: 'storm', at: [-32, 60, 0, 0.3], hour: 14, weather: 'storm' },
   { name: 'wetnight', at: [-32, 60, 0, 0.3], hour: 22, weather: 'rain' },

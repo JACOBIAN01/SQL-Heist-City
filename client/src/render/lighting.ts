@@ -24,6 +24,7 @@ type Shadowed = DirectionalLightShadow & { shadowNode: Node };
 export interface Lighting {
   readonly sun: DirectionalLight;
   readonly sky: SkyDome;
+  readonly shadows: SunShadows;
   /** The state last applied (for HUD clocks and tests). */
   readonly state: SkyState;
   /** Keeps the shadows around the player. */
@@ -57,6 +58,7 @@ export function addLighting(scene: Scene): Lighting {
   const lighting: Lighting = {
     sun,
     sky,
+    shadows,
     get state() {
       return state;
     },
