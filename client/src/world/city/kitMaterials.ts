@@ -2,21 +2,20 @@ import { obeyBlackout } from '../../render/blackout';
 import {
   DataArrayTexture,
   LinearMipmapLinearFilter,
-  MeshStandardMaterial,
   RepeatWrapping,
   SRGBColorSpace,
-  Vector4,
   type Texture,
-  type WebGLProgramParametersWithUniforms,
 } from 'three';
+import { MeshStandardNodeMaterial, type Node, type UniformNode } from 'three/webgpu';
+import { attribute, bool, float, texture as sample, uniform, uv, varying } from 'three/tsl';
 
 export interface KitMaterials {
   /** Every opaque piece: one texture array, the layer chosen per vertex. */
-  readonly opaque: MeshStandardMaterial;
+  readonly opaque: MeshStandardNodeMaterial;
   /** How strongly lit windows glow: 0 by day, 1 at night (see setNightGlow). */
-  readonly nightGlow: { value: number };
-  /** Road markings: cut out by alpha, drawn just above the asphalt. */
-  readonly decal: MeshStandardMaterial;
+  readonly nightGlow: UniformNode<'float', number>;
+  /** Road markings: see-through between the paint, drawn just above the asphalt. */
+  readonly decal: MeshStandardNodeMaterial;
 }
 
 /**
@@ -55,17 +54,19 @@ export function createKitMaterials(
   decals: Texture,
   litLayers: readonly number[] = [],
 ): KitMaterials {
-  const opaque = new MeshStandardMaterial({ name: 'kit', roughness: 0.85, metalness: 0 });
-  const nightGlow = { value: 0 };
+  const opaque = new MeshStandardNodeMaterial({ name: 'kit', roughness: 0.85, metalness: 0 });
+  const nightGlow = uniform(0);
   applyLayerSampling(opaque, layers, litLayers, nightGlow);
   obeyBlackout(opaque);
   decals.colorSpace = SRGBColorSpace;
   decals.flipY = false; // glTF UV convention
   decals.wrapS = decals.wrapT = RepeatWrapping;
-  const decal = new MeshStandardMaterial({
+  const decal = new MeshStandardNodeMaterial({
     name: 'decal',
     map: decals,
-    alphaTest: 0.5,
+    // Blended, not cut out: far away a line grows faint instead of breaking into dots.
+    transparent: true,
+    depthWrite: false,
     roughness: 0.9,
     metalness: 0,
     // Markings sit 2 cm over the road; the offset keeps them from flickering far away.
@@ -81,57 +82,20 @@ export function setNightGlow(materials: KitMaterials, night: number): void {
   materials.nightGlow.value = Math.min(1, Math.max(0, night));
 }
 
-/** Up to this many layers can glow at night (the lit fake interiors). */
-const MAX_LIT_LAYERS = 4;
-
 /**
- * Shader hook: sample the texture array at (uv, layer) instead of a plain map,
- * and let the lit-interior layers glow by `nightGlow`. Exported for tests.
+ * Samples the texture array at (uv, layer) instead of a plain map, and lets the lit-interior layers
+ * glow by `nightGlow`.
  */
-export function applyLayerSampling(
-  material: MeshStandardMaterial,
+function applyLayerSampling(
+  material: MeshStandardNodeMaterial,
   layers: DataArrayTexture,
-  litLayers: readonly number[] = [],
-  nightGlow: { value: number } = { value: 0 },
+  litLayers: readonly number[],
+  nightGlow: UniformNode<'float', number>,
 ): void {
-  if (litLayers.length > MAX_LIT_LAYERS) throw new Error(`at most ${MAX_LIT_LAYERS} lit layers`);
-  // Unused slots hold −1, which no layer index equals.
-  const lit = [...litLayers, -1, -1, -1, -1].slice(0, MAX_LIT_LAYERS);
-  const uniforms = {
-    uKitLayers: { value: layers },
-    uLitLayers: { value: new Vector4(...lit) },
-    uNightGlow: nightGlow,
-  };
-  material.customProgramCacheKey = () => 'heist-city-kit';
-  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute float _layer;\nvarying vec2 vKitUv;\nvarying float vKitLayer;',
-      )
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvKitUv = uv;\nvKitLayer = _layer;',
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nuniform highp sampler2DArray uKitLayers;\nuniform vec4 uLitLayers;\nuniform float uNightGlow;\nvarying vec2 vKitUv;\nvarying float vKitLayer;',
-      )
-      .replace(
-        '#include <map_fragment>',
-        // Every vertex of a triangle has the same layer; rounding guards against interpolation noise.
-        [
-          'float kitLayer = floor(vKitLayer + 0.5);',
-          'vec4 kitTex = texture(uKitLayers, vec3(vKitUv, kitLayer));',
-          'diffuseColor *= kitTex;',
-          'float kitLit = any(equal(vec4(kitLayer), uLitLayers)) ? 1.0 : 0.0;',
-        ].join('\n'),
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += kitTex.rgb * kitLit * uNightGlow;',
-      );
-  };
+  // Every vertex of a triangle has the same layer; rounding guards against interpolation noise.
+  const layer = varying(attribute<'float'>('_layer', 'float')).add(0.5).floor();
+  const colour = sample(layers, uv()).depth(layer.toInt());
+  const lit = litLayers.reduce<Node<'bool'>>((any, l) => any.or(layer.equal(l)), bool(false));
+  material.colorNode = colour;
+  material.emissiveNode = colour.rgb.mul(float(lit)).mul(nightGlow);
 }

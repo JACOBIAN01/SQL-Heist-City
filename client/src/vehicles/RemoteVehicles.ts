@@ -1,4 +1,5 @@
-import type { MeshStandardMaterial, Scene } from 'three';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
+import type { Scene } from 'three';
 import {
   VehicleFlag,
   distanceToCar,
@@ -139,7 +140,7 @@ export class RemoteVehicles {
   }
 
   /** Which paint a driver's car wears (their cosmetic); undefined for none. */
-  paintOf: ((driver: number) => MeshStandardMaterial | undefined) | undefined;
+  paintOf: ((driver: number) => MeshStandardNodeMaterial | undefined) | undefined;
 
   modelOf(id: number): CarModel | undefined {
     return this.cars.get(id)?.model;

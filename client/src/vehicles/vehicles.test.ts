@@ -1,3 +1,4 @@
+import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -50,6 +51,13 @@ describe('the car file', () => {
   });
 });
 
+/** Whether what the material gives off is worked out from this uniform. */
+function glowsWith(material: MeshStandardNodeMaterial, uniform: Node): boolean {
+  let found = false;
+  material.emissiveNode?.traverse((n) => (found ||= n === uniform));
+  return found;
+}
+
 describe('car paint', () => {
   it('paints a car with a shared per-colour material that keeps the night glow, and unpaints it', () => {
     const car = cars.create('Taxi');
@@ -66,14 +74,8 @@ describe('car paint', () => {
     expect([...materials()]).toEqual([red]);
     car.setPaint(undefined);
     expect([...materials()]).toEqual([cars.material]);
-    // The paint is the same shader as the factory material, so lamps still glow.
-    const shader = {
-      uniforms: {} as Record<string, unknown>,
-      vertexShader: '#include <common>\n#include <begin_vertex>',
-      fragmentShader: '#include <common>\n#include <emissivemap_fragment>',
-    };
-    red.onBeforeCompile(shader as never, undefined as never);
-    expect(shader.uniforms.uNightGlow).toBe(cars.nightGlow);
+    // Its lamps glow with the factory material's.
+    expect(glowsWith(red, cars.nightGlow)).toBe(true);
   });
 });
 
@@ -86,14 +88,7 @@ describe('CarModel', () => {
       car.object.traverse((n) => (n as Mesh).isMesh && mats.add((n as Mesh).material));
     expect(mats.size).toBe(1);
     expect(cars.material.flatShading).toBe(true);
-    const shader = {
-      uniforms: {} as Record<string, unknown>,
-      vertexShader: '#include <common>\n#include <begin_vertex>',
-      fragmentShader: '#include <common>\n#include <emissivemap_fragment>',
-    };
-    cars.material.onBeforeCompile(shader as never, undefined as never);
-    expect(shader.uniforms.uNightGlow).toBe(cars.nightGlow);
-    expect(shader.fragmentShader).toContain('vGlow * (0.2 + 2.5 * uNightGlow)');
+    expect(glowsWith(cars.material, cars.nightGlow)).toBe(true);
   });
 
   it('places the car, steers the front wheels and rolls all of them', () => {

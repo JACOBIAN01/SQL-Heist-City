@@ -1,5 +1,5 @@
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { MeshStandardMaterial } from 'three';
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Object3D } from 'three';
 import {
   groundAt,
@@ -8,7 +8,7 @@ import {
   type VehicleSpec,
   type VehicleState,
 } from '@heist/shared';
-import { createBakedColourMaterial } from '../render/bakedColourMaterial';
+import { createBakedColourMaterial, type NightGlow } from '../render/bakedColourMaterial';
 
 /** Wheel nodes in the car file are `<car>_<part>` (tools/city/build-cars.mjs); their origins are the axles. */
 const FRONT = ['wheel_fl', 'wheel_fr'] as const;
@@ -18,7 +18,7 @@ const WHEELS = [...FRONT, 'wheels_back'] as const;
 const GLASS = 0.028;
 
 /** One material for every car (see createBakedColourMaterial). */
-export function createCarMaterial(nightGlow: { value: number }): MeshStandardMaterial {
+export function createCarMaterial(nightGlow: NightGlow): MeshStandardNodeMaterial {
   return createBakedColourMaterial({
     name: 'car',
     nightGlow,
@@ -127,12 +127,12 @@ export class CarModel {
   private readonly jointed: Object3D;
   private readonly still: Mesh;
   private readonly body: Mesh[] = [];
-  private readonly base: MeshStandardMaterial;
-  private painted: MeshStandardMaterial | undefined;
+  private readonly base: MeshStandardNodeMaterial;
+  private painted: MeshStandardNodeMaterial | undefined;
   private pitch = 0;
   private tilt = 0;
 
-  constructor(template: Object3D, material: MeshStandardMaterial, wheelRadius = 0.27) {
+  constructor(template: Object3D, material: MeshStandardNodeMaterial, wheelRadius = 0.27) {
     const car = template.clone();
     car.position.set(0, 0, 0);
     car.traverse((n) => {
@@ -166,7 +166,7 @@ export class CarModel {
   }
 
   /** Paints the car (the colour is a tint over the baked colours); undefined gives back the factory colours. */
-  setPaint(material: MeshStandardMaterial | undefined): void {
+  setPaint(material: MeshStandardNodeMaterial | undefined): void {
     if (this.painted === material) return;
     this.painted = material;
     for (const mesh of this.body) mesh.material = material ?? this.base;

@@ -1,4 +1,5 @@
 import type { BufferGeometry } from 'three';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   AdditiveBlending,
   BoxGeometry,
@@ -265,7 +266,7 @@ export function buildBankDecor(
   root.name = 'bank-decor';
 
   // Everything plain-coloured shares one material and is painted in vertex colours.
-  const solid = new MeshStandardMaterial({
+  const solid = new MeshStandardNodeMaterial({
     vertexColors: true,
     roughness: 0.55,
     emissive: 0x2e2e2e,
@@ -274,7 +275,7 @@ export function buildBankDecor(
   const DARK = 0x1b1d21;
   const TRIM = 0x4a3122;
   const GOLD = 0xb48a32;
-  const screen = new MeshStandardMaterial({
+  const screen = new MeshStandardNodeMaterial({
     color: 0x0e1a2b,
     emissive: 0x9ec8ff,
     emissiveIntensity: 0.55,
@@ -292,7 +293,7 @@ export function buildBankDecor(
     roughness: 0.2,
   });
   const atlas = pictureAtlas();
-  const pictures = new MeshStandardMaterial({
+  const pictures = new MeshStandardNodeMaterial({
     color: atlas ? 0xffffff : 0x8a9a7a,
     map: atlas ?? null,
     emissive: atlas ? 0xffffff : 0x8a9a7a,
@@ -301,7 +302,7 @@ export function buildBankDecor(
     roughness: 0.7,
   });
   obeyBlackout(pictures);
-  const glow = new MeshBasicMaterial({
+  const glow = new MeshBasicNodeMaterial({
     map: radialTexture('255,240,200') ?? null,
     color: 0xfff0c8,
     transparent: true,

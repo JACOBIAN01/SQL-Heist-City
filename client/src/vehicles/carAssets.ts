@@ -1,4 +1,7 @@
-import type { MeshStandardMaterial, Object3D } from 'three';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
+import type { NightGlow } from '../render/bakedColourMaterial';
+import { uniform } from 'three/tsl';
+import type { Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { VehicleKind } from '@heist/shared';
 import { CarModel, createCarMaterial } from './CarModel';
@@ -18,26 +21,26 @@ export const CAR_KIND: Readonly<Record<string, VehicleKind>> = {
 
 export interface CarAssets {
   readonly templates: ReadonlyMap<string, Object3D>;
-  readonly material: MeshStandardMaterial;
+  readonly material: MeshStandardNodeMaterial;
   /** 0 by day … 1 at night: lamps glow (set from the sky). */
-  readonly nightGlow: { value: number };
+  readonly nightGlow: NightGlow;
   /** The material for a car painted this colour (one per colour, shared by every car with it). */
-  painted(color: number): MeshStandardMaterial;
+  painted(color: number): MeshStandardNodeMaterial;
   create(id: string): CarModel;
   /** Burnt black: what is left after the fire. */
-  readonly burnt: MeshStandardMaterial;
+  readonly burnt: MeshStandardNodeMaterial;
 }
 
 /** Wraps loaded car templates (the children of the cars.glb scene) as a factory. Exported for tests. */
 export function carAssetsFrom(scene: Object3D): CarAssets {
   const templates = new Map(scene.children.map((c) => [c.name, c] as const));
-  const nightGlow = { value: 0 };
+  const nightGlow = uniform(0);
   const material = createCarMaterial(nightGlow);
-  const burnt = createCarMaterial({ value: 0 });
+  const burnt = createCarMaterial(uniform(0));
   burnt.color.setHex(0x161616);
   // Built in code: the car file has no motorbike.
   if (!templates.has(MOTORBIKE)) templates.set(MOTORBIKE, motorbikeTemplate());
-  const paints = new Map<number, MeshStandardMaterial>();
+  const paints = new Map<number, MeshStandardNodeMaterial>();
   return {
     painted(color) {
       let paint = paints.get(color);

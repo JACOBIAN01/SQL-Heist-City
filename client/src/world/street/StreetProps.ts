@@ -1,13 +1,13 @@
+import { MeshBasicNodeMaterial, type MeshStandardNodeMaterial } from 'three/webgpu';
+import { materialOpacity, positionGeometry, uniform, varying } from 'three/tsl';
 import {
   AdditiveBlending,
   CircleGeometry,
   Color,
   InstancedMesh,
-  MeshBasicMaterial,
   Object3D,
   type BufferGeometry,
   type Material,
-  type MeshStandardMaterial,
   type Scene,
 } from 'three';
 import type { CityLayout } from '@heist/shared';
@@ -51,7 +51,7 @@ interface Fallen {
  * standing somewhere is a place and a turn.
  */
 export class StreetProps {
-  readonly nightGlow = { value: 0 };
+  readonly nightGlow = uniform(0);
   /** Something was knocked over at (x, z). */
   onKnock: ((x: number, z: number, kind: PropKind) => void) | undefined;
   private readonly meshes = new Map<PropKind, InstancedMesh>();
@@ -72,7 +72,7 @@ export class StreetProps {
     const plan = planStreet(city);
     this.props = [...plan.props, ...planCountry(city)];
     this.shops = plan.shops;
-    const material: MeshStandardMaterial = createBakedColourMaterial({
+    const material: MeshStandardNodeMaterial = createBakedColourMaterial({
       name: 'street',
       nightGlow: this.nightGlow,
       roughness: 0.85,
@@ -111,7 +111,7 @@ export class StreetProps {
   setNight(night: number): void {
     this.nightGlow.value = night;
     this.pools.visible = night > 0.05;
-    (this.pools.material as MeshBasicMaterial).opacity = 0.34 * night;
+    (this.pools.material as MeshBasicNodeMaterial).opacity = 0.34 * night;
     this.signs.setNight(night);
   }
 
@@ -218,8 +218,8 @@ const distance = (p: { x: number; z: number }, v: { x: number; z: number }): num
   Math.hypot(p.x - v.x, p.z - v.z);
 
 /** Warm, brightest in the middle, gone at the rim. */
-function lightPool(): MeshBasicMaterial {
-  const m = new MeshBasicMaterial({
+function lightPool(): MeshBasicNodeMaterial {
+  const m = new MeshBasicNodeMaterial({
     color: 0xffc27a,
     transparent: true,
     opacity: 0,
@@ -228,19 +228,7 @@ function lightPool(): MeshBasicMaterial {
     polygonOffset: true,
     polygonOffsetFactor: -3,
   });
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vOut;')
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvOut = length(position.xz) / 4.2;',
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vOut;')
-      .replace(
-        '#include <color_fragment>',
-        '#include <color_fragment>\ndiffuseColor.a *= pow(1.0 - min(1.0, vOut), 1.6);',
-      );
-  };
+  const out = varying(positionGeometry.xz.length().div(4.2)).min(1);
+  m.opacityNode = materialOpacity.mul(out.oneMinus().pow(1.6));
   return obeyBlackout(m);
 }

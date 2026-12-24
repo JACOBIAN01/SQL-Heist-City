@@ -1,12 +1,8 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Mesh,
-  type MeshStandardMaterial,
-  type Object3D,
-} from 'three';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
+import { uniform } from 'three/tsl';
+import { BufferAttribute, BufferGeometry, Mesh, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { createBakedColourMaterial } from '../../render/bakedColourMaterial';
+import { createBakedColourMaterial, type NightGlow } from '../../render/bakedColourMaterial';
 
 /** One furniture piece as built by tools/city/build-interior.mjs (interior.json). */
 export interface InteriorPieceInfo {
@@ -31,9 +27,9 @@ export interface InteriorManifest {
  */
 export interface InteriorKit {
   readonly pieceIds: readonly string[];
-  readonly material: MeshStandardMaterial;
+  readonly material: MeshStandardNodeMaterial;
   /** 0 by day … 1 at night: lamps glow (set from the sky). */
-  readonly nightGlow: { value: number };
+  readonly nightGlow: NightGlow;
   info(id: string): InteriorPieceInfo;
   has(id: string): boolean;
   /** A new mesh of the piece (sharing its geometry and the kit's material). */
@@ -42,7 +38,7 @@ export interface InteriorKit {
 
 /** Wraps the loaded glb scene and its manifest. Exported for tests. */
 export function interiorKitFrom(scene: Object3D, manifest: InteriorManifest): InteriorKit {
-  const nightGlow = { value: 0 };
+  const nightGlow = uniform(0);
   const material = createBakedColourMaterial({
     name: 'interior',
     nightGlow,

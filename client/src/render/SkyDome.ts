@@ -1,50 +1,48 @@
-import { BackSide, Color, Mesh, ShaderMaterial, SphereGeometry, Vector3, type Camera } from 'three';
+import { BackSide, Color, Mesh, SphereGeometry, Vector3, type Camera } from 'three';
+import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
+import { Fn, mix, positionLocal, smoothstep, step, uniform, vec3 } from 'three/tsl';
 import type { SkyState } from './dayNight';
 
 /** Inside the camera's far plane (220 m), outside everything the fog leaves visible. */
 const RADIUS = 200;
 
-const vertexShader = /* glsl */ `
-varying vec3 vDir;
-void main() {
-  vDir = normalize(position);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}`;
+const zenith = uniform(new Color());
+const horizon = uniform(new Color());
+const sunDirection = uniform(new Vector3(0, 1, 0));
+const night = uniform(0);
+const UNIFORMS = { zenith, horizon, sunDirection, night };
 
-const fragmentShader = /* glsl */ `
-uniform vec3 uZenith;
-uniform vec3 uHorizon;
-uniform vec3 uSunDir;
-uniform float uNight;
-varying vec3 vDir;
+const hash = Fn(([at]: [Node<'vec3'>]) => {
+  const p = at.mul(0.3183099).add(0.1).fract().mul(17).toVar();
+  return p.x.mul(p.y).mul(p.z).mul(p.x.add(p.y).add(p.z)).fract();
+});
 
-float hash(vec3 p) {
-  p = fract(p * 0.3183099 + 0.1);
-  p *= 17.0;
-  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-
-void main() {
-  vec3 dir = normalize(vDir);
-  float up = clamp(dir.y, 0.0, 1.0);
-  vec3 color = mix(uHorizon, uZenith, pow(up, 0.55));
+const skyColour = Fn(() => {
+  const dir = positionLocal.normalize().toVar();
+  const up = dir.y.clamp(0, 1);
+  const colour = mix(horizon, zenith, up.pow(0.55)).toVar();
   // Below the horizon (seen past rooftops at the city edge) fade to a darker horizon.
-  color = mix(color, uHorizon * 0.6, clamp(-dir.y * 4.0, 0.0, 1.0));
+  colour.assign(mix(colour, horizon.mul(0.6), dir.y.mul(-4).clamp(0, 1)));
   // Sun: a hard disc and a soft halo, fading out as night falls.
-  float s = dot(dir, uSunDir);
-  float day = 1.0 - uNight;
-  color += vec3(1.0, 0.92, 0.75) * smoothstep(0.9993, 0.9997, s) * day * 3.0;
-  color += vec3(1.0, 0.8, 0.55) * pow(max(s, 0.0), 48.0) * 0.35 * day;
+  const toSun = dir.dot(sunDirection);
+  const day = night.oneMinus();
+  colour.addAssign(
+    vec3(1, 0.92, 0.75)
+      .mul(smoothstep(0.9993, 0.9997, toSun))
+      .mul(day)
+      .mul(3),
+  );
+  colour.addAssign(vec3(1, 0.8, 0.55).mul(toSun.max(0).pow(48)).mul(0.35).mul(day));
   // Moon opposite the sun, and stars, at night.
-  float m = dot(dir, -uSunDir);
-  color += vec3(0.75, 0.8, 0.95) * smoothstep(0.9995, 0.9998, m) * uNight;
-  vec3 cell = floor(dir * 220.0);
-  float star = step(0.9975, hash(cell)) * up;
-  color += vec3(star) * uNight * 0.9;
-  gl_FragColor = vec4(color, 1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
+  colour.addAssign(
+    vec3(0.75, 0.8, 0.95)
+      .mul(smoothstep(0.9995, 0.9998, toSun.negate()))
+      .mul(night),
+  );
+  const star = step(0.9975, hash(dir.mul(220).floor())).mul(up);
+  colour.addAssign(star.mul(night).mul(0.9));
+  return colour;
+});
 
 /**
  * A gradient sky around the camera: horizon to zenith colours, a sun disc by
@@ -52,24 +50,16 @@ void main() {
  */
 export class SkyDome {
   readonly mesh: Mesh;
-  private readonly material: ShaderMaterial;
 
   constructor() {
-    this.material = new ShaderMaterial({
+    const material = new MeshBasicNodeMaterial({
       name: 'sky',
-      uniforms: {
-        uZenith: { value: new Color() },
-        uHorizon: { value: new Color() },
-        uSunDir: { value: new Vector3(0, 1, 0) },
-        uNight: { value: 0 },
-      },
-      vertexShader,
-      fragmentShader,
       side: BackSide,
       depthWrite: false,
       fog: false,
     });
-    this.mesh = new Mesh(new SphereGeometry(RADIUS, 32, 16), this.material);
+    material.colorNode = skyColour();
+    this.mesh = new Mesh(new SphereGeometry(RADIUS, 32, 16), material);
     this.mesh.name = 'sky-dome';
     this.mesh.frustumCulled = false;
     // Drawn first, behind everything.
@@ -77,11 +67,10 @@ export class SkyDome {
   }
 
   apply(state: SkyState): void {
-    const u = this.material.uniforms;
-    (u.uZenith?.value as Color).copy(state.zenith);
-    (u.uHorizon?.value as Color).copy(state.horizon);
-    (u.uSunDir?.value as Vector3).copy(state.sunDirection);
-    if (u.uNight) u.uNight.value = state.night;
+    zenith.value.copy(state.zenith);
+    horizon.value.copy(state.horizon);
+    sunDirection.value.copy(state.sunDirection);
+    night.value = state.night;
   }
 
   /** Keeps the sky centred on the camera, so it is always at the same apparent distance. */
@@ -89,7 +78,8 @@ export class SkyDome {
     this.mesh.position.copy(camera.position);
   }
 
-  uniform(name: string): unknown {
-    return this.material.uniforms[name]?.value;
+  /** What the sky is drawn with now; the weather greys the colours in place. */
+  uniform<K extends keyof typeof UNIFORMS>(name: K): (typeof UNIFORMS)[K]['value'] {
+    return UNIFORMS[name].value;
   }
 }

@@ -1,11 +1,5 @@
-import {
-  CanvasTexture,
-  Color,
-  MeshStandardMaterial,
-  RepeatWrapping,
-  SRGBColorSpace,
-  type Texture,
-} from 'three';
+import { CanvasTexture, Color, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { obeyBlackout } from '../../render/blackout';
 import { SeededRng } from '@heist/shared';
 
@@ -403,7 +397,7 @@ function paint(surface: BankSurface): Texture | undefined {
   return texture;
 }
 
-export type BankMaterials = Readonly<Record<BankSurface, MeshStandardMaterial>>;
+export type BankMaterials = Readonly<Record<BankSurface, MeshStandardNodeMaterial>>;
 
 /**
  * One material per surface, shared by every bank. Textures are painted once,
@@ -411,11 +405,11 @@ export type BankMaterials = Readonly<Record<BankSurface, MeshStandardMaterial>>;
  * the sun never reaches still reads.
  */
 export function createBankMaterials(): BankMaterials {
-  const out = {} as Record<BankSurface, MeshStandardMaterial>;
+  const out = {} as Record<BankSurface, MeshStandardNodeMaterial>;
   for (const key of Object.keys(SURFACES) as BankSurface[]) {
     const s = SURFACES[key];
     const map = paint(key);
-    const material = new MeshStandardMaterial({
+    const material = new MeshStandardNodeMaterial({
       name: `bank-${key}`,
       color: map ? 0xffffff : s.base,
       roughness: s.roughness,

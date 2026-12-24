@@ -17,7 +17,7 @@ describe('addLighting', () => {
     expect(fog.far).toBe(night.fogFar);
     const fill = scene.children.find((c) => c instanceof HemisphereLight) as HemisphereLight;
     expect(fill.intensity).toBe(night.ambientIntensity);
-    expect(lighting.sky.uniform('uNight')).toBe(1);
+    expect(lighting.sky.uniform('night')).toBe(1);
   });
 
   it('puts the shadow light up along the light direction from the player', () => {

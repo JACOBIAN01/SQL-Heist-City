@@ -1,8 +1,10 @@
+import type { BufferAttribute } from 'three';
 import {
   AdditiveBlending,
+  DynamicDrawUsage,
+  InstancedBufferAttribute,
+  Sprite,
   BoxGeometry,
-  BufferAttribute,
-  BufferGeometry,
   ConeGeometry,
   Color,
   CylinderGeometry,
@@ -14,13 +16,13 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
-  Points,
-  PointsMaterial,
   Quaternion,
   SphereGeometry,
   TorusGeometry,
   Vector3,
 } from 'three';
+import { SpriteNodeMaterial } from 'three/webgpu';
+import { float, instancedDynamicBufferAttribute } from 'three/tsl';
 import {
   BANK_LAYOUTS,
   FITTING_HEIGHT,
@@ -360,7 +362,8 @@ function buildKeypad(
 
 /** Sparks and dust: a small pool of glowing points that fly and fall. */
 class Particles {
-  readonly points: Points;
+  readonly points: Sprite;
+  private readonly attributes: readonly [InstancedBufferAttribute, InstancedBufferAttribute];
   private readonly pos: Float32Array;
   private readonly col: Float32Array;
   private readonly vel: Float32Array;
@@ -374,19 +377,20 @@ class Particles {
     this.vel = new Float32Array(count * 3);
     this.life = new Float32Array(count);
     this.tint = new Float32Array(count * 3);
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(this.pos, 3));
-    g.setAttribute('color', new BufferAttribute(this.col, 3));
-    this.points = new Points(
-      g,
-      new PointsMaterial({
-        size: 0.07,
-        vertexColors: true,
-        transparent: true,
-        blending: AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
+    const attribute = (array: Float32Array) =>
+      new InstancedBufferAttribute(array, 3).setUsage(DynamicDrawUsage);
+    this.attributes = [attribute(this.pos), attribute(this.col)];
+    const [at, colour] = this.attributes;
+    const material = new SpriteNodeMaterial({
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+    });
+    material.positionNode = instancedDynamicBufferAttribute<'vec3'>(at, 'vec3');
+    material.scaleNode = float(0.07);
+    material.colorNode = instancedDynamicBufferAttribute<'vec3'>(colour, 'vec3').toVarying();
+    this.points = new Sprite(material);
+    this.points.count = count;
     this.points.frustumCulled = false;
   }
 
@@ -430,11 +434,7 @@ class Particles {
       for (let a = 0; a < 3; a++) this.col[i + a] = (this.tint[i + a] ?? 0) * fade;
     }
     this.points.visible = any;
-    const g = this.points.geometry;
-    const position = g.getAttribute('position');
-    const color = g.getAttribute('color');
-    if (position) position.needsUpdate = true;
-    if (color) color.needsUpdate = true;
+    for (const a of this.attributes) a.needsUpdate = true;
   }
 }
 

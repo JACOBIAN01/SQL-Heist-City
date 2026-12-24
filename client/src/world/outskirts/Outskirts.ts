@@ -1,3 +1,4 @@
+import { uniform } from 'three/tsl';
 import { Color, Group, InstancedMesh, Mesh, Object3D, type BufferGeometry } from 'three';
 import { SeededRng, type CityLayout, type OutskirtsLayout } from '@heist/shared';
 import { createBakedColourMaterial } from '../../render/bakedColourMaterial';
@@ -19,7 +20,7 @@ const BEACH = [0xd9553f, 0x2f7fb0, 0xe0b23a, 0x3f9a6b, 0xe8e2d2] as const;
  */
 export class Outskirts {
   readonly root = new Group();
-  readonly nightGlow = { value: 0 };
+  readonly nightGlow = uniform(0);
   private readonly sea: Sea;
   private readonly material = createBakedColourMaterial({
     name: 'outskirts',

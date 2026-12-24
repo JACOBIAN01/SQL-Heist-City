@@ -1,14 +1,14 @@
 import {
   CanvasTexture,
-  Color,
   InstancedBufferAttribute,
   InstancedMesh,
-  MeshLambertMaterial,
   Object3D,
   PlaneGeometry,
   SRGBColorSpace,
   type Scene,
 } from 'three';
+import { MeshLambertNodeMaterial, type Node } from 'three/webgpu';
+import { attribute, texture, uniform, uv, varying, vec2 } from 'three/tsl';
 import { obeyBlackout } from '../../render/blackout';
 import { SHOP_NAMES, type Shopfront } from './planStreet';
 
@@ -47,25 +47,21 @@ function atlas(): CanvasTexture {
 /** The signs over the shops, lit at night: one draw call for all of them. */
 export class ShopSigns {
   readonly mesh: InstancedMesh;
-  private readonly material: MeshLambertMaterial;
+  private readonly material: MeshLambertNodeMaterial;
+  private readonly shine = uniform(0);
   private readonly cell: InstancedBufferAttribute;
   private readonly dummy = new Object3D();
 
   constructor(scene: Scene, capacity: number) {
     const map = atlas();
-    this.material = new MeshLambertMaterial({
-      map,
-      emissive: new Color(0xffffff),
-      emissiveMap: map,
-    });
-    const shift =
-      'vMapUv = (vMapUv + aCell) / vec2(float(COLUMNS), float(ROWS));\nvEmissiveMapUv = vMapUv;';
-    this.material.defines = { COLUMNS, ROWS };
-    this.material.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec2 aCell;')
-        .replace('#include <uv_vertex>', `#include <uv_vertex>\n${shift}`);
-    };
+    this.material = new MeshLambertNodeMaterial();
+    if (map) {
+      const at = uv().add(attribute<'vec2'>('aCell', 'vec2')).div(vec2(COLUMNS, ROWS));
+      const letters = texture(map, varying(at)).rgb;
+      this.material.colorNode = letters;
+      // Missing from the types of this material only.
+      (this.material as unknown as { emissiveNode: Node }).emissiveNode = letters.mul(this.shine);
+    }
     obeyBlackout(this.material);
     const geometry = new PlaneGeometry(SIGN.width, SIGN.height);
     this.cell = new InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
@@ -78,7 +74,7 @@ export class ShopSigns {
   }
 
   setNight(night: number): void {
-    this.material.emissiveIntensity = 0.08 + 0.9 * night;
+    this.shine.value = 0.08 + 0.9 * night;
   }
 
   place(shops: readonly Shopfront[]): void {

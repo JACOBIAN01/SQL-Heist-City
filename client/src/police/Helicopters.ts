@@ -1,3 +1,4 @@
+import { uniform } from 'three/tsl';
 import {
   AdditiveBlending,
   BoxGeometry,
@@ -39,7 +40,7 @@ interface Flying {
 /** Police helicopters (44.5), from simple shapes in code, each with a light on the ground it searches. */
 export class Helicopters {
   private readonly flying = new Map<number, Flying>();
-  private readonly nightGlow = { value: 1 };
+  private readonly nightGlow = uniform(1);
   private readonly paint: Material;
   private readonly light: MeshBasicMaterial;
   private readonly shapes = {

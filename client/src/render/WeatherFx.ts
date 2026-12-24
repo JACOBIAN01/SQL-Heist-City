@@ -3,11 +3,12 @@ import {
   BufferGeometry,
   Color,
   LineSegments,
-  ShaderMaterial,
   type Camera,
   type Fog,
   type Scene,
 } from 'three';
+import { LineBasicNodeMaterial } from 'three/webgpu';
+import { attribute, positionGeometry, uniform, vec3 } from 'three/tsl';
 import { WEATHER_KINDS, type Weather, type WeatherKind, type WeatherSettings } from '@heist/shared';
 import type { Lighting } from './lighting';
 
@@ -16,26 +17,11 @@ const BOX = 22;
 const HEIGHT = 20;
 const FALL_SPEED = 16;
 const STREAK = 0.7;
+/** How far a streak leans with the wind (× its length). */
+const SLANT = 0.25;
 /** Rain and fog grey the sky down; how much of the horizon colour is replaced at full fog. */
 const GREY = new Color(0x8a9097);
 const GREY_MIX = 0.8;
-
-const VERTEX = /* glsl */ `
-  attribute float aTip;
-  uniform float uTime;
-  uniform float uSlant;
-  void main() {
-    vec3 p = position;
-    p.y = mod(p.y - uTime * ${FALL_SPEED.toFixed(1)}, ${HEIGHT.toFixed(1)}) - ${(HEIGHT / 2).toFixed(1)};
-    p.x -= aTip * ${STREAK.toFixed(2)} * uSlant;
-    p.y += aTip * ${STREAK.toFixed(2)};
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-  }
-`;
-const FRAGMENT = /* glsl */ `
-  uniform float uAlpha;
-  void main() { gl_FragColor = vec4(0.78, 0.85, 0.95, uAlpha); }
-`;
 
 const PINNED: Record<WeatherKind, Weather> = {
   clear: { rain: 0, fog: 0, kind: 'clear' },
@@ -59,9 +45,8 @@ export function pinnedWeather(pin: string | null, real: Weather): Weather {
  */
 export class WeatherFx {
   readonly rain: LineSegments;
-  private readonly material: ShaderMaterial;
-  private readonly alpha = { value: 0 };
-  private readonly clock = { value: 0 };
+  private readonly alpha = uniform(0);
+  private readonly clock = uniform(0);
   private weather: Weather = { rain: 0, fog: 0, kind: 'clear' };
   private time = 0;
   private readonly drops: number;
@@ -88,14 +73,22 @@ export class WeatherFx {
     geometry.setAttribute('position', new BufferAttribute(positions, 3));
     geometry.setAttribute('aTip', new BufferAttribute(tips, 1));
     geometry.setDrawRange(0, 0);
-    this.material = new ShaderMaterial({
-      vertexShader: VERTEX,
-      fragmentShader: FRAGMENT,
-      transparent: true,
-      depthWrite: false,
-      uniforms: { uTime: this.clock, uAlpha: this.alpha, uSlant: { value: 0.25 } },
-    });
-    this.rain = new LineSegments(geometry, this.material);
+    const material = new LineBasicNodeMaterial({ transparent: true, depthWrite: false });
+    // Each drop falls through the box and starts again at its top.
+    const along = attribute<'float'>('aTip', 'float').mul(STREAK);
+    const height = positionGeometry.y
+      .sub(this.clock.mul(FALL_SPEED))
+      .div(HEIGHT)
+      .fract()
+      .mul(HEIGHT);
+    material.positionNode = vec3(
+      positionGeometry.x.sub(along.mul(SLANT)),
+      height.sub(HEIGHT / 2).add(along),
+      positionGeometry.z,
+    );
+    material.colorNode = vec3(0.57, 0.69, 0.89);
+    material.opacityNode = this.alpha;
+    this.rain = new LineSegments(geometry, material);
     this.rain.frustumCulled = false;
     this.rain.visible = false;
     this.rain.name = 'rain';
@@ -120,8 +113,8 @@ export class WeatherFx {
       const grey = GREY_MIX * Math.max(fog, rain) * (1 - sky.night);
       sceneFog.color.copy(sky.horizon).lerp(GREY, grey);
       // The sky greys too, or fogged buildings would hang against a clear blue.
-      const zenith = this.lighting.sky.uniform('uZenith') as Color;
-      const horizon = this.lighting.sky.uniform('uHorizon') as Color;
+      const zenith = this.lighting.sky.uniform('zenith');
+      const horizon = this.lighting.sky.uniform('horizon');
       zenith.copy(sky.zenith).lerp(GREY, grey);
       horizon.copy(sceneFog.color);
     }
