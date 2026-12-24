@@ -48,26 +48,19 @@ const meshesOf = (c: GltfCharacter) => {
 const byName = (c: GltfCharacter, name: string) =>
   meshesOf(c).find((m) => (m.material as MeshStandardMaterial).name === name) as Mesh;
 
-/** Runs the material's shader hook on a minimal fake shader and returns what it produced. */
-function compile(material: MeshStandardMaterial) {
-  const shader = {
-    uniforms: {} as Record<string, { value: unknown }>,
-    vertexShader: '#include <common>\n#include <begin_vertex>',
-    fragmentShader: '#include <common>\n#include <map_fragment>',
-  };
-  material.onBeforeCompile(shader as never, undefined as never);
-  return shader;
-}
+const worn = (c: GltfCharacter) =>
+  (byName(c, 'body').material as MeshStandardMaterial).userData as Record<string, Color>;
 
 describe('GltfCharacter: look', () => {
   it('recolours the body by region through the shader, using this player’s colours', () => {
     const c = new GltfCharacter(template().root, clips, look, thresholds);
-    const shader = compile(byName(c, 'body').material as MeshStandardMaterial);
-    expect((shader.uniforms.uShirt?.value as Color).getHex()).toBe(0xff0000);
-    expect((shader.uniforms.uTrousers?.value as Color).getHex()).toBe(0x00ff00);
-    expect((shader.uniforms.uShoes?.value as Color).getHex()).toBe(0x0000ff);
-    expect(shader.vertexShader).toContain('attribute float _region');
-    expect(shader.fragmentShader).toContain('floor(vRegion + 0.5)');
+    expect(worn(c).shirt?.getHex()).toBe(0xff0000);
+    expect(worn(c).trousers?.getHex()).toBe(0x00ff00);
+    expect(worn(c).shoes?.getHex()).toBe(0x0000ff);
+    c.setLook({ outfit: 0x00ffff });
+    expect(worn(c).shirt?.getHex()).toBe(0x00ffff);
+    c.setLook({});
+    expect(worn(c).shirt?.getHex()).toBe(0xff0000);
   });
 
   it('gives each player their own colours but one shared compiled program', () => {
@@ -78,8 +71,8 @@ describe('GltfCharacter: look', () => {
     const mb = byName(b, 'body').material as MeshStandardMaterial;
     expect(ma).not.toBe(mb);
     expect(ma).not.toBe(t.parts.body.material);
-    expect((compile(mb).uniforms.uShirt?.value as Color).getHex()).toBe(0x123456);
-    expect((compile(ma).uniforms.uShirt?.value as Color).getHex()).toBe(0xff0000);
+    expect(worn(b).shirt?.getHex()).toBe(0x123456);
+    expect(worn(a).shirt?.getHex()).toBe(0xff0000);
     expect(ma.customProgramCacheKey()).toBe(mb.customProgramCacheKey());
   });
 
@@ -311,8 +304,8 @@ describe('GltfCharacter LOD', () => {
     expect(near.visible).toBe(false);
     expect(far?.visible).toBe(true);
     // The light body is recoloured like the full one.
-    expect((far?.material as MeshStandardMaterial).customProgramCacheKey()).toBe(
-      'heist-character-body',
+    expect(((far?.material as MeshStandardMaterial).userData.shirt as Color).getHex()).toBe(
+      0xff0000,
     );
     c.setFar(false);
     expect(near.visible).toBe(true);

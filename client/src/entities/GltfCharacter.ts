@@ -9,11 +9,13 @@ import {
   MeshStandardMaterial,
   type AnimationClip,
   type Material,
-  type WebGLProgramParametersWithUniforms,
   type Mesh,
   type Object3D,
   type Texture,
 } from 'three';
+import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
+import { attribute, Fn, materialColor, select, varying, vec4 } from 'three/tsl';
+import { ShapedStandardMaterial, wornColour } from '../render/shapedMaterials';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   legsFor,
@@ -562,7 +564,7 @@ export class GltfCharacter implements CharacterRig {
     if (material.name !== 'body' || !(material instanceof MeshStandardMaterial)) return material;
     let copy = own.get(material);
     if (!copy) {
-      const body = material.clone();
+      const body = ShapedStandardMaterial.from(material);
       if (look.skin) body.map = look.skin;
       this.clothing = applyClothing(body, look);
       this.ownShirt = look.shirt;
@@ -578,7 +580,7 @@ export class GltfCharacter implements CharacterRig {
       this.dressed.wear(look);
       return;
     }
-    this.clothing?.uShirt.value.setHex(look.outfit ?? this.ownShirt);
+    this.clothing?.shirt.setHex(look.outfit ?? this.ownShirt);
     this.mask?.removeFromParent();
     this.mask = look.mask ? createMask(look.mask.shape, look.mask.color) : undefined;
     const head = this.bones.get(HEAD_BONE);
@@ -595,36 +597,33 @@ export class GltfCharacter implements CharacterRig {
   }
 }
 
-/** Shader hook: recolour vertices by region code. Exported for tests. */
-export function applyClothing(material: MeshStandardMaterial, look: Look) {
-  const uniforms = {
-    uShirt: { value: new Color(look.shirt) },
-    uTrousers: { value: new Color(look.trousers) },
-    uShoes: { value: new Color(look.shoes) },
+/** One set of nodes for every player; the colours are read from whoever is being drawn. */
+const clothed = Fn(() => {
+  const base = materialColor as unknown as Node<'vec4'>;
+  const region = varying(attribute<'float'>('_region', 'float')).add(0.5).floor();
+  const cloth = select(
+    region.lessThan(1.5),
+    wornColour('shirt'),
+    select(region.lessThan(2.5), wornColour('trousers'), wornColour('shoes')),
+  );
+  return vec4(select(region.greaterThan(0.5), cloth, base.rgb), base.a);
+})();
+
+/** The colours a painted body wears; changing one changes the picture. */
+export interface Clothing {
+  readonly shirt: Color;
+  readonly trousers: Color;
+  readonly shoes: Color;
+}
+
+/** Recolours a body by the region code of its vertices. Exported for tests. */
+export function applyClothing(material: MeshStandardNodeMaterial, look: Look): Clothing {
+  const clothing = {
+    shirt: new Color(look.shirt),
+    trousers: new Color(look.trousers),
+    shoes: new Color(look.shoes),
   };
-  // All players share one compiled program; only the uniform values differ.
-  material.customProgramCacheKey = () => 'heist-character-body';
-  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute float _region;\nvarying float vRegion;',
-      )
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRegion = _region;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying float vRegion;\nuniform vec3 uShirt;\nuniform vec3 uTrousers;\nuniform vec3 uShoes;',
-      )
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-        float region = floor(vRegion + 0.5);
-        if (region > 0.5) {
-          diffuseColor.rgb = region < 1.5 ? uShirt : (region < 2.5 ? uTrousers : uShoes);
-        }`,
-      );
-  };
-  return uniforms;
+  Object.assign(material.userData, clothing);
+  material.colorNode = clothed;
+  return clothing;
 }
