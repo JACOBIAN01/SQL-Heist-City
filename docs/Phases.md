@@ -912,7 +912,7 @@ The same game, sharper and steadier, ready for the light that follows.
 | # | Subphase | Done when | Status |
 |---|---|---|---|
 | 53.1 | Budgets and plan in the docs | rules, frontend.md and CLAUDE.md say what is above | ✅ |
-| 53.2 | Fixed camera spots | `?view=<name>` stands the camera at a named spot at a fixed hour, and one call times it; the numbers before the move are written down | ⬜ |
+| 53.2 | Fixed camera spots | `?view=<name>` stands the camera at a named spot at a fixed hour, and one call times it; the numbers before the move are written down | ✅ nine spots; `npm run look` photographs and times them; 17–19 ms a frame on an M1 MacBook Air before the move (docs/performance.md) |
 | 53.3 | Materials as nodes | every custom shader (kit, cars, props, people, crowd, sky, sea, land, rain, particles, power cut) is a node material that WebGPU and WebGL 2 both understand | ⬜ |
 | 53.4 | The WebGPU renderer | the game, the kit page and the character page draw with it; no errors in the console; the look matches the old one | ⬜ |
 | 53.5 | Post-processing and upscaling | scene, bloom and temporal upscaling in one pipeline; the quality ladder changes the number of pixels, not the effects | ⬜ |

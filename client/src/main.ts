@@ -158,7 +158,9 @@ import { QUALITY_PRESETS, QualityLadder, type QualityRung } from './render/quali
 import { addLighting } from './render/lighting';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { computeViewport } from './render/viewport';
+import { applyCameraSpot } from './render/cameraSpots';
 import { sceneBudget } from './render/sceneBudget';
+import { timeFrames } from './render/timeFrames';
 import { ChannelChallengeApi } from './net/ChannelChallengeApi';
 import { SqlPanel } from './ui/sql/SqlPanel';
 import { StorageDraftStore } from './ui/sql/DraftStore';
@@ -195,6 +197,9 @@ import { BustedView } from './ui/hud/BustedView';
 // Composition root for the client.
 // ?map=heist|city|city:<seed> picks the map; on joining, the page follows whatever map the server plays.
 const params = new URLSearchParams(location.search);
+// ?view=<name> stands at one of the spots the look of the game is judged by, with nobody else there.
+const spot = applyCameraSpot(params);
+document.body.classList.toggle('view-only', spot !== undefined);
 const server = serverAddressFor(location, params);
 // The player's own settings (keys, look, sound, picture, access, language), live from here on.
 const account = new HttpAccountApi(server.account());
@@ -1354,12 +1359,29 @@ if (previewPose === 'aim') {
 }
 
 // ?perf: `__budget()` in the console lists the triangles in view per part of the scene.
-if (params.has('perf'))
+if (params.has('perf') || spot)
   Object.assign(window, {
+    /** What this view costs: `await __time()`. */
+    __time: (frames?: number) =>
+      timeFrames(
+        () => {
+          renderer.info.reset();
+          postFx.render(scene, camera);
+        },
+        graphicsDone,
+        frames,
+      ),
     __budget: () => sceneBudget(scene, camera),
     __renderer: renderer,
     __game: { player, input, vehicles, myCar, street, client, streetLife, police },
   });
+
+/** Resolves when the graphics chip has finished what it was given (reading a pixel makes it). */
+function graphicsDone(): Promise<void> {
+  const gl = renderer.getContext();
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  return Promise.resolve();
+}
 
 const stats = new FrameStats();
 const overlay = document.createElement('div');
@@ -1656,5 +1678,5 @@ renderer.setAnimationLoop((now) => {
 const clearStage = players?.people ? dressRehearsal(scene, createRig) : undefined;
 await Promise.race([firstFrame, new Promise((resolve) => setTimeout(resolve, 5000))]);
 clearStage?.();
-void client.connect();
+if (!spot) void client.connect();
 later.start();

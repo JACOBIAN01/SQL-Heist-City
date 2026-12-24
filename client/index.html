@@ -12,6 +12,10 @@
         overflow: hidden;
         background: #0b0d10;
       }
+      /* ?view=<name>: only the picture (Phase 53.2). */
+      body.view-only > :not(canvas) {
+        display: none !important;
+      }
       canvas {
         display: block;
       }

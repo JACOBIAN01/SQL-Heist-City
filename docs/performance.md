@@ -169,3 +169,20 @@ Targets: 60 fps where possible, **30 fps floor** on the lowest device, on Low.
 |---|---|---|---|---|
 | _to fill_ | | | | |
 
+
+## Phase 53 — the picture, before and after WebGPU
+`npm run look -- --out <folder>` photographs and times nine fixed views (`client/src/render/cameraSpots.ts`) in Chromium at 1440×900 and 2× pixels. Every frame is waited for until the graphics chip is done, so the numbers are the whole cost of a frame and not the screen's rhythm. Compare runs from one machine only, with nothing else busy: with other programs working, the same view read 28 ms instead of 19.
+
+Machine: MacBook Air M1 (2020), 7-core GPU, 8 GB, on battery. Slower than the minimum machine.
+
+| View | WebGL, bloom + FXAA (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|
+| street | 18.4 / 21.6 | 254 | 546 |
+| junction | 19.3 / 21.5 | 208 | 388 |
+| golden | 18.9 / 20.4 | 255 | 544 |
+| night | 17.9 / 20.4 | 216 | 309 |
+| storm | 18.2 / 21.6 | 290 | 442 |
+| wetnight | 19.2 / 20.4 | 291 | 445 |
+| lobby | 18.4 / 20.9 | 259 | 522 |
+| hill | 17.3 / 19.7 | 173 | 71 |
+| pier | 17.8 / 20.6 | 140 | 101 |
