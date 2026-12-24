@@ -220,6 +220,8 @@ const bindings = bindingsFrom(() => settings.current);
 // ?tutorial plays the tutorial: a private room on the tutorial map, with a guide.
 const tutorial = params.has('tutorial');
 const weatherPin = params.get('weather');
+/** Holds the weather's clock still, to look at one moment of a storm. */
+const momentPin = params.get('moment');
 // Without ?map the page builds the default city (the server's default too, so no reload).
 // ?class=<id> plays the city of that class's room, whatever the page was opened with.
 const classId = Number(params.get('class') ?? 0) || undefined;
@@ -244,7 +246,6 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new Scene();
 const lighting = addLighting(scene);
-const weatherFx = new WeatherFx(scene, lighting, DEFAULT_ATMOSPHERE_SETTINGS.weather);
 /** Re-light the scene when the hour has moved this much (~10 s of a 30-minute day). */
 const SKY_STEP_HOURS = 0.005;
 /** A crash that takes this much speed (m/s) off your car shakes the view as hard as it gets. */
@@ -310,6 +311,17 @@ const warmUp = effects ? new WarmUp(scene) : undefined;
 /** Lamps, headlights and signs that really light the street. */
 const lightGrid = effects ? new LightGrid() : undefined;
 if (lightGrid) renderer.lighting = new GridLighting(lightGrid);
+const weatherFx = new WeatherFx(scene, lighting, DEFAULT_ATMOSPHERE_SETTINGS.weather, {
+  lights: lightGrid,
+  below: effects
+    ? (x, y, z) => {
+        const down = raycastMap(MAP, x, y, z, 0, -1, 0, 60);
+        return down === undefined ? undefined : y - down;
+      }
+    : undefined,
+  thunder: (volume, near) => audio.thunder(volume, near),
+  calm: () => reducedMotion(settings.current),
+});
 const clouds = effects ? new Clouds() : undefined;
 const airGlow = lightGrid ? new AirGlow(lightGrid) : undefined;
 if (airGlow) scene.add(airGlow.mesh);
@@ -1676,7 +1688,11 @@ renderer.setAnimationLoop((now) => {
   }
   lighting.frame(camera);
   renderer.toneMappingExposure = lighting.state.exposure;
-  weatherFx.frame(frameMs / 1000, camera);
+  weatherFx.frame(
+    frameMs / 1000,
+    camera,
+    momentPin ? Number(momentPin) : serverClock.ready ? serverClock.serverTimeAt(now) : now,
+  );
   police.update(vehicles.drawn(), camera.position, frameMs / 1000);
   carEffects.update(vehicles.drawn(), camera.position, frameMs / 1000);
   gunfire.update(frameMs / 1000);

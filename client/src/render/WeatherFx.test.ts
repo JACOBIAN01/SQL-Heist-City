@@ -22,7 +22,7 @@ describe('WeatherFx', () => {
     fx.set({ rain: 0, fog: 0, kind: 'clear' });
     fx.frame(0.016, camera);
     expect(visibility.value).toBe(CLEAR_VISIBILITY);
-    expect(fx.rain.visible).toBe(false);
+    expect(fx.drops.mesh.visible).toBe(false);
   });
 
   it('pulls the fog in as it thickens', () => {
@@ -51,13 +51,21 @@ describe('WeatherFx', () => {
     const { fx, camera } = make();
     fx.set({ rain: 0.5, fog: 0, kind: 'rain' });
     fx.frame(0.016, camera);
-    const half = fx.rain.geometry.drawRange.count;
+    const half = fx.drops.mesh.geometry.instanceCount;
     fx.set({ rain: 1, fog: 0, kind: 'storm' });
     fx.frame(0.016, camera);
-    expect(fx.rain.visible).toBe(true);
-    expect(fx.rain.geometry.drawRange.count).toBeGreaterThan(half);
-    expect(fx.rain.geometry.drawRange.count).toBe(cfg.rainDrops * 2);
-    expect(fx.rain.position.toArray()).toEqual([10, 2, -5]);
+    expect(fx.drops.mesh.visible).toBe(true);
+    expect(fx.drops.mesh.geometry.instanceCount).toBeGreaterThan(half);
+  });
+
+  it('leaves you more to see in a storm than in fog', () => {
+    const { fx, camera } = make();
+    fx.set({ rain: 1, fog: 0.6, kind: 'storm' });
+    fx.frame(0.016, camera);
+    const storm = visibility.value;
+    fx.set({ rain: 0, fog: 0.6, kind: 'fog' });
+    fx.frame(0.016, camera);
+    expect(storm).toBeGreaterThan(visibility.value * 1.5);
   });
 
   it('draws no streaks when the setting is zero, though fog still works', () => {
@@ -65,7 +73,7 @@ describe('WeatherFx', () => {
     const fx = new WeatherFx(scene, addLighting(scene), { ...cfg, rainDrops: 0 });
     fx.set({ rain: 1, fog: 0.6, kind: 'storm' });
     fx.frame(0.016, new PerspectiveCamera());
-    expect(fx.rain.visible).toBe(false);
+    expect(fx.drops.mesh.visible).toBe(false);
   });
 });
 

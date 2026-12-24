@@ -48,15 +48,18 @@ export function setRoomExposure(exposure: number): void {
   strength.value = 1 / exposure;
 }
 
-/** 1 for what stands in a room, 0 under the sky. */
-export const indoors = Fn(() => {
-  const { x, y, z } = positionWorld;
+/** 1 for a place in a room, 0 under the sky. */
+export const indoorsAt = Fn(([at]: [Node<'vec3'>]) => {
+  const { x, y, z } = at;
   const deep = x
     .sub(walls.x)
     .min(walls.z.sub(x))
     .min(z.sub(walls.y).min(walls.w.sub(z)));
   return smoothstep(WALL.from, WALL.to, deep).mul(y.lessThan(roof).select(float(1), float(0)));
 });
+
+/** The same for the dot being drawn. */
+export const indoors = () => indoorsAt(positionWorld);
 
 /** A room's light from a direction, blurred like {@link skyRadiance}. Goes out with the power. */
 export const roomRadiance = Fn(([dir, blur]: [Node<'vec3'>, Node<'float'>]) => {

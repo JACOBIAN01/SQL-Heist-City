@@ -184,6 +184,54 @@ export class LightGrid {
     this.worth[slot] = worth;
   }
 
+  /**
+   * The light that falls on something small in the air at `at`, from every side: rain, smoke, dust.
+   * Cheap enough for each corner of thousands of them, not for each dot.
+   */
+  lightAt(at: Node<'vec3'>): Node<'vec3'> {
+    return Fn(([p]: [Node<'vec3'>]) => {
+      const sum = vec3(0).toVar();
+      const cell = p.xz.sub(this.corner).div(CELL).floor().toVar();
+      const inside = cell.x.min(cell.y).greaterThanEqual(0).and(cell.x.max(cell.y).lessThan(SIDE));
+      If(this.lit.greaterThan(0).and(inside), () => {
+        Loop(PER_CELL, ({ i }) => {
+          const column = int(cell.x)
+            .mul(PER_CELL / 4)
+            .add(i.div(4));
+          const four = textureLoad(this.cells, ivec2(column, int(cell.y))).toVar();
+          const which = int(
+            (four as unknown as { element(i: Node): Node<'float'> }).element(i.mod(4)),
+          ).toVar();
+          If(which.equal(0), () => {
+            Break();
+          });
+          const row = which.sub(1);
+          const place = textureLoad(this.lights, ivec2(0, row)).toVar();
+          const to = place.xyz.sub(p).toVar();
+          const far = to.dot(to).toVar();
+          const share = far.mul(place.w.abs()).toVar();
+          If(share.lessThan(1), () => {
+            const colour = textureLoad(this.lights, ivec2(1, row)).toVar();
+            const beam = textureLoad(this.lights, ivec2(2, row)).toVar();
+            const cone = to
+              .div(far.sqrt().max(0.01))
+              .dot(beam.xyz)
+              .negate()
+              .sub(colour.w)
+              .mul(beam.w)
+              .clamp(0, 1);
+            const fade = share.mul(share).oneMinus();
+            const power = place.w.greaterThan(0).select(powerLeft, float(1));
+            sum.addAssign(
+              colour.rgb.mul(cone.mul(cone).mul(fade.mul(fade)).mul(power).div(far.add(SOFT))),
+            );
+          });
+        });
+      });
+      return sum;
+    })(at) as unknown as Node<'vec3'>;
+  }
+
   /** The lights that reach a square of the grid, by the order they were added (for tests). */
   at(x: number, z: number): number[] {
     const i = Math.floor((x - this.corner.value.x) / CELL);
