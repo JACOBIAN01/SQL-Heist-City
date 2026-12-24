@@ -64,9 +64,12 @@
 | 45 | GTA feel: SQL as your phone | 🟨 |
 | 46 | GTA feel: Heists and opening | 🟨 |
 | 47 | GTA feel: Bigger world | 🟨 |
-| 53 | A new engine (WebGPU) | 🟦 |
-| 54 | Light | ⬜ |
-| 55–65 | Night, weather, cars, buildings, streets, nature, people, action, banks, sound, final check | ⬜ |
+| 53 | A new engine (WebGPU) | ✅ |
+| 54 | Light | ✅ |
+| 55 | Night city | ✅ |
+| 56 | Sky and weather | ✅ |
+| 57 | Cars | 🟦 |
+| 58–65 | Buildings, streets, nature, people, action, banks, sound, final check | ⬜ |
 
 ---
 ## Phase 0 — Docs & scaffold  ✅
@@ -928,22 +931,31 @@ The same game, sharper and steadier, ready for the light that follows.
 | 54.5 | Sun rays and haze | light shafts between buildings; distance fades into haze instead of a wall at 170 m | ✅ `render/SunRays.ts`, `render/haze.ts`: the whole city is in view |
 | 54.6 | Final check | before and after, timed; the SQL pop-up readable at every hour | ✅ 14–18 ms a frame on an M1 MacBook Air (docs/performance.md); a first visit no longer freezes; all nine end-to-end tests pass; pop-up checked at 7:00, 12:00, 17:20 and a rainy 22:00 |
 
-## Phase 55 — Night city  🟦
+## Phase 55 — Night city  ✅
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 55.1 | Hundreds of real lights | every street lamp lights the road, walls, cars and people near it, at a fixed cost | 🟦 |
-| 55.2 | Car lights | headlights with a beam, red tail and brake lights, police lights on the walls | ⬜ |
-| 55.3 | Neon and shop fronts | signs and windows throw their colour on the pavement | ⬜ |
-| 55.4 | Lit rooms | windows light up room by room in their own shades, and more go dark as it gets late | ⬜ |
-| 55.5 | Glow in the air | lamps and headlights shine through haze and rain | ⬜ |
-| 55.6 | Final check | before and after, timed; end-to-end tests; a night you can play in without lamps too | ⬜ |
+| 55.1 | Hundreds of real lights | every street lamp lights the road, walls, cars and people near it, at a fixed cost | ✅ |
+| 55.2 | Car lights | headlights with a beam, red tail and brake lights, police lights on the walls | ✅ |
+| 55.3 | Neon and shop fronts | signs and windows throw their colour on the pavement | ✅ |
+| 55.4 | Lit rooms | windows light up room by room in their own shades, and more go dark as it gets late | ✅ |
+| 55.5 | Glow in the air | lamps and headlights shine through haze and rain | ✅ |
+| 55.6 | Final check | before and after, timed; end-to-end tests; a night you can play in without lamps too | ✅ |
 
-## Phases 56–65
+## Phase 56 — Sky and weather  ✅
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 56.1 | The sky | clouds have depth, move, are lit by the sun and throw shadows; round stars and a moon behind them | ✅ |
+| 56.2 | Wet streets | the ground gets wet and dries again; puddles mirror the street, with rings from the drops | ✅ |
+| 56.3 | Rain that lands | drops hang in the world, shine near lamps, splash where they land and stay out of buildings | ✅ |
+| 56.4 | Lightning | bolts, flashes and thunder in storms, at the same moment for everyone, gentle for those who ask | ✅ |
+| 56.5 | Fog | drifts in banks and hides the sky as well as the street | ✅ |
+| 56.6 | Final check | before and after, timed; end-to-end tests | ✅ all nine end-to-end tests pass; the city opens after 12 s on a first visit and 4 s later on |
+
+## Phases 57–65
 Their subphases are written when each one starts.
 
 | Phase | What you will see |
 |---|---|
-| 56 Sky and weather | deep moving clouds; wet roads, puddles and splashes; lightning; fog |
 | 57 Cars | realistic cars: glossy paint, clear glass, interiors, working lights, dents, parts that break off |
 | 58 Buildings | a skyscraper downtown, detailed fronts, rooms behind windows, fire escapes, roofs, a skyline |
 | 59 Streets | worn roads, full markings, traffic lights that show the rule the cars follow, signs, cables, steam, litter |

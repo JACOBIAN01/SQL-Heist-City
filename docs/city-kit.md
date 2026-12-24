@@ -41,7 +41,7 @@ Every other building is a solid shell with a fake-interior window texture: cheap
 | Item | Budget | How |
 |---|---|---|
 | Draw calls | < 200 total | merge each chunk's pieces **per material** at load; 2 kit materials (opaque texture array + decals); players ≈ 3 calls each (visible ≤ 30) |
-| Triangles | < 400k on screen | choose the light window/column variants; far chunks drawn as box impostors with a facade texture; characters get a ~1.5k-triangle LOD beyond 25 m |
+| Triangles | about 1.1M for the whole city | choose the light window/column variants; a chunk is a box with a facade texture until its detail is built; characters get a ~1.5k-triangle LOD beyond 25 m |
 | Texture download | ≤ 3 MB | merge the kit's 21 materials into ≤ 6 texture sets (brick, trim/concrete, glass+fake interiors, roof, asphalt+decals, interior floor/wall); base colour 512–1024 px WebP; drop ORM/normal where they do not show |
 | Total first load | < 25 MB | characters ~4.4 MB + kit ≤ 3 MB + code ~0.5 MB |
 

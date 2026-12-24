@@ -268,7 +268,7 @@ About 300 passers-by walk the sidewalks (`atmosphere.crowd`). They run from shot
 
 ## Weather (Phase 29.5)
 
-The match clock is cut into spells of `atmosphere.weather.spellMinutes`, each clear, foggy, rainy or stormy by `weights`, the same for everyone and blended over `blendSeconds`. Fog shortens how far you see; rain draws streaks and adds a rain sound. It changes nothing about shooting, damage or grading.
+The match clock is cut into spells of `atmosphere.weather.spellMinutes`, each clear, foggy, rainy or stormy by `weights`, the same for everyone and blended over `blendSeconds`. Fog shortens how far you see; rain wets the streets and adds a rain sound, and a storm brings lightning and thunder at the same moment for everyone. It changes nothing about shooting, damage or grading.
 
 ## Shops (Phase 29.6)
 

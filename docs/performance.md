@@ -218,3 +218,32 @@ This laptop is slower than the minimum machine. Where it cannot keep 60 a second
 | The city is ready, first visit | about 30 s | 9.4 s |
 | The city is ready, later visits | – | 6.4 s |
 | Longest frame after that | 1.2 s | 50 ms |
+
+## Phases 55 and 56 — night city and weather
+Same laptop and method, sharpness 1.6× pinned. Since 55.6 the whole city is drawn in full detail.
+
+| View | Phase 54 (p50 ms) | Phase 56 (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 17.2 | 21.7 / 29.6 | 245 | 843 |
+| junction | 16.4 | 21.2 / 23.3 | 239 | 1,031 |
+| golden | 17.2 | 21.5 / 23.6 | 245 | 841 |
+| lowsun | 14.5 | 17.9 / 19.1 | 105 | 429 |
+| traffic (new) | – | 34.9 / 36.7 | 268 | 926 |
+| shops (new) | – | 29.3 / 30.7 | 61 | 313 |
+| night | 16.2 | 26.9 / 34.4 | 203 | 590 |
+| storm | 17.3 | 24 / 26 | 282 | 874 |
+| wetnight | 17.8 | 31.2 / 33.4 | 283 | 868 |
+| lobby | 17.1 | 21.3 / 25.7 | 247 | 811 |
+| hill | 14.2 | 19.5 / 22.5 | 318 | 1,153 |
+| pier | 14.7 | 19.2 / 20.3 | 334 | 1,153 |
+
+At the sharpness this laptop settles on by itself (1.08×): street 13.7, shops 15.4, wetnight 18.3, traffic 20.0 ms.
+
+**A first visit.** `node e2e/first-visit.mjs` measures it with shaders no browser has seen (`--warm` for a later visit). By Phase 56 the longer shaders had made it slow: about 24 s until all 106 were ready, and the page opened only then. Now the passes that make the picture go first, then what is in view, and the page opens when those are ready; the rest is made behind the game. Measured with other work running on the laptop:
+
+| | First visit | Later visit |
+|---|---|---|
+| The city opens after | 12.0 s | 4.2 s |
+| Worst freeze before that | 1.8 s | 1.6 s |
+| Worst freeze in the game | 0.1 s | 0.1 s |
+| Last shader ready after | 14.9 s | 8.5 s |

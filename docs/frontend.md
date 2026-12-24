@@ -38,11 +38,11 @@ src/
 
 ## Rendering approach ("real-life look, light cost")
 - Art direction: stylised-realistic, muted palette, strong lighting, haze for depth.
-- City from the Quaternius kit (`city-kit.md`): kit pieces merged per chunk per material (2 materials: opaque texture array chosen per vertex, and decals; `world/city/CityKit.ts`, preview page `kit.html`), fake-interior windows on non-bank buildings, far chunks as impostors. Gameplay never reads art meshes: the layout's boxes do.
+- City from the Quaternius kit (`city-kit.md`): kit pieces merged per chunk per material (2 materials: opaque texture array chosen per vertex, and decals; `world/city/CityKit.ts`, preview page `kit.html`), fake-interior windows on non-bank buildings, chunks as impostors until their detail is built. Gameplay never reads art meshes: the layout's boxes do.
 - One sun with shadows to 320 m; the shade is lit by the sky's own colours, rooms by their lamps (Phase 54).
 - Sky gradient + sun disc; day/night by lerping light, haze, emissive windows/streetlights.
 - Post (Phases 53–54): temporal upscaling, bloom, light between near things with contact shadows, reflections and sun rays, worked out at a third of the scene's width and height.
-- LOD: 3 levels for buildings; far chunks as imposters.
+- LOD: chunks are impostors until their detail is built (55.6).
 - Characters: ~3k tri rigged student, palette swap; shared skeleton and clips (idle, walk, run, crouch, aim, shoot, reload, hit, death, drive).
 
 ## Camera & controls
@@ -119,12 +119,12 @@ Default city: 25 chunks, about 0.9M triangles if every chunk were drawn in detai
 
 ## Streaming and LOD (Phase 8.4)
 `CityStreamer` (`CityRenderer.ts`, Proxy) draws only what the camera needs:
-- **Detail range:** a chunk within 72 m of the camera (measured to the chunk's nearest edge) shows its full kit geometry. It stays detailed until it is 86 m away; the gap stops chunks flickering at the boundary.
-- **Impostors:** other chunks show an impostor, which is their ground and kerbs plus each building as a textured box with a roof (about 10 triangles, wall layer from the style's `massLayer`). Beyond the near shadow ranges only plain walls cast (`SHADOW_ONLY_LAYER`).
-- **Draw range:** 1,000 m, so the whole city is in view (54.5).
+- **Detail range:** 1,000 m, so in the end the whole city has its full geometry (55.6): a skyline has lit windows. It is about 1.1M triangles. `primeRange` (90 m) is what must be ready before the first frame.
+- **Impostors:** until its detail is built, a chunk shows an impostor, which is their ground and kerbs plus each building as a textured box with a roof (about 10 triangles, wall layer from the style's `massLayer`). Beyond the near shadow ranges only plain walls cast (`SHADOW_ONLY_LAYER`).
+- **Draw range:** 1,400 m, so the whole city is in view (54.5).
 - **Building detail:** a chunk's detail is built on demand, at most one per frame, and kept afterwards. `prime()` builds everything around the spawn before the first frame.
 
-Measured on the default city from the centre: 9 detailed and 40 impostor chunks, 58 draw calls for the whole city. A city without country round it (`outskirts: 0`) gets a ring of facade buildings 20 m deep just outside its wall, facing in (`planCityEdge`), and the wall boxes are hidden.
+A city without country round it (`outskirts: 0`) gets a ring of facade buildings 20 m deep just outside its wall, facing in (`planCityEdge`), and the wall boxes are hidden.
 
 **Round the city (Phase 47, `world/outskirts/`):** `terrain.ts` makes the land as four meshes with vertex colours, its heights from the same `hillAt` the ground is driven on and its grid lined up with the road edges, so roads are part of it and nothing overlaps. `sea.ts` is one plane whose shine moves. `shapes.ts` has the pier, ramps, lane lines, fence and parasols; `planCountry.ts` places trees, lamps and benches, which are street props like those in the city. About a dozen draw calls and under 80,000 triangles in all. Measured live at 60 fps (a 2020+ Mac): 80–180 draw calls, 100,000–280,000 triangles.
 
@@ -159,8 +159,8 @@ Three.js's `WebGPURenderer` (`render/createRenderer.ts`). A browser without WebG
 - **Shapes made in the shader** (the crowd's poses, wool over a skull) go in `ShapedStandardMaterial`: `positionNode` runs after the bones and the instance have placed the vertex. Shadows need the same shape in `castShadowPositionNode`.
 - **Colours per player** use `wornColour(name)`, read from `userData` of the material being drawn. A uniform of each player's own would compile a shader for each.
 - **A point is one pixel** in WebGPU, so particles are instanced quads (`SpriteNodeMaterial`).
-- **Shaders are made beside the game** (`shaderQueue.ts`): a thing is left out until its shader is ready. `WarmUp` draws one of every kind of thing ahead of time, shrunk to nothing, so nothing freezes when it first comes into view. `LoadingView` covers the page until all are ready; only then does the player join the match.
-- **Measure a first visit** with shaders the browser has never seen. Stored ones hide the cost: 1 s instead of 18.
+- **Shaders are made beside the game** (`shaderQueue.ts`): a thing is left out until its shader is ready. `WarmUp` draws one of every kind of thing ahead of time, shrunk to nothing, so nothing freezes when it first comes into view. The passes that make the picture go first, then what is in view, then `WarmUp`'s. `LoadingView` covers the page until all in view is ready; only then does the player join the match.
+- **Measure a first visit** with shaders the browser has never seen. Stored ones hide the cost. `node e2e/first-visit.mjs` does it; run it alone.
 
 ## The light (Phase 54)
 - **From the sky** (`skyLight.ts`): `scene.environmentNode` gives every surface the sky's colour from the direction it faces, softly for walls and sharply for glass. Tones roll off as on film (ACES) and the exposure follows the hour.
@@ -168,14 +168,28 @@ Three.js's `WebGPURenderer` (`render/createRenderer.ts`). A browser without WebG
 - **Rooms** (`rooms.ts`): inside a bank its lamps light you instead of the sky and the sun. Only the nearest bank counts, which keeps it cheap. A power cut dims them.
 - **Between near things** (`NearLight.ts`): corners darken and a coloured wall tints what stands by it, within 4 m. Its noise repeats every 4 × 4 dots and is averaged over exactly those, so there is no grain.
 - **Reflections** (`reflections.ts`): smooth surfaces look for what they mirror in the last picture, up to 45 m away, and fall back to the sky.
-- **Haze** (`haze.ts`): the distance fades into the sky's own colour behind it. `visibility` is in metres: 1,000 on a clear day, less in rain and storm.
+- **Haze** (`haze.ts`): the distance fades into the sky's own colour behind it. `visibility` is in metres: 2,000 on a clear day, less in rain and storm. Thick fog drifts in banks and hides the sky as well (`skyThrough`).
 - **Sun rays** (`SunRays.ts`): along each line of sight, how much of the air the sun reaches. That part glows and the rest is darker.
 - All but the sky light, the shadows and the haze need the effects; without a graphics chip they are left out.
+
+## The night (Phase 55)
+- **Hundreds of real lights** (`LightGrid.ts`): the street round you is cut into squares of 8 m, each with the 12 lights that count most there, and a pixel looks only at its own square's. Street lamps, headlights, brake lights, sirens, neon and shop windows are all written into it every frame (`shine(grid)`). Give a light `NO_GLOW` if the air round it should stay dark.
+- **Light in the air** (`AirGlow.ts`): one square per light, brighter the thicker the haze.
+- **Rooms behind windows** (`roomBehindGlass.ts`, `world/city/windowRooms.ts`): the wall's shader follows your look into a box behind the glass, so rooms have depth without geometry. Fewer are lit the later it is.
+- **Shop fronts and signs** (`street/ShopFronts.ts`, `ShopSigns.ts`): shops close at night, neon stays on.
+- **See-through things** must set `mrtNode = mrt({ velocity: vec4(0) })`, or they wipe out the motion of what is behind them and its edges go jagged.
+
+## Sky and weather (Phase 56)
+- **Clouds** (`sky/Clouds.ts`): a layer from 1,000 to 2,700 m of a noise made at the start (`cloudNoise.ts`), lit by the sun through the cloud above. A picture of the whole sky is drawn a strip a frame (48 frames) and the sky blends from one finished picture to the next. `withClouds` lays them over a sky colour, `cloudShade` is their shadow on the ground.
+- **Wet ground** (`wetGround.ts`): `letItRain(material)` makes a material darken, shine and hold puddles. Only standing water mirrors the street; damp ground is kept too rough for it (`DAMP`), which saves 8 ms a frame.
+- **Rain** (`sky/Rain.ts`): drops hang in the world, not on the camera; splashes land on the first thing below.
+- **Lightning** (`sky/Lightning.ts`): worked out from the match clock, so it is the same for everyone. Two flashes a stroke at most and seconds between strokes, far below what is unsafe; reduced motion gets a soft glow.
+- `?weather=storm&moment=<ms>` holds the weather's clock at one moment, to look at a bolt.
 
 ## Post-processing (Phases 8.6 and 53.5)
 `PostFx` (`render/PostFx.ts`): the scene with fewer pixels than the screen has → temporal upscaling (`TAAUNode`, which also smooths the edges) → bloom → sun rays.
 - **Bloom:** a quarter of the screen's width and height, with a high threshold (1.6, brighter than sunlit marble), so only really bright things glow: the sun, lit windows at night, muzzle flashes. Its strength follows the sky's `night` factor, 0.2 by day and 0.8 at night.
-- **Sharpness** (`render/quality.ts`): pixels drawn per CSS pixel and side, from 1.6 down to 0.7. If frames average over 18 ms for 3 s it takes one step down; after four good stretches it tries one step up, and waits twice as long each time that was too much. The effects never change.
+- **Sharpness** (`render/quality.ts`): pixels drawn per CSS pixel and side, from 1.6 down to 0.7. If frames average over 18 ms for 3 s it takes one step down (the picture the upscaler makes gets smaller with it, `pixelPlan`); after four good stretches it tries one step up, and waits twice as long each time that was too much. The effects never change.
 - **Pinning:** `?sharp=<number>` pins the sharpness and `?fx=off` draws without the effects. The player's quality setting pins it too (low 0.7, medium 1, high 2).
 - **The camera's view offset belongs to the upscaler** (it shifts the picture by part of a pixel each frame). `ViewAside` uses the film offset.
 - **Looking at it:** `?view=<name>` stands at a fixed spot with nothing on screen but the picture (`render/cameraSpots.ts`); `npm run look -- --out <folder>` photographs and times them all.
@@ -184,7 +198,7 @@ The overlay shows the pixel ratio drawn, and its draw calls and triangles cover 
 
 ## Audio (Phase 8.10)
 Every sound is **generated in code** for now: no files, nothing to download (about 7 kB of gzipped code). They are stand-ins, meant to be replaced by recordings later.
-- **Sounds** (`audio/synth.ts`): footsteps on concrete, tile and metal; a shot per gun (pistol, SMG, shotgun, rifle, sniper); empty-gun click; hit tick; hurt; car crash; cash and banking chimes. Loops: engine, wind, police siren, vault alarm bell. Each is seeded noise, pitch sweeps and filters written into plain sample arrays (24 kHz mono), with a few variations of the sounds that repeat. Loops are built so their end runs into their start without a click. All of them are made in idle time after the page loads (~90 ms in all), about 2 MB in memory.
+- **Sounds** (`audio/synth.ts`): footsteps on concrete, tile and metal; a shot per gun (pistol, SMG, shotgun, rifle, sniper); empty-gun click; hit tick; hurt; car crash; cash and banking chimes. Loops: engine, wind, rain, police siren, vault alarm bell. Each is seeded noise, pitch sweeps and filters written into plain sample arrays (24 kHz mono), with a few variations of the sounds that repeat. Loops are built so their end runs into their start without a click. All of them are made in idle time after the page loads (~90 ms in all), under 7 MB in memory.
 - **Bank** (`SoundBank`, Strategy): turns the samples into Web Audio buffers. A bank that decodes recorded files can replace it without anything else changing.
 - **Engine** (`AudioEngine`, Facade): plays a sound through a panner where it happens (the camera is the listener); sounds without a place (your own gun, chimes, wind) play in your head. It skips anything beyond its hearing range, sends gunshots into a street echo (a delay feeding back through a dull filter), and keeps to a voice limit: a louder new sound replaces the quietest playing one, a quieter one is dropped.
 - **Start** (`GestureAudio`, Proxy): browsers allow sound only after a click or key press, so sounds go nowhere until the first one. `M` mutes and unmutes (remembered in this browser); `?mute` starts muted.
