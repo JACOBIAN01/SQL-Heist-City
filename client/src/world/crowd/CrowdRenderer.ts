@@ -3,7 +3,7 @@ import {
   Color,
   DynamicDrawUsage,
   InstancedMesh,
-  MeshLambertMaterial,
+  MeshStandardMaterial,
   Object3D,
   type BufferGeometry,
   type Scene,
@@ -67,7 +67,11 @@ export class CrowdRenderer {
     private readonly settings: () => AtmosphereSettings['crowd'],
     private readonly capacity = 500,
   ) {
-    this.boxes = new InstancedMesh(boxPerson(), new MeshLambertMaterial(), capacity);
+    this.boxes = new InstancedMesh(
+      boxPerson(),
+      new MeshStandardMaterial({ roughness: 0.9 }),
+      capacity,
+    );
     this.boxes.instanceMatrix.setUsage(DynamicDrawUsage);
     this.boxes.frustumCulled = false; // instances move all over the city
     this.boxes.count = 0;
@@ -157,6 +161,6 @@ export class CrowdRenderer {
     this.officer?.dispose();
     this.boxes.removeFromParent();
     this.boxes.geometry.dispose();
-    (this.boxes.material as MeshLambertMaterial).dispose();
+    (this.boxes.material as MeshStandardMaterial).dispose();
   }
 }

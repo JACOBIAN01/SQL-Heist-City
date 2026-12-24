@@ -7,7 +7,7 @@ import {
   type Scene,
 } from 'three';
 import { attribute, ivec2, mix, textureLoad, vertexIndex } from 'three/tsl';
-import { ShapedLambertMaterial } from '../../render/shapedMaterials';
+import { ShapedStandardMaterial } from '../../render/shapedMaterials';
 import type { BakedPedestrian, Move } from './bakePedestrian';
 
 /** One figure to draw this frame. */
@@ -97,12 +97,12 @@ export class PedestrianMesh {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.baked.poses.dispose();
-    (this.mesh.material as ShapedLambertMaterial).dispose();
+    (this.mesh.material as ShapedStandardMaterial).dispose();
   }
 }
 
-function material(baked: BakedPedestrian): ShapedLambertMaterial {
-  const m = new ShapedLambertMaterial({ name: 'pedestrian' });
+function material(baked: BakedPedestrian): ShapedStandardMaterial {
+  const m = new ShapedStandardMaterial({ name: 'pedestrian', roughness: 0.9 });
   const frame = attribute<'vec3'>('aFrame', 'vec3');
   /** One column per vertex; two rows per frame, the positions and then the normals. */
   const posed = (row: 0 | 1) => {

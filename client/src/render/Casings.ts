@@ -4,7 +4,7 @@ import {
   Euler,
   InstancedMesh,
   Matrix4,
-  MeshLambertMaterial,
+  MeshStandardMaterial,
   Quaternion,
   Vector3,
   type Scene,
@@ -62,7 +62,7 @@ export class Casings {
     }));
     this.mesh = new InstancedMesh(
       new CylinderGeometry(RADIUS, RADIUS, 0.055, 6),
-      new MeshLambertMaterial({ color: 0xd9a441, emissive: 0x3a2a08 }),
+      new MeshStandardMaterial({ color: 0xd9a441, roughness: 0.3, metalness: 0.9 }),
       capacity,
     );
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);

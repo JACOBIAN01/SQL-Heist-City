@@ -1,10 +1,5 @@
 import { Color, type MeshStandardMaterial } from 'three';
-import {
-  MeshLambertNodeMaterial,
-  MeshStandardNodeMaterial,
-  type Node,
-  type NodeBuilder,
-} from 'three/webgpu';
+import { MeshStandardNodeMaterial, type Node, type NodeBuilder } from 'three/webgpu';
 import { normalLocal, positionLocal, positionPrevious, uniform } from 'three/tsl';
 
 /**
@@ -38,16 +33,6 @@ export class ShapedStandardMaterial extends MeshStandardNodeMaterial implements 
     m.alphaTest = plain.alphaTest; // an accessor, which copy() leaves out
     return m;
   }
-
-  override setupPosition(builder: NodeBuilder): Node<'vec3'> {
-    reshape(this, builder);
-    return super.setupPosition(builder) as Node<'vec3'>;
-  }
-}
-
-export class ShapedLambertMaterial extends MeshLambertNodeMaterial implements Shape {
-  shapePositionNode: Node<'vec3'> | null = null;
-  shapeNormalNode: Node<'vec3'> | null = null;
 
   override setupPosition(builder: NodeBuilder): Node<'vec3'> {
     reshape(this, builder);

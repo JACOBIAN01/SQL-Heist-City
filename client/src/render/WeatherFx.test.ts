@@ -32,6 +32,17 @@ describe('WeatherFx', () => {
     expect((scene.fog as Fog).far).toBeCloseTo(lighting.state.fogFar * cfg.fogVisibility);
   });
 
+  it('takes the sun away and lights the shade when it is overcast', () => {
+    const { lighting, fx, camera } = make();
+    fx.set({ rain: 1, fog: 0.6, kind: 'storm' });
+    fx.frame(0.016, camera);
+    expect(lighting.sun.intensity).toBeLessThan(lighting.state.lightIntensity * 0.2);
+    expect(lighting.sky.uniform('strength')).toBeGreaterThan(lighting.state.skyLight);
+    fx.set({ rain: 0, fog: 0, kind: 'clear' });
+    fx.frame(0.016, camera);
+    expect(lighting.sun.intensity).toBe(lighting.state.lightIntensity);
+  });
+
   it('draws more streaks the harder it rains, around the camera, in a single draw call', () => {
     const { fx, camera } = make();
     fx.set({ rain: 0.5, fog: 0, kind: 'rain' });

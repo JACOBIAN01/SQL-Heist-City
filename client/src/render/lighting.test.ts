@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fog } from 'three';
-import { HemisphereLight, Object3D, PerspectiveCamera, Scene } from 'three';
+import { Object3D, PerspectiveCamera, Scene } from 'three';
 import { skyAt } from './dayNight';
 import { addLighting } from './lighting';
 
@@ -15,8 +15,8 @@ describe('addLighting', () => {
     const fog = scene.fog as Fog;
     expect(fog.color.equals(night.horizon)).toBe(true);
     expect(fog.far).toBe(night.fogFar);
-    const fill = scene.children.find((c) => c instanceof HemisphereLight) as HemisphereLight;
-    expect(fill.intensity).toBe(night.ambientIntensity);
+    expect(lighting.sky.uniform('strength')).toBe(night.skyLight);
+    expect((scene as unknown as { environmentNode?: object }).environmentNode).toBeDefined();
     expect(lighting.sky.uniform('night')).toBe(1);
   });
 

@@ -22,6 +22,9 @@ const SLANT = 0.25;
 /** Rain and fog grey the sky down; how much of the horizon colour is replaced at full fog. */
 const GREY = new Color(0x8a9097);
 const GREY_MIX = 0.8;
+/** How much of the sun the thickest cloud takes, and how much brighter it makes the shade. */
+const CLOUD_SHADE = 0.9;
+const CLOUD_GLOW = 0.5;
 
 const PINNED: Record<WeatherKind, Weather> = {
   clear: { rain: 0, fog: 0, kind: 'clear' },
@@ -118,6 +121,14 @@ export class WeatherFx {
       zenith.copy(sky.zenith).lerp(GREY, grey);
       horizon.copy(sceneFog.color);
     }
+    // Behind clouds there is no sun to speak of: soft light from everywhere, and next to no shadows.
+    const cover = Math.max(fog, rain);
+    this.lighting.sun.intensity = sky.lightIntensity * (1 - CLOUD_SHADE * cover);
+    this.lighting.sky
+      .uniform('glow')
+      .copy(sky.lightColor)
+      .multiplyScalar(1 - cover);
+    this.lighting.sky.setStrength(sky.skyLight * (1 + CLOUD_GLOW * cover * (1 - sky.night)));
     const shown = this.drops > 0 && rain > 0.02;
     this.rain.visible = shown;
     if (!shown) return;

@@ -10,10 +10,10 @@ import { mrt, output, pass, vec4, velocity } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { taau } from 'three/examples/jsm/tsl/display/TAAUNode.js';
 
-/** Only light brighter than this blooms: the sun, lit windows at night, muzzle flashes. */
-const BLOOM_THRESHOLD = 0.82;
+/** Only light brighter than this blooms: the sun, lit windows at night, muzzle flashes. Sunlit sand and marble do not. */
+const BLOOM_THRESHOLD = 1.6;
 const BLOOM_RADIUS = 0.45;
-const BLOOM_DAY = 0.26;
+const BLOOM_DAY = 0.2;
 const BLOOM_NIGHT = 0.8;
 /** Bloom is soft anyway: it is blurred at this share of the screen's width and height. */
 const BLOOM_SCALE = 0.25;

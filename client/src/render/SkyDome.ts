@@ -1,16 +1,13 @@
-import { BackSide, Color, Mesh, SphereGeometry, Vector3, type Camera } from 'three';
+import { BackSide, Mesh, SphereGeometry, type Camera } from 'three';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
-import { Fn, mix, positionLocal, smoothstep, step, uniform, vec3 } from 'three/tsl';
+import { Fn, float, mix, positionLocal, smoothstep, step, vec3 } from 'three/tsl';
 import type { SkyState } from './dayNight';
+import { SKY, skyRadiance } from './skyLight';
 
-/** Inside the camera's far plane (220 m), outside everything the fog leaves visible. */
+/** Inside the camera's far plane, outside everything the haze leaves visible. */
 const RADIUS = 200;
-
-const zenith = uniform(new Color());
-const horizon = uniform(new Color());
-const sunDirection = uniform(new Vector3(0, 1, 0));
-const night = uniform(0);
-const UNIFORMS = { zenith, horizon, sunDirection, night };
+/** How much brighter than the light around it the sun's disc is. */
+const SUN = 12;
 
 const hash = Fn(([at]: [Node<'vec3'>]) => {
   const p = at.mul(0.3183099).add(0.1).fract().mul(17).toVar();
@@ -18,21 +15,19 @@ const hash = Fn(([at]: [Node<'vec3'>]) => {
 });
 
 const skyColour = Fn(() => {
+  const { horizon, sunDirection, night, glow } = SKY;
   const dir = positionLocal.normalize().toVar();
   const up = dir.y.clamp(0, 1);
-  const colour = mix(horizon, zenith, up.pow(0.55)).toVar();
-  // Below the horizon (seen past rooftops at the city edge) fade to a darker horizon.
-  colour.assign(mix(colour, horizon.mul(0.6), dir.y.mul(-4).clamp(0, 1)));
-  // Sun: a hard disc and a soft halo, fading out as night falls.
+  // Below the horizon (seen past rooftops at the city edge) it stays the haze, not the ground.
+  const colour = mix(horizon, skyRadiance(dir, float(0)), smoothstep(0, 0.03, dir.y)).toVar();
   const toSun = dir.dot(sunDirection);
-  const day = night.oneMinus();
+  // The sun is far brighter than the screen can show: the glow around it says so.
   colour.addAssign(
-    vec3(1, 0.92, 0.75)
+    glow
       .mul(smoothstep(0.9993, 0.9997, toSun))
-      .mul(day)
-      .mul(3),
+      .mul(night.oneMinus())
+      .mul(SUN),
   );
-  colour.addAssign(vec3(1, 0.8, 0.55).mul(toSun.max(0).pow(48)).mul(0.35).mul(day));
   // Moon opposite the sun, and stars, at night.
   colour.addAssign(
     vec3(0.75, 0.8, 0.95)
@@ -67,10 +62,18 @@ export class SkyDome {
   }
 
   apply(state: SkyState): void {
-    zenith.value.copy(state.zenith);
-    horizon.value.copy(state.horizon);
-    sunDirection.value.copy(state.sunDirection);
-    night.value = state.night;
+    SKY.zenith.value.copy(state.zenith);
+    SKY.horizon.value.copy(state.horizon);
+    SKY.ground.value.copy(state.groundColor);
+    SKY.glow.value.copy(state.lightColor);
+    SKY.sunDirection.value.copy(state.sunDirection);
+    SKY.night.value = state.night;
+    SKY.strength.value = state.skyLight;
+  }
+
+  /** How strongly the sky lights the scene; the weather changes it. */
+  setStrength(strength: number): void {
+    SKY.strength.value = strength;
   }
 
   /** Keeps the sky centred on the camera, so it is always at the same apparent distance. */
@@ -79,7 +82,7 @@ export class SkyDome {
   }
 
   /** What the sky is drawn with now; the weather greys the colours in place. */
-  uniform<K extends keyof typeof UNIFORMS>(name: K): (typeof UNIFORMS)[K]['value'] {
-    return UNIFORMS[name].value;
+  uniform<K extends keyof typeof SKY>(name: K): (typeof SKY)[K]['value'] {
+    return SKY[name].value;
   }
 }

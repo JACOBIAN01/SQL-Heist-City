@@ -20,15 +20,17 @@ describe('skyAt', () => {
     expect(skyAt(0).fogFar).toBeLessThan(skyAt(12).fogFar);
   });
 
-  it('keeps nights playable: some ambient light is always left', () => {
-    for (let h = 0; h < 24; h += 0.5) expect(skyAt(h).ambientIntensity).toBeGreaterThanOrEqual(0.5);
+  it('keeps nights playable: the sky lights more and the eye opens wider', () => {
+    for (let h = 0; h < 24; h += 0.5) expect(skyAt(h).skyLight).toBeGreaterThanOrEqual(1);
+    expect(skyAt(0).skyLight).toBeGreaterThan(skyAt(12).skyLight);
+    expect(skyAt(0).exposure).toBeGreaterThan(skyAt(12).exposure * 1.4);
   });
 
   it('changes smoothly and wraps around midnight', () => {
     for (let h = 0; h < 24; h += 0.1) {
       const a = skyAt(h);
       const b = skyAt(h + 0.1);
-      expect(Math.abs(a.lightIntensity - b.lightIntensity)).toBeLessThan(0.2);
+      expect(Math.abs(a.lightIntensity - b.lightIntensity)).toBeLessThan(0.35);
       expect(Math.abs(a.horizon.r - b.horizon.r)).toBeLessThan(0.1);
     }
     expect(skyAt(24)).toEqual(skyAt(0));

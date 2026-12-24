@@ -1,20 +1,17 @@
-import {
-  DirectionalLight,
-  Fog,
-  HemisphereLight,
-  Vector3,
-  type Camera,
-  type Object3D,
-  type Scene,
-} from 'three';
+import { DirectionalLight, Fog, Vector3, type Camera, type Object3D, type Scene } from 'three';
+import type { Node } from 'three/webgpu';
 import { skyAt, type SkyState } from './dayNight';
 import { SkyDome } from './SkyDome';
+import { skyEnvironment } from './skyLight';
 
 const SHADOW_RADIUS = 45;
 /** How far from the shadow centre the light sits, along its direction. */
 const LIGHT_DISTANCE = 60;
 /** The hour a scene shows until something sets it. */
 const DEFAULT_HOUR = 11;
+
+/** Three.js reads this from a scene; its types do not say so. */
+type Lit = Scene & { environmentNode: Node };
 
 export interface Lighting {
   readonly sun: DirectionalLight;
@@ -31,13 +28,12 @@ export interface Lighting {
 
 /**
  * One dynamic light with shadows near the player (the sun by day, the moon
- * by night), sky/ground fill light, fog matched to the horizon and a sky dome
+ * by night), the sky as the light in the shade, fog matched to the horizon and a sky dome
  * (frontend.md rendering approach).
  */
 export function addLighting(scene: Scene): Lighting {
   scene.fog = new Fog(0xffffff, 60, 170);
-  const fill = new HemisphereLight(0xffffff, 0x000000, 1);
-  scene.add(fill);
+  (scene as Lit).environmentNode = skyEnvironment();
 
   const sun = new DirectionalLight(0xffffff, 1);
   sun.castShadow = true;
@@ -73,9 +69,6 @@ export function addLighting(scene: Scene): Lighting {
       state = next;
       sun.color.copy(next.lightColor);
       sun.intensity = next.lightIntensity;
-      fill.color.copy(next.skyColor);
-      fill.groundColor.copy(next.groundColor);
-      fill.intensity = next.ambientIntensity;
       // Fog fades into the horizon, so far buildings melt into the sky at any hour.
       const fog = scene.fog as Fog;
       fog.color.copy(next.horizon);

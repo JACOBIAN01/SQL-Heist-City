@@ -9,9 +9,12 @@ export interface SkyState {
   readonly lightDirection: Vector3;
   readonly lightColor: Color;
   readonly lightIntensity: number;
-  readonly skyColor: Color;
+  /** What the ground throws back up into the shade. */
   readonly groundColor: Color;
-  readonly ambientIntensity: number;
+  /** How strongly the sky lights what the sun does not reach. */
+  readonly skyLight: number;
+  /** How far the camera's eye is open. */
+  readonly exposure: number;
   readonly zenith: Color;
   readonly horizon: Color;
   readonly fogNear: number;
@@ -26,9 +29,9 @@ interface Key {
   readonly horizon: number;
   readonly light: number;
   readonly lightIntensity: number;
-  readonly sky: number;
   readonly ground: number;
-  readonly ambient: number;
+  readonly skyLight: number;
+  readonly exposure: number;
   readonly night: number;
 }
 
@@ -44,10 +47,10 @@ const KEYS: readonly Key[] = [
     zenith: 0x050a18,
     horizon: 0x161e36,
     light: 0x8fa6d6,
-    lightIntensity: 0.45,
-    sky: 0x2e3a5a,
+    lightIntensity: 0.9,
     ground: 0x0f0f16,
-    ambient: 0.55,
+    skyLight: 6,
+    exposure: 1.7,
     night: 1,
   },
   {
@@ -55,10 +58,10 @@ const KEYS: readonly Key[] = [
     zenith: 0x0b1430,
     horizon: 0x2c2a44,
     light: 0x8fa6d6,
-    lightIntensity: 0.35,
-    sky: 0x34405e,
+    lightIntensity: 0.8,
     ground: 0x15131a,
-    ambient: 0.55,
+    skyLight: 5.5,
+    exposure: 1.7,
     night: 1,
   },
   {
@@ -66,10 +69,10 @@ const KEYS: readonly Key[] = [
     zenith: 0x3a5a8c,
     horizon: 0xffa46a,
     light: 0xffb878,
-    lightIntensity: 1.1,
-    sky: 0x9aa8c8,
+    lightIntensity: 2.6,
     ground: 0x3a2e28,
-    ambient: 0.65,
+    skyLight: 1.4,
+    exposure: 1.15,
     night: 0.4,
   },
   {
@@ -77,10 +80,10 @@ const KEYS: readonly Key[] = [
     zenith: 0x5a8ccc,
     horizon: 0xc8cfd2,
     light: 0xfff0d0,
-    lightIntensity: 2.15,
-    sky: 0xd8e2f4,
+    lightIntensity: 4.2,
     ground: 0x52463a,
-    ambient: 0.85,
+    skyLight: 1.15,
+    exposure: 0.95,
     night: 0,
   },
   {
@@ -88,10 +91,10 @@ const KEYS: readonly Key[] = [
     zenith: 0x4a86cc,
     horizon: 0xb4cadc,
     light: 0xfff8ec,
-    lightIntensity: 2.45,
-    sky: 0xdce8ff,
+    lightIntensity: 4.6,
     ground: 0x524638,
-    ambient: 0.9,
+    skyLight: 1.2,
+    exposure: 0.92,
     night: 0,
   },
   {
@@ -99,10 +102,10 @@ const KEYS: readonly Key[] = [
     zenith: 0x5383c0,
     horizon: 0xe8d2b0,
     light: 0xffe0a8,
-    lightIntensity: 2.15,
-    sky: 0xdcd6e6,
+    lightIntensity: 4.4,
     ground: 0x56463a,
-    ambient: 0.85,
+    skyLight: 1.2,
+    exposure: 0.95,
     night: 0,
   },
   {
@@ -110,10 +113,10 @@ const KEYS: readonly Key[] = [
     zenith: 0x4f6fae,
     horizon: 0xf6b67a,
     light: 0xffbe78,
-    lightIntensity: 1.7,
-    sky: 0xc8b8d0,
+    lightIntensity: 3.8,
     ground: 0x4e3a30,
-    ambient: 0.78,
+    skyLight: 1.4,
+    exposure: 1.02,
     night: 0,
   },
   {
@@ -121,10 +124,10 @@ const KEYS: readonly Key[] = [
     zenith: 0x3a3c78,
     horizon: 0xff8a52,
     light: 0xff9050,
-    lightIntensity: 1.05,
-    sky: 0x9a7aa8,
+    lightIntensity: 2.4,
     ground: 0x3e2a28,
-    ambient: 0.62,
+    skyLight: 1.6,
+    exposure: 1.2,
     night: 0.45,
   },
   {
@@ -132,10 +135,10 @@ const KEYS: readonly Key[] = [
     zenith: 0x221f4a,
     horizon: 0xc8546a,
     light: 0xc08ab0,
-    lightIntensity: 0.6,
-    sky: 0x5a4a78,
+    lightIntensity: 1.2,
     ground: 0x1c1620,
-    ambient: 0.56,
+    skyLight: 2.8,
+    exposure: 1.45,
     night: 0.8,
   },
   {
@@ -143,10 +146,10 @@ const KEYS: readonly Key[] = [
     zenith: 0x0d1430,
     horizon: 0x2a2440,
     light: 0x8fa6d6,
-    lightIntensity: 0.4,
-    sky: 0x323c5c,
+    lightIntensity: 0.9,
     ground: 0x121016,
-    ambient: 0.55,
+    skyLight: 6,
+    exposure: 1.7,
     night: 1,
   },
   {
@@ -154,10 +157,10 @@ const KEYS: readonly Key[] = [
     zenith: 0x050a18,
     horizon: 0x161e36,
     light: 0x8fa6d6,
-    lightIntensity: 0.45,
-    sky: 0x2e3a5a,
+    lightIntensity: 0.9,
     ground: 0x0f0f16,
-    ambient: 0.55,
+    skyLight: 6,
+    exposure: 1.7,
     night: 1,
   },
 ];
@@ -196,9 +199,9 @@ export function skyAt(hour: number): SkyState {
     lightDirection: up.normalize(),
     lightColor: color(a.light, b.light, t),
     lightIntensity: lerp(a.lightIntensity, b.lightIntensity, t),
-    skyColor: color(a.sky, b.sky, t),
     groundColor: color(a.ground, b.ground, t),
-    ambientIntensity: lerp(a.ambient, b.ambient, t),
+    skyLight: lerp(a.skyLight, b.skyLight, t),
+    exposure: lerp(a.exposure, b.exposure, t),
     zenith: color(a.zenith, b.zenith, t),
     horizon: color(a.horizon, b.horizon, t),
     fogNear: lerp(FOG_DAY.near, FOG_NIGHT.near, night),

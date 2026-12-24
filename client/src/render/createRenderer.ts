@@ -1,3 +1,4 @@
+import { ACESFilmicToneMapping } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { shareShaders } from './sharedShaders';
 
@@ -40,6 +41,8 @@ export async function createRenderer({
     powerPreference: 'high-performance',
     forceWebGL: !webGpu,
   });
+  // Bright light rolls off the way it does on film instead of clipping (54.1). The exposure follows the hour.
+  renderer.toneMapping = ACESFilmicToneMapping;
   await renderer.init();
   shareShaders(renderer);
   return { renderer, effects };

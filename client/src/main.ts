@@ -1640,6 +1640,7 @@ renderer.setAnimationLoop((now) => {
   streetLife?.update(drawPos, frameMs / 1000);
   outskirts?.update(frameMs / 1000);
   lighting.frame(camera);
+  renderer.toneMappingExposure = lighting.state.exposure;
   weatherFx.frame(frameMs / 1000, camera);
   police.update(vehicles.drawn(), camera.position, frameMs / 1000);
   carEffects.update(vehicles.drawn(), camera.position, frameMs / 1000);
