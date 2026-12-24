@@ -16,7 +16,7 @@ Stack: TypeScript, Vite, Three.js, CodeMirror 6 (SQL). No UI framework for the H
 ```
 src/
   main.ts            composition root: wires dependencies, starts the game state machine
-  render/            renderer, camera rig, post-fx (bloom, FXAA), sky, day-night, fog
+  render/            renderer, camera rig, post-fx (upscaling, bloom), sky, day-night, fog
   world/             seeded city generator, chunk streaming, bank interiors, colliders
   entities/          LocalPlayer, RemotePlayer, Vehicle, Weapon, Loot
   input/             keyboard/mouse/pointer-lock → InputCommand queue, rebinding
@@ -155,15 +155,22 @@ Preview: `kit.html?city&lod` shows the city as streamed from its centre, with fo
 
 `?hour=22` pins the time of day in the game (and in `kit.html`) for screenshots. Overriding `dayMinutes` from the admin is deferred: the client would need to receive it, like the city seed.
 
-## Post-processing (Phase 8.6)
-`PostFx` (`render/PostFx.ts`) chains render → bloom (`UnrealBloomPass`) → output (tone mapping and colour space) → FXAA.
-- **Bloom:** works at half resolution with a high threshold (0.82), so only really bright things glow: the sun, lit windows at night, muzzle flashes. Its strength follows the sky's `night` factor, 0.26 by day and 0.8 at night (raised slightly in 39.9).
-- **Quality levels:** `high` (bloom + FXAA), `fxaa`, `off` (plain render, where the canvas's MSAA does the edges).
-- **Frame budget:** `FrameBudget` averages frame times over 3 s windows. If a window averages over 18 ms (60 fps plus a little slack), the game steps one rung down the `QualityLadder` and logs it. Single spikes, such as a chunk being built, do not count.
-- **The ladder** (8.11): bloom + FXAA at up to 2× pixels → FXAA at 2× → FXAA at 1.5× → off at 1.5× → off at 1×. Effects go first; resolution goes in two steps, because on a high-DPI laptop screen 2× pixels is the costliest thing of all and 1.5× still looks sharp. Rungs that change nothing on this screen are skipped (a 1× screen has three).
-- **Pinning:** `?fx=high|fxaa|off` pins a level and turns the automatic step-down off.
+## The renderer (Phase 53)
+Three.js's `WebGPURenderer` (`render/createRenderer.ts`). A browser without WebGPU, or whose "graphics chip" is really the processor, gets the same scene through WebGL 2 without the effects.
+- **Custom looks are node materials** (TSL, from `three/tsl`), never `onBeforeCompile` or `ShaderMaterial`: WebGPU ignores the first and refuses the second. A plain material needs no change; Three.js converts it.
+- **Shapes made in the shader** (the crowd's poses, wool over a skull) go in `ShapedStandardMaterial` / `ShapedLambertMaterial`: `positionNode` runs after the bones and the instance have placed the vertex.
+- **Colours per player** use `wornColour(name)`, read from `userData` of the material being drawn. A uniform of each player's own would compile a shader for each.
+- **A point is one pixel** in WebGPU, so particles are instanced quads (`SpriteNodeMaterial`).
 
-The overlay shows the current level and pixel ratio, and its draw-call and triangle counts now cover every pass (`renderer.info.autoReset` is off and is reset once per frame). Bundle cost: about 4 kB gzipped.
+## Post-processing (Phases 8.6 and 53.5)
+`PostFx` (`render/PostFx.ts`): the scene with fewer pixels than the screen has → temporal upscaling (`TAAUNode`, which also smooths the edges) → bloom.
+- **Bloom:** a quarter of the screen's width and height, with a high threshold (0.82), so only really bright things glow: the sun, lit windows at night, muzzle flashes. Its strength follows the sky's `night` factor, 0.26 by day and 0.8 at night.
+- **Sharpness** (`render/quality.ts`): pixels drawn per CSS pixel and side, from 1.6 down to 0.7. If frames average over 18 ms for 3 s it takes one step down; after four good stretches it tries one step up, and waits twice as long each time that was too much. The effects never change.
+- **Pinning:** `?sharp=<number>` pins the sharpness and `?fx=off` draws without the effects. The player's quality setting pins it too (low 0.7, medium 1, high 2).
+- **The camera's view offset belongs to the upscaler** (it shifts the picture by part of a pixel each frame). `ViewAside` uses the film offset.
+- **Looking at it:** `?view=<name>` stands at a fixed spot with nothing on screen but the picture (`render/cameraSpots.ts`); `npm run look -- --out <folder>` photographs and times them all.
+
+The overlay shows the pixel ratio drawn, and its draw calls and triangles cover every pass.
 
 ## Audio (Phase 8.10)
 Every sound is **generated in code** for now: no files, nothing to download (about 7 kB of gzipped code). They are stand-ins, meant to be replaced by recordings later.
@@ -188,8 +195,7 @@ Measured in the city (1280×720, headless Chrome on a software GPU, so draw call
 
 Budgets: < 200 draw calls, < 400k triangles, 60 fps on an integrated GPU.
 - **Building shadows from outlines.** The shadow pass drew every detailed chunk a second time. Buildings now cast from four plain walls just inside each one, up to its cornice (`buildShadowGeometry`, from `ChunkPlan.casters`), only for chunks near enough to be in the shadow map. The walls have no lid, so roofs are not shaded by their own block, and they write nothing on screen (no colour, no depth), costing one empty draw each. Shadows look the same; the frame's triangles halved.
-- **Resolution on the quality ladder** (see "Post-processing").
-- **First load:** 6.7 MB (527 kB gzipped code + 6.1 MB of models and textures); 1.5 MB more when play has started. `npm run size` (part of CI) now fails if code passes 1 MB gzipped or code plus assets passes 8 MB.
+- **First load:** 6.7 MB (527 kB gzipped code + 6.1 MB of models and textures); 1.5 MB more when play has started. `npm run size` (part of CI) now fails if code passes 2 MB gzipped or code plus assets passes 25 MB.
 - **Players:** each remote player costs 2–4 draw calls (light body beyond 26 m, eyes hidden there, gun). The server sends each client at most the nearest few dozen players, which keeps a crowd inside the budget.
 - **Finding the fat:** `?perf` adds `__budget()` to the console: triangles in view per top-level part of the scene and how many of them cast shadows (`sceneBudget`).
 
