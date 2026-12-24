@@ -74,6 +74,12 @@ export interface Around {
 /** Rougher than this a surface shows the sky too soft to tell a cloud in it. */
 const SHARP = 0.4;
 
+/** Whether a node is the plain number 1, also with Three.js's wrapping still round it. */
+export function isOne(node: unknown): boolean {
+  const { value, node: inner } = node as { value?: unknown; node?: unknown };
+  return value === 1 || (inner !== undefined && inner !== null && isOne(inner));
+}
+
 /**
  * The scene's environment: gives every material the sky, or indoors the room, as its light and
  * its reflection, and what is `around` it on the screen.
@@ -82,9 +88,13 @@ export const skyEnvironment = (around?: Around) =>
   Fn((_inputs: unknown, builder: unknown) => {
     const { context } = builder as EnvironmentBuilder;
     const direction = vec3(context.getUV(null, builder)).toVar();
-    const blur = float(context.getTextureLevel(null)).toVar();
+    const level = context.getTextureLevel(null);
+    const blur = float(level).toVar();
+    // Why: a material asks twice, for its mirror and for the soft light from all sides. The second
+    // never mirrors anything, and leaving that out saves two loops in every shader.
+    const mirrors = !isOne(level);
     const clear = skyRadiance(direction, blur).toVar();
-    if (around?.sky) {
+    if (mirrors && around?.sky) {
       const clouded = around.sky(clear, direction);
       If(blur.lessThan(SHARP).and(direction.y.greaterThan(0)), () => {
         clear.assign(mix(clouded, clear, blur.div(SHARP)));
@@ -95,6 +105,7 @@ export const skyEnvironment = (around?: Around) =>
     if (!around) return light;
     const near = around.light().toVar();
     const lit = light.mul(near.a).add(near.rgb.mul(blur));
+    if (!mirrors) return lit;
     const seen = around.mirror(direction, blur).toVar();
     return mix(lit, seen.rgb, seen.a);
   })();

@@ -1429,7 +1429,7 @@ function* heardCars(): Iterable<HeardCar> {
 }
 let last = performance.now();
 let lastOverlay = 0;
-/** Resolves once the city can be drawn whole (its shaders made): the moment to show it and connect. */
+/** Resolves once all in view can be drawn (its shaders made): the moment to show it and connect. */
 let cityReady: () => void = () => {};
 const wholeCity = new Promise<void>((resolve) => (cityReady = resolve));
 let covered = true;
@@ -1710,7 +1710,8 @@ renderer.setAnimationLoop((now) => {
     );
     postFx.render();
     if (covered) {
-      const left = (shaders?.waiting ?? 0) + (warmUp?.left ?? 0);
+      // What may come into view later is made ready behind the game.
+      const left = shaders?.inView ?? 0;
       loading.preparing(left);
       if (left === 0) cityReady();
     }

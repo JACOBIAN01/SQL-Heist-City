@@ -1,6 +1,6 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { makeShadersAside } from './shaderQueue';
+import { FOR_LATER, makeShadersAside } from './shaderQueue';
 
 describe('makeShadersAside', () => {
   it('asks for shaders without waiting and counts those not ready yet', async () => {
@@ -22,5 +22,42 @@ describe('makeShadersAside', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(queue.waiting).toBe(1);
+  });
+
+  it('has the picture itself made first, then what is in view, then what is for later', async () => {
+    const made: string[] = [];
+    const ready: (() => void)[] = [];
+    const device = {
+      createRenderPipelineAsync: (wanted: { label: string }) => {
+        made.push(wanted.label);
+        return new Promise<void>((resolve) => ready.push(resolve));
+      },
+    };
+    // Three.js uses one description for all, and empties it after asking.
+    const wanted = { label: '' };
+    const pipelines = {
+      updateForRender: (_: unknown): void => undefined,
+      getForRender: ({ name }: { name: string }, promises: Promise<unknown>[]) => {
+        wanted.label = name;
+        promises.push(device.createRenderPipelineAsync(wanted));
+        wanted.label = 'emptied';
+      },
+    };
+    const queue = makeShadersAside({
+      _pipelines: pipelines,
+      backend: { device },
+    } as unknown as WebGPURenderer);
+    const ask = (name: string, object: object) => pipelines.updateForRender({ name, object });
+    for (let i = 0; i < 6; i++) ask(`busy ${i}`, {});
+    ask('later', { userData: { [FOR_LATER]: true } });
+    ask('seen', {});
+    ask('picture', { isQuadMesh: true });
+    expect(made).toHaveLength(6);
+    expect([queue.waiting, queue.inView]).toEqual([9, 8]);
+    for (let i = 0; i < 3; i++) {
+      ready[i]?.();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    expect(made.slice(6)).toEqual(['picture', 'seen', 'later']);
   });
 });

@@ -1,4 +1,5 @@
 import { Matrix4, type Material, type Mesh, type Object3D, type Scene } from 'three';
+import { FOR_LATER } from './shaderQueue';
 
 /** How often the scene is looked through for kinds of things not drawn yet (frames). */
 const LOOK_EVERY = 20;
@@ -44,6 +45,7 @@ export class WarmUp {
     if (!next) return;
     const copy = next.clone(false);
     copy.visible = true;
+    copy.userData = { [FOR_LATER]: true };
     copy.frustumCulled = false;
     copy.matrixAutoUpdate = false;
     copy.matrix.copy(NOWHERE);

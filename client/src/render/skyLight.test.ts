@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { skyAt } from './dayNight';
 import { SkyDome } from './SkyDome';
-import { SKY } from './skyLight';
+import { float, roughness } from 'three/tsl';
+import { isOne, SKY } from './skyLight';
 
 describe('SKY', () => {
   it('is what the dome was last given, for everything lit by it', () => {
@@ -15,5 +16,13 @@ describe('SKY', () => {
     // A copy: greying the sky for the weather must not change the hour itself.
     dome.uniform('horizon').setRGB(0, 0, 0);
     expect(state.horizon.r).toBeGreaterThan(0);
+  });
+});
+
+describe('isOne', () => {
+  it('knows the soft light, asked for at blur 1, from a mirror as rough as its material', () => {
+    expect(isOne(float(1))).toBe(true);
+    expect(isOne(float(0.5))).toBe(false);
+    expect(isOne(roughness)).toBe(false);
   });
 });
