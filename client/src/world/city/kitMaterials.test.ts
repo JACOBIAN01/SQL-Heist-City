@@ -24,8 +24,11 @@ describe('createKitMaterials', () => {
 
   it('takes its colour from the texture array instead of a plain map', () => {
     expect(opaque.map).toBeNull();
-    expect((opaque.colorNode as TextureNode).value).toBe(layers);
-    expect((opaque.colorNode as TextureNode).depthNode).not.toBeNull();
+    const samples: TextureNode[] = [];
+    opaque.colorNode?.traverse((n) => {
+      if ((n as TextureNode).value === layers) samples.push(n as TextureNode);
+    });
+    expect(samples.some((t) => t.depthNode !== null)).toBe(true);
   });
 
   it('blends decals over the road', () => {

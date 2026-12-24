@@ -1,4 +1,5 @@
 import { obeyBlackout } from '../../render/blackout';
+import { letItRain } from '../../render/wetGround';
 import {
   DataArrayTexture,
   LinearMipmapLinearFilter,
@@ -93,7 +94,7 @@ export function createKitMaterials(
   const nightGlow = uniform(0);
   const awake = uniform(0.5);
   applyLayerSampling(opaque, layers, rooms, { nightGlow, awake }, roughness);
-  obeyBlackout(opaque);
+  letItRain(obeyBlackout(opaque));
   decals.colorSpace = SRGBColorSpace;
   decals.flipY = false; // glTF UV convention
   decals.wrapS = decals.wrapT = RepeatWrapping;
@@ -110,6 +111,9 @@ export function createKitMaterials(
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
+  decal.colorNode = sample(decals, uv());
+  // Paint sits a little higher than the road: less water stands on it.
+  letItRain(decal, 0.8);
   return { opaque, decal, nightGlow, awake };
 }
 

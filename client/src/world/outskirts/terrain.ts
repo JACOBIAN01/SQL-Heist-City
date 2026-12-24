@@ -1,3 +1,4 @@
+import { letItRain } from '../../render/wetGround';
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { Fn, mix, positionGeometry, varying, vec2, vec3 } from 'three/tsl';
@@ -185,5 +186,6 @@ export function landMaterial(): MeshStandardNodeMaterial {
       .add(landNoise(at.mul(0.35)).mul(0.18))
       .add(0.78),
   );
-  return m;
+  // Grass drinks: only its lowest places stand under water.
+  return letItRain(m, 0.55);
 }
