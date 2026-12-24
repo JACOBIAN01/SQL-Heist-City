@@ -158,6 +158,7 @@ import { PostFx } from './render/PostFx';
 import { QUALITY_PRESETS, renderScale, SHARPNESS, SharpnessControl } from './render/quality';
 import { addLighting } from './render/lighting';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
+import { judgeComputer, readComputer } from './render/computerCheck';
 import { computeViewport } from './render/viewport';
 import { applyCameraSpot } from './render/cameraSpots';
 import { sceneBudget } from './render/sceneBudget';
@@ -224,7 +225,8 @@ const MAP = mapById(tutorial ? 'tutorial' : (classMap ?? params.get('map') ?? 'c
 const INTERP_DELAY_MS = 100;
 // ?fx=off draws without the effects; ?sharp=<pixels per CSS pixel> pins the sharpness.
 const { renderer, effects } = await createRenderer({ plain: params.get('fx') === 'off' });
-renderer.shadowMap.enabled = true;
+// Without a graphics chip there is not a frame a second to spare for shadows.
+renderer.shadowMap.enabled = judgeComputer(readComputer()) !== 'no-graphics';
 renderer.domElement.classList.add('game-view');
 document.body.appendChild(renderer.domElement);
 

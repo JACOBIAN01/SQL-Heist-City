@@ -22,7 +22,7 @@ function atlas(): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = COLUMNS * CELL.width;
   canvas.height = ROWS * CELL.height;
-  const g = canvas.getContext('2d');
+  const g = canvas.getContext('2d', { willReadFrequently: true });
   if (g) {
     g.textAlign = 'center';
     g.textBaseline = 'middle';

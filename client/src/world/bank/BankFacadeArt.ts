@@ -55,7 +55,7 @@ function plaqueMaterial(name: string): MeshStandardMaterial {
     emissiveIntensity: 0.05,
   });
   const canvas = typeof document === 'undefined' ? undefined : document.createElement('canvas');
-  const g = canvas?.getContext('2d');
+  const g = canvas?.getContext('2d', { willReadFrequently: true });
   if (!canvas || !g) return material;
   canvas.width = 1024;
   canvas.height = 128;

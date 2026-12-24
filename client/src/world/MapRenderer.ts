@@ -45,7 +45,7 @@ function groundTexture(tiles: number): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (ctx) {
     ctx.fillStyle = '#4a4f57';
     ctx.fillRect(0, 0, size, size);

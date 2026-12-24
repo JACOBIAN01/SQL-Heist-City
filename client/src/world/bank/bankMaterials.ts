@@ -385,7 +385,7 @@ function wainscot(g: CanvasRenderingContext2D, r: SeededRng, wall: number, wood:
 
 function paint(surface: BankSurface): Texture | undefined {
   const canvas = typeof document === 'undefined' ? undefined : document.createElement('canvas');
-  const g = canvas?.getContext('2d');
+  const g = canvas?.getContext('2d', { willReadFrequently: true });
   if (!canvas || !g) return undefined; // no canvas (tests, headless): plain colours
   canvas.width = PX;
   canvas.height = PX;
