@@ -13,10 +13,25 @@ export const QUALITY_PRESETS: Readonly<Record<'low' | 'medium' | 'high', number>
   high: 2,
 };
 
-/** The share of the screen's pixels to draw, per side, for a sharpness on this screen. */
-export function renderScale(sharpness: number, devicePixelRatio: number): number {
+/** The finished picture has this many times the pixels, per side, that the scene is drawn with. */
+const UPSCALE = 1.25;
+
+export interface PixelPlan {
+  /** Pixels of the finished picture per CSS pixel. */
+  readonly output: number;
+  /** The share of those the scene is drawn with, per side; the upscaler makes the rest. */
+  readonly scale: number;
+}
+
+/**
+ * How many pixels to work with for a sharpness on this screen. Why the finished picture shrinks
+ * too: upscaling and glow cost the same however few pixels the scene has, on a laptop with a
+ * sharp screen as much as the scene itself.
+ */
+export function pixelPlan(sharpness: number, devicePixelRatio: number): PixelPlan {
   const screen = Math.max(1, Math.min(devicePixelRatio, MAX_PIXEL_RATIO));
-  return Math.min(1, sharpness / screen);
+  const output = Math.min(screen, Math.max(1, sharpness * UPSCALE));
+  return { output, scale: Math.min(1, sharpness / output) };
 }
 
 /** Frames this long on average are too slow (60 fps is 16.7 ms, with a little slack). */

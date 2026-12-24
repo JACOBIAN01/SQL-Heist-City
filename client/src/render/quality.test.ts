@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderScale, SHARPNESS, SharpnessControl } from './quality';
+import { pixelPlan, SHARPNESS, SharpnessControl } from './quality';
 
 const run = (c: SharpnessControl, frameMs: number, seconds: number) => {
   let changes = 0;
@@ -8,12 +8,16 @@ const run = (c: SharpnessControl, frameMs: number, seconds: number) => {
 };
 const at = (c: SharpnessControl) => SHARPNESS.indexOf(c.sharpness);
 
-describe('renderScale', () => {
+describe('pixelPlan', () => {
   it('draws a share of a sharp screen’s pixels and never more than there are', () => {
-    expect(renderScale(1, 2)).toBe(0.5);
-    expect(renderScale(1.34, 1)).toBe(1);
-    expect(renderScale(2, 3)).toBe(1); // a 3× screen is drawn as 2×
-    expect(renderScale(0.7, 0.5)).toBe(0.7);
+    expect(pixelPlan(1.6, 2)).toEqual({ output: 2, scale: 0.8 });
+    expect(pixelPlan(1.34, 1)).toEqual({ output: 1, scale: 1 });
+    expect(pixelPlan(2, 3)).toEqual({ output: 2, scale: 1 }); // a 3× screen is drawn as 2×
+    expect(pixelPlan(0.7, 0.5)).toEqual({ output: 1, scale: 0.7 });
+  });
+
+  it('makes the finished picture smaller too when it has to be quick', () => {
+    expect(pixelPlan(1, 2)).toEqual({ output: 1.25, scale: 0.8 });
   });
 });
 

@@ -156,7 +156,7 @@ import { StreetEffects } from './render/StreetEffects';
 import { VehicleControls } from './vehicles/VehicleControls';
 import { createRenderer, graphicsDone, nextFrame } from './render/createRenderer';
 import { PostFx } from './render/PostFx';
-import { QUALITY_PRESETS, renderScale, SHARPNESS, SharpnessControl } from './render/quality';
+import { pixelPlan, QUALITY_PRESETS, SHARPNESS, SharpnessControl } from './render/quality';
 import { addLighting } from './render/lighting';
 import { lightRoomNear } from './render/rooms';
 import { WarmUp } from './render/WarmUp';
@@ -312,9 +312,10 @@ const resize = (): void => {
   const v = computeViewport(window.innerWidth, window.innerHeight, window.devicePixelRatio);
   const wanted = sharpParam ? Number(sharpParam) : (pinnedSharpness ?? sharpness.sharpness);
   // Without the effects there is no upscaler: the browser stretches a smaller picture instead.
-  renderer.setPixelRatio(effects ? v.pixelRatio : Math.min(v.pixelRatio, wanted));
+  const plan = pixelPlan(wanted, window.devicePixelRatio);
+  renderer.setPixelRatio(effects ? plan.output : Math.min(v.pixelRatio, wanted));
   renderer.setSize(v.width, v.height);
-  postFx.setScale(renderScale(wanted, window.devicePixelRatio));
+  postFx.setScale(plan.scale);
   camera.aspect = v.aspect;
   camera.updateProjectionMatrix();
 };
