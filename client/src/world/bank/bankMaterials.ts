@@ -1,6 +1,5 @@
 import { CanvasTexture, Color, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { obeyBlackout } from '../../render/blackout';
 import { SeededRng } from '@heist/shared';
 
 /** Every surface a bank interior or shell is drawn with. */
@@ -41,35 +40,28 @@ export interface SurfaceStyle {
   readonly size: number;
   readonly roughness: number;
   readonly metalness: number;
-  /**
-   * How much the surface lights itself (0–1): interiors are lit by their own
-   * lamps, not the sun, and real-time lights would cost too much.
-   */
-  readonly selfLight: number;
 }
 
 export const SURFACES: Readonly<Record<BankSurface, SurfaceStyle>> = {
-  marble: { base: 0xe6e0d4, uv: 'metres', size: 2, roughness: 0.25, metalness: 0, selfLight: 0.35 },
-  wood: { base: 0x8a5a36, uv: 'metres', size: 1, roughness: 0.55, metalness: 0, selfLight: 0.35 },
-  carpet: { base: 0x2f3b52, uv: 'metres', size: 1, roughness: 0.95, metalness: 0, selfLight: 0.35 },
-  tile: { base: 0xc9ccd0, uv: 'metres', size: 1, roughness: 0.4, metalness: 0, selfLight: 0.35 },
-  steel: { base: 0x7d848c, uv: 'metres', size: 2, roughness: 0.35, metalness: 0.7, selfLight: 0.3 },
+  marble: { base: 0xe6e0d4, uv: 'metres', size: 2, roughness: 0.25, metalness: 0 },
+  wood: { base: 0x8a5a36, uv: 'metres', size: 1, roughness: 0.55, metalness: 0 },
+  carpet: { base: 0x2f3b52, uv: 'metres', size: 1, roughness: 0.95, metalness: 0 },
+  tile: { base: 0xc9ccd0, uv: 'metres', size: 1, roughness: 0.4, metalness: 0 },
+  steel: { base: 0x7d848c, uv: 'metres', size: 2, roughness: 0.35, metalness: 0.7 },
   plaster: {
     base: 0xd9d2c3,
     uv: 'storey',
     size: 3,
     roughness: 0.85,
     metalness: 0,
-    selfLight: 0.35,
   },
-  panel: { base: 0xc8bba4, uv: 'storey', size: 3, roughness: 0.7, metalness: 0, selfLight: 0.35 },
+  panel: { base: 0xc8bba4, uv: 'storey', size: 3, roughness: 0.7, metalness: 0 },
   steelWall: {
     base: 0x6f767e,
     uv: 'storey',
     size: 3,
     roughness: 0.35,
     metalness: 0.7,
-    selfLight: 0.3,
   },
   ceiling: {
     base: 0xeceae4,
@@ -77,22 +69,20 @@ export const SURFACES: Readonly<Record<BankSurface, SurfaceStyle>> = {
     size: 1.2,
     roughness: 0.9,
     metalness: 0,
-    selfLight: 0.45,
   },
-  counter: { base: 0x4a2f20, uv: 'metres', size: 1, roughness: 0.5, metalness: 0, selfLight: 0.35 },
-  trim: { base: 0x3a2618, uv: 'metres', size: 1, roughness: 0.5, metalness: 0, selfLight: 0.35 },
-  stone: { base: 0x9c958a, uv: 'metres', size: 2, roughness: 0.9, metalness: 0, selfLight: 0 },
+  counter: { base: 0x4a2f20, uv: 'metres', size: 1, roughness: 0.5, metalness: 0 },
+  trim: { base: 0x3a2618, uv: 'metres', size: 1, roughness: 0.5, metalness: 0 },
+  stone: { base: 0x9c958a, uv: 'metres', size: 2, roughness: 0.9, metalness: 0 },
   // Cladding by tier (BankLayout.cladding): warm sandstone, dark granite, pale limestone, white marble.
-  sandstone: { base: 0xc2a074, uv: 'metres', size: 2, roughness: 0.9, metalness: 0, selfLight: 0 },
-  granite: { base: 0x5d6068, uv: 'metres', size: 2, roughness: 0.6, metalness: 0, selfLight: 0 },
-  limestone: { base: 0xd6cdb6, uv: 'metres', size: 2, roughness: 0.85, metalness: 0, selfLight: 0 },
+  sandstone: { base: 0xc2a074, uv: 'metres', size: 2, roughness: 0.9, metalness: 0 },
+  granite: { base: 0x5d6068, uv: 'metres', size: 2, roughness: 0.6, metalness: 0 },
+  limestone: { base: 0xd6cdb6, uv: 'metres', size: 2, roughness: 0.85, metalness: 0 },
   whitestone: {
     base: 0xf0ede6,
     uv: 'metres',
     size: 2,
     roughness: 0.35,
     metalness: 0,
-    selfLight: 0,
   },
   marbleWall: {
     base: 0xe9e3d6,
@@ -100,7 +90,6 @@ export const SURFACES: Readonly<Record<BankSurface, SurfaceStyle>> = {
     size: 3,
     roughness: 0.3,
     metalness: 0,
-    selfLight: 0.35,
   },
   cashTwin: {
     base: 0x93ab7c,
@@ -108,7 +97,6 @@ export const SURFACES: Readonly<Record<BankSurface, SurfaceStyle>> = {
     size: 0.2,
     roughness: 0.8,
     metalness: 0,
-    selfLight: 0.4,
   },
   cashLoose: {
     base: 0x6b8a5e,
@@ -116,19 +104,17 @@ export const SURFACES: Readonly<Record<BankSurface, SurfaceStyle>> = {
     size: 0.2,
     roughness: 0.85,
     metalness: 0,
-    selfLight: 0.4,
   },
-  roof: { base: 0x3b3d40, uv: 'metres', size: 4, roughness: 0.95, metalness: 0, selfLight: 0 },
+  roof: { base: 0x3b3d40, uv: 'metres', size: 4, roughness: 0.95, metalness: 0 },
   deposit: {
     base: 0x8a9097,
     uv: 'metres',
     size: 1,
     roughness: 0.3,
     metalness: 0.75,
-    selfLight: 0.3,
   },
-  brass: { base: 0xc8a14a, uv: 'metres', size: 1, roughness: 0.3, metalness: 0.9, selfLight: 0.25 },
-  cash: { base: 0x7e9a6a, uv: 'metres', size: 0.2, roughness: 0.8, metalness: 0, selfLight: 0.4 },
+  brass: { base: 0xc8a14a, uv: 'metres', size: 1, roughness: 0.3, metalness: 0.9 },
+  cash: { base: 0x7e9a6a, uv: 'metres', size: 0.2, roughness: 0.8, metalness: 0 },
 };
 
 const PX = 256;
@@ -401,8 +387,7 @@ export type BankMaterials = Readonly<Record<BankSurface, MeshStandardNodeMateria
 
 /**
  * One material per surface, shared by every bank. Textures are painted once,
- * on first use. Interiors light themselves a little (`selfLight`), so a room
- * the sun never reaches still reads.
+ * on first use. Rooms get their light from render/rooms.
  */
 export function createBankMaterials(): BankMaterials {
   const out = {} as Record<BankSurface, MeshStandardNodeMaterial>;
@@ -414,10 +399,9 @@ export function createBankMaterials(): BankMaterials {
       color: map ? 0xffffff : s.base,
       roughness: s.roughness,
       metalness: s.metalness,
-      ...(map ? { map, emissiveMap: map } : {}),
-      emissive: new Color(map ? 0xffffff : s.base).multiplyScalar(s.selfLight),
+      ...(map ? { map } : {}),
     });
-    out[key] = s.selfLight > 0 ? obeyBlackout(material) : material;
+    out[key] = material;
   }
   return out;
 }

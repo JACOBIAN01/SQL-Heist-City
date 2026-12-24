@@ -45,7 +45,6 @@ export function interiorKitFrom(scene: Object3D, manifest: InteriorManifest): In
     roughness: 0.7,
     metalness: 0,
     // Indoors the sun barely reaches; the bank's own lamps light the furniture.
-    selfLight: 0.3,
   });
   const meshes = new Map<string, Mesh>();
   scene.updateMatrixWorld(true);
@@ -72,7 +71,7 @@ export function interiorKitFrom(scene: Object3D, manifest: InteriorManifest): In
       const mesh = new Mesh(template.geometry, material);
       mesh.name = id;
       mesh.castShadow = false;
-      mesh.receiveShadow = false; // indoors: lit by the bank's own lamps (selfLight)
+      mesh.receiveShadow = true; // which indoors means: no sun (see SunShadows)
       return mesh;
     },
   };

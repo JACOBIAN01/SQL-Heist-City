@@ -14,7 +14,7 @@ const FLICKER = 0.5;
 const DARK = 0.92;
 
 /** How much of the light is left here: 1 outside the circle. */
-const left = area.w
+export const powerLeft = area.w
   .mul(smoothstep(area.z.mul(0.8), area.z, positionWorld.xz.distance(area.xy)).oneMinus())
   .oneMinus();
 
@@ -23,12 +23,12 @@ export function obeyBlackout<M extends NodeMaterial>(material: M): M {
   // An unlit material is all light: it fades instead.
   if ((material as unknown as MeshBasicNodeMaterial).isMeshBasicNodeMaterial)
     material.opacityNode = ((material.opacityNode as Node<'float'> | null) ?? materialOpacity).mul(
-      left,
+      powerLeft,
     );
   else {
     const lit = material as unknown as { emissiveNode: Node<'vec3'> | null };
     lit.emissiveNode = (lit.emissiveNode ?? (materialEmissive as unknown as Node<'vec3'>)).mul(
-      left,
+      powerLeft,
     );
   }
   return material;

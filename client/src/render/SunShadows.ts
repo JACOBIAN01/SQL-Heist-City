@@ -6,6 +6,7 @@ import {
   type DirectionalLightShadow,
 } from 'three';
 import { ShadowBaseNode, type Node, type NodeBuilder } from 'three/webgpu';
+import { indoors } from './rooms';
 import { Fn, If, float, lightShadowMatrix, positionWorld, shadow, vec4 } from 'three/tsl';
 
 /** Things on this layer are drawn only into shadow maps: the plain blocks that stand in for buildings. */
@@ -138,9 +139,11 @@ export class SunShadows extends ShadowBaseNode {
       (this as unknown as { setupShadowPosition(b: NodeBuilder): void }).setupShadowPosition(
         builder,
       );
+      // No sun in a room: its windows are pictures, and a shadow map would leak along the walls.
+      const outdoors = indoors().oneMinus().toVar();
       const lit = float(1).toVar();
       /** What the nearer ranges leave for the farther ones to say. */
-      const left = float(1).toVar();
+      const left = outdoors.greaterThan(0).select(float(1), float(0)).toVar();
       for (const [i, light] of ranges.entries()) {
         const uv = lightShadowMatrix(light as unknown as DirectionalLight).mul(
           vec4(positionWorld, 1),
@@ -153,7 +156,7 @@ export class SunShadows extends ShadowBaseNode {
           left.mulAssign(inside.oneMinus());
         });
       }
-      return lit;
+      return lit.mul(outdoors);
     })() as unknown as Node;
   }
 

@@ -157,6 +157,7 @@ import { createRenderer, graphicsDone, nextFrame } from './render/createRenderer
 import { PostFx } from './render/PostFx';
 import { QUALITY_PRESETS, renderScale, SHARPNESS, SharpnessControl } from './render/quality';
 import { addLighting } from './render/lighting';
+import { lightRoomNear } from './render/rooms';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { judgeComputer, readComputer } from './render/computerCheck';
 import { computeViewport } from './render/viewport';
@@ -1555,6 +1556,7 @@ renderer.setAnimationLoop((now) => {
     decor?.setNight(lighting.state.night);
   }
   bankLod.update(player.body.x, player.body.y, player.body.z);
+  lightRoomNear(bankLod.rooms, camera.position.x, camera.position.z);
   camera.getWorldDirection(earForward);
   earUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
   // Weather from the same clock as the sky (?weather=clear|fog|rain|storm pins it).

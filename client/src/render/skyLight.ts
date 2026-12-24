@@ -1,6 +1,10 @@
-import { Color, Vector3 } from 'three';
+import { Color, Vector3, type Scene } from 'three';
 import type { Node } from 'three/webgpu';
+import { indoors, roomRadiance } from './rooms';
 import { Fn, float, mix, smoothstep, uniform, vec3 } from 'three/tsl';
+
+/** Three.js reads these from a scene; its types do not say so. */
+export type Lit = Scene & { environmentNode: Node; fogNode: Node };
 
 /** What the sky looks like now. One set for the whole scene: the dome, the light in the shade and what glass mirrors all read it. */
 export const SKY = {
@@ -52,9 +56,12 @@ interface EnvironmentBuilder {
   };
 }
 
-/** The scene's environment: gives every material the sky as its light and its reflection. */
-export const skyEnvironment = Fn((_inputs: unknown, builder: unknown) => {
-  const { context } = builder as EnvironmentBuilder;
-  const direction = vec3(context.getUV(null, builder)).toVar();
-  return skyRadiance(direction, float(context.getTextureLevel(null))).mul(SKY.strength);
-});
+/** The scene's environment: gives every material the sky, or indoors the room, as its light and its reflection. */
+export const skyEnvironment = () =>
+  Fn((_inputs: unknown, builder: unknown) => {
+    const { context } = builder as EnvironmentBuilder;
+    const direction = vec3(context.getUV(null, builder)).toVar();
+    const blur = float(context.getTextureLevel(null));
+    const sky = skyRadiance(direction, blur).mul(SKY.strength);
+    return mix(sky, roomRadiance(direction, blur), indoors());
+  })();

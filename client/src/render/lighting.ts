@@ -10,7 +10,8 @@ import type { Node } from 'three/webgpu';
 import { skyAt, type SkyState } from './dayNight';
 import { SkyDome } from './SkyDome';
 import { hazeNode } from './haze';
-import { skyEnvironment } from './skyLight';
+import { setRoomExposure } from './rooms';
+import { skyEnvironment, type Lit } from './skyLight';
 import { SunShadows } from './SunShadows';
 
 /** How far from the player the light sits, along its direction. */
@@ -18,8 +19,6 @@ const LIGHT_DISTANCE = 60;
 /** The hour a scene shows until something sets it. */
 const DEFAULT_HOUR = 11;
 
-/** Three.js reads this from a scene; its types do not say so. */
-type Lit = Scene & { environmentNode: Node; fogNode: Node };
 type Shadowed = DirectionalLightShadow & { shadowNode: Node };
 
 export interface Lighting {
@@ -72,6 +71,7 @@ export function addLighting(scene: Scene): Lighting {
       sun.color.copy(next.lightColor);
       sun.intensity = next.lightIntensity;
       sky.apply(next);
+      setRoomExposure(next.exposure);
     },
     frame(camera) {
       sky.follow(camera);

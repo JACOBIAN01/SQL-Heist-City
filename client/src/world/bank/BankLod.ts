@@ -1,5 +1,6 @@
 import type { Object3D } from 'three';
 import type { BankLayout, PlacedBank } from '@heist/shared';
+import type { Room } from '../../render/rooms';
 
 /**
  * How much of a bank's inside is drawn. Detail is for whoever can see it:
@@ -41,25 +42,28 @@ interface Rect {
 export class BankLod {
   private readonly banks = new Map<number, { rect: Rect; height: number }>();
   private readonly entries: Entry[] = [];
+  /** Where the banks stand, for the light indoors. */
+  readonly rooms: readonly Room[];
 
   constructor(
     banks: readonly PlacedBank[],
     layouts: ReadonlyMap<number, BankLayout>,
     private readonly settings: { range: number; storeysAround: number } = BANK_LOD,
   ) {
+    const rooms: Room[] = [];
     for (const site of banks) {
       const layout = layouts.get(site.tier);
       if (!layout) continue;
-      this.banks.set(site.tier, {
-        height: layout.storeyHeight,
-        rect: {
-          minX: site.x - layout.width / 2,
-          maxX: site.x + layout.width / 2,
-          minZ: site.z - layout.depth / 2,
-          maxZ: site.z + layout.depth / 2,
-        },
-      });
+      const rect = {
+        minX: site.x - layout.width / 2,
+        maxX: site.x + layout.width / 2,
+        minZ: site.z - layout.depth / 2,
+        maxZ: site.z + layout.depth / 2,
+      };
+      this.banks.set(site.tier, { height: layout.storeyHeight, rect });
+      rooms.push({ ...rect, height: layout.storeys * layout.storeyHeight });
     }
+    this.rooms = rooms;
   }
 
   /** Registers every tagged group under `root`. */

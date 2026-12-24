@@ -232,11 +232,10 @@ export class BankShellBuilder {
       if (batch.position.length === 0) continue;
       const mesh = new Mesh(batch.geometry(), materials[surface]);
       mesh.name = `bank-${surface}`;
-      // Only the outside meets the sun. Indoors is under the roof's shadow anyway and lights
-      // itself (selfLight); taking shadows there only adds acne on ceilings.
-      const outdoor = OUTDOOR.has(surface);
-      mesh.castShadow = outdoor;
-      mesh.receiveShadow = outdoor;
+      // The outside alone casts a shadow. All of it takes them: that is what keeps the sun out of
+      // the rooms (see SunShadows).
+      mesh.castShadow = OUTDOOR.has(surface);
+      mesh.receiveShadow = true;
       if (storey === undefined) {
         group.add(mesh);
         continue;

@@ -269,7 +269,6 @@ export function buildBankDecor(
   const solid = new MeshStandardNodeMaterial({
     vertexColors: true,
     roughness: 0.55,
-    emissive: 0x2e2e2e,
   });
   const WOOD = 0x6b4a30;
   const DARK = 0x1b1d21;
@@ -281,7 +280,6 @@ export function buildBankDecor(
     emissiveIntensity: 0.55,
     roughness: 0.3,
   });
-  obeyBlackout(solid);
   obeyBlackout(screen);
   const skyMap = skyTexture();
   const pane = new MeshStandardMaterial({
@@ -298,7 +296,7 @@ export function buildBankDecor(
     map: atlas ?? null,
     emissive: atlas ? 0xffffff : 0x8a9a7a,
     emissiveMap: atlas ?? null,
-    emissiveIntensity: 0.35,
+    emissiveIntensity: 0.1,
     roughness: 0.7,
   });
   obeyBlackout(pictures);

@@ -93,7 +93,7 @@ describe('BankShellBuilder (Bank 1)', () => {
 
   it('lets only the outside take sun and cast shadows', () => {
     expect(mesh('stone')?.castShadow).toBe(true);
-    expect(mesh('plaster')?.receiveShadow).toBe(false);
+    expect(mesh('plaster')?.receiveShadow).toBe(true);
   });
 });
 
@@ -140,7 +140,7 @@ describe('BankShellBuilder cladding and marble walls', () => {
 
   it('lines a room with marble when asked', () => {
     expect(part('marbleWall')).toBeDefined();
-    expect(part('marbleWall')?.receiveShadow).toBe(false);
+    expect(part('marbleWall')?.receiveShadow).toBe(true);
   });
 });
 
