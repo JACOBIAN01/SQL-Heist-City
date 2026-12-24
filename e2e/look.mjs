@@ -41,7 +41,7 @@ try {
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
     page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
     page.on('crash', () => errors.push('the page crashed'));
-    page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
+    page.on('pageerror', (e) => errors.push(String(e.stack ?? e).slice(0, 900)));
     await page.goto(`${values.url}/?play&view=${view}&mute&${values.query}`);
     await page.waitForFunction(() => '__time' in window, undefined, { timeout: 60_000 });
     await page.waitForLoadState('networkidle'); // the kit, the cars and the banks arrive

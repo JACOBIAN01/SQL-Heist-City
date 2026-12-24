@@ -7,9 +7,9 @@ import {
   MeshBasicMaterial,
   PerspectiveCamera,
   Scene,
-  WebGLRenderer,
   type Object3D,
 } from 'three';
+import { createRenderer } from './render/createRenderer';
 import { MASK_SHAPES, type MaskShape } from '@heist/shared';
 import { CharacterModel, PALETTES } from './entities/CharacterModel';
 import type { CharacterRig } from './entities/CharacterRig';
@@ -37,7 +37,7 @@ const look = {
     : {}),
 };
 
-const renderer = new WebGLRenderer({ antialias: true });
+const { renderer } = await createRenderer({ plain: true });
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
 const scene = new Scene();

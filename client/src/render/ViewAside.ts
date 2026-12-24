@@ -14,22 +14,22 @@ export class ViewAside {
   constructor(
     private readonly camera: PerspectiveCamera,
     private readonly page: HTMLElement,
-    private readonly size: () => { width: number; height: number } = () => ({
-      width: window.innerWidth,
-      height: window.innerHeight,
-    }),
+    private readonly size: () => { width: number } = () => ({ width: window.innerWidth }),
   ) {}
 
   /** `covered` is the panel's width (px), 0 with none; true when the camera's projection changed. */
   update(covered: number, dtSeconds: number): boolean {
-    const { width, height } = this.size();
+    const { width } = this.size();
     // A panel over nearly everything (a phone screen) leaves nothing worth centring in.
     const want = covered > width * 0.75 ? 0 : covered / 2;
     if (want === 0 && this.at === 0) return false;
     this.at += (want - this.at) * (1 - Math.exp(-RATE * dtSeconds));
     if (Math.abs(want - this.at) < 0.5) this.at = want;
-    if (this.at === 0) this.camera.clearViewOffset();
-    else this.camera.setViewOffset(width, height, this.at, 0, width, height);
+    // By the film, not by setViewOffset: that one belongs to the upscaler (PostFx).
+    const { camera } = this;
+    const wide = 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect * camera.getFilmWidth();
+    camera.filmOffset = (this.at / width) * wide;
+    camera.updateProjectionMatrix();
     this.page.style.setProperty('--view-aside', `${Math.round(this.at)}px`);
     return true;
   }

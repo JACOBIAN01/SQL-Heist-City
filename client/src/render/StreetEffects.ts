@@ -7,7 +7,7 @@ type Rng = () => number;
 /**
  * Smoke, fire, sparks and tyre marks, by what they are rather than how they are drawn.
  * Pattern: Facade — Why: cars, guns and explosions ask for "a puff here"; that it is two pools of
- * points and a strip mesh (three draw calls in all) is nobody else's business.
+ * quads and a strip mesh (three draw calls in all) is nobody else's business.
  */
 export class StreetEffects {
   readonly smoke: Particles;
@@ -24,9 +24,8 @@ export class StreetEffects {
   }
 
   /** `night` is 0 by day, 1 at night: smoke is only as bright as what lights it. */
-  update(dtSeconds: number, night: number, heightPx: number): void {
-    this.smoke.setView(1 - 0.72 * night, heightPx);
-    this.glow.setView(1, heightPx);
+  update(dtSeconds: number, night: number): void {
+    this.smoke.setLight(1 - 0.72 * night);
     this.smoke.update(dtSeconds);
     this.glow.update(dtSeconds);
     this.marks.update();

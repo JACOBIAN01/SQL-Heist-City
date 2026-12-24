@@ -1,13 +1,13 @@
 import {
   AdditiveBlending,
-  BufferAttribute,
-  BufferGeometry,
   DynamicDrawUsage,
+  InstancedBufferAttribute,
   NormalBlending,
-  Points,
-  ShaderMaterial,
+  Sprite,
   type Scene,
 } from 'three';
+import { SpriteNodeMaterial } from 'three/webgpu';
+import { instancedDynamicBufferAttribute, smoothstep, uniform, uv } from 'three/tsl';
 
 /** One puff, spark or lick of flame as it is let go. Sizes in metres, speeds in m/s. */
 export interface Particle {
@@ -29,36 +29,15 @@ export interface Particle {
   gravity: number;
 }
 
-const VERTEX = /* glsl */ `
-attribute float aSize;
-attribute vec4 aColor;
-varying vec4 vColor;
-uniform float uHeight;
-void main() {
-  vColor = aColor;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_Position = projectionMatrix * mv;
-  gl_PointSize = aSize * projectionMatrix[1][1] * uHeight * 0.5 / max(0.1, -mv.z);
-}`;
-const FRAGMENT = /* glsl */ `
-varying vec4 vColor;
-uniform float uLight;
-void main() {
-  float d = length(gl_PointCoord - 0.5) * 2.0;
-  float soft = smoothstep(1.0, 0.1, d);
-  if (soft * vColor.a < 0.004) discard;
-  gl_FragColor = vec4(vColor.rgb * uLight, vColor.a * soft);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
-
 /**
  * Soft round particles, all in one draw call.
  * Pattern: Object Pool — Why: a burnout lets go of dozens a second; a fixed set of typed arrays,
  * oldest reused first, means no garbage and a known worst case however wild the street gets.
  */
 export class Particles {
-  readonly points: Points<BufferGeometry, ShaderMaterial>;
+  readonly points: Sprite;
+  private readonly light = uniform(1);
+  private readonly attributes: readonly InstancedBufferAttribute[];
   private readonly at: Float32Array;
   private readonly sizes: Float32Array;
   private readonly colors: Float32Array;
@@ -78,21 +57,26 @@ export class Particles {
     this.colors = new Float32Array(capacity * 4);
     this.motion = new Float32Array(capacity * 3);
     this.facts = new Float32Array(capacity * 6);
-    const geometry = new BufferGeometry();
     const attribute = (array: Float32Array, size: number) =>
-      new BufferAttribute(array, size).setUsage(DynamicDrawUsage);
-    geometry.setAttribute('position', attribute(this.at, 3));
-    geometry.setAttribute('aSize', attribute(this.sizes, 1));
-    geometry.setAttribute('aColor', attribute(this.colors, 4));
-    const material = new ShaderMaterial({
-      vertexShader: VERTEX,
-      fragmentShader: FRAGMENT,
-      uniforms: { uHeight: { value: 720 }, uLight: { value: 1 } },
+      new InstancedBufferAttribute(array, size).setUsage(DynamicDrawUsage);
+    const at = attribute(this.at, 3);
+    const size = attribute(this.sizes, 1);
+    const colour = attribute(this.colors, 4);
+    this.attributes = [at, size, colour];
+    const material = new SpriteNodeMaterial({
       transparent: true,
       depthWrite: false,
+      fog: false,
       blending: glowing ? AdditiveBlending : NormalBlending,
     });
-    this.points = new Points(geometry, material);
+    material.positionNode = instancedDynamicBufferAttribute<'vec3'>(at, 'vec3');
+    material.scaleNode = instancedDynamicBufferAttribute<'float'>(size, 'float');
+    const own = instancedDynamicBufferAttribute<'vec4'>(colour, 'vec4').toVarying();
+    material.colorNode = own.rgb.mul(this.light);
+    material.opacityNode = own.a.mul(smoothstep(0.1, 1, uv().sub(0.5).length().mul(2)).oneMinus());
+    // One quad per particle: a point in WebGPU is never wider than a pixel.
+    this.points = new Sprite(material);
+    this.points.count = capacity;
     this.points.frustumCulled = false; // they are all over the street
     this.points.visible = false;
     scene.add(this.points);
@@ -102,11 +86,9 @@ export class Particles {
     return this.live;
   }
 
-  /** How bright unlit smoke looks (dark at night), and the picture's height in pixels. */
-  setView(light: number, height: number): void {
-    const { uniforms } = this.points.material;
-    (uniforms.uLight as { value: number }).value = light;
-    (uniforms.uHeight as { value: number }).value = height;
+  /** How bright unlit smoke looks (dark at night). */
+  setLight(light: number): void {
+    this.light.value = light;
   }
 
   add(p: Particle): void {
@@ -153,7 +135,6 @@ export class Particles {
     this.live = live;
     this.points.visible = live > 0;
     if (live === 0 && was === 0) return;
-    for (const name of ['position', 'aSize', 'aColor'])
-      (this.points.geometry.getAttribute(name) as BufferAttribute).needsUpdate = true;
+    for (const a of this.attributes) a.needsUpdate = true;
   }
 }

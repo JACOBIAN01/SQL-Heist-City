@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import {
   keyLabel,
   DEFAULT_AUDIO_SETTINGS,
@@ -153,8 +153,15 @@ import { OwnCar } from './vehicles/OwnCar';
 import { RemoteVehicles, type RiderPose } from './vehicles/RemoteVehicles';
 import { StreetEffects } from './render/StreetEffects';
 import { VehicleControls } from './vehicles/VehicleControls';
-import { FrameBudget, PostFx } from './render/PostFx';
-import { QUALITY_PRESETS, QualityLadder, type QualityRung } from './render/quality';
+import { createRenderer, graphicsDone, nextFrame } from './render/createRenderer';
+import { PostFx } from './render/PostFx';
+import {
+  MAX_PIXEL_RATIO,
+  QUALITY_PRESETS,
+  renderScale,
+  SHARPNESS,
+  SharpnessControl,
+} from './render/quality';
 import { addLighting } from './render/lighting';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { computeViewport } from './render/viewport';
@@ -221,7 +228,8 @@ const classMap = classRoom?.state === 'live' ? classRoom.mapId : undefined;
 const MAP = mapById(tutorial ? 'tutorial' : (classMap ?? params.get('map') ?? 'city')) ?? TEST_MAP;
 /** Remote players are drawn this far in the past (smooth interpolation); shots are rewound by it too. */
 const INTERP_DELAY_MS = 100;
-const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// ?fx=off draws without the effects; ?sharp=<pixels per CSS pixel> pins the sharpness.
+const { renderer, effects } = await createRenderer({ plain: params.get('fx') === 'off' });
 renderer.shadowMap.enabled = true;
 renderer.domElement.classList.add('game-view');
 document.body.appendChild(renderer.domElement);
@@ -288,31 +296,29 @@ const camera = new PerspectiveCamera(BASE_FOV, 1, 0.1, 220);
 // With a question open the street is centred in what is left of the window (45.2).
 const viewAside = new ViewAside(camera, document.documentElement);
 const aimView = new AimView(BASE_FOV);
-// Bloom + FXAA. ?fx=high|fxaa|off pins a level; otherwise it starts high and, while frames stay
-// over budget, steps down the quality ladder (effects first, then resolution), so slow laptops
-// keep their frame rate.
-const fxParam = params.get('fx');
-const postFx = new PostFx(renderer, scene, camera);
-if (fxParam === 'high' || fxParam === 'fxaa' || fxParam === 'off') postFx.setLevel(fxParam);
-const quality = fxParam ? undefined : new QualityLadder(window.devicePixelRatio);
-/** The player's fixed picture quality; none means automatic (the ladder above). */
-let pinnedQuality: QualityRung | undefined;
-const fxBudget = quality ? new FrameBudget() : undefined;
-// The composer renders several passes a frame; count them all in the overlay.
-renderer.info.autoReset = false;
+const postFx = new PostFx(renderer, scene, camera, effects);
+/** Fewer pixels while frames run long, more when they do not. */
+const sharpness = new SharpnessControl();
+/** The player's fixed picture quality; none means automatic. */
+let pinnedSharpness: number | undefined;
+const sharpParam = spot ? (params.get('sharp') ?? SHARPNESS[0]) : params.get('sharp');
 const resize = (): void => {
   const v = computeViewport(
     window.innerWidth,
     window.innerHeight,
     window.devicePixelRatio,
-    (pinnedQuality ?? quality?.current)?.maxPixelRatio,
+    MAX_PIXEL_RATIO,
   );
-  renderer.setPixelRatio(v.pixelRatio);
+  const wanted = sharpParam ? Number(sharpParam) : (pinnedSharpness ?? sharpness.sharpness);
+  // Without the effects there is no upscaler: the browser stretches a smaller picture instead.
+  renderer.setPixelRatio(effects ? v.pixelRatio : Math.min(v.pixelRatio, wanted));
   renderer.setSize(v.width, v.height);
-  postFx.setSize(v.width, v.height, v.pixelRatio);
+  postFx.setScale(renderScale(wanted, window.devicePixelRatio));
   camera.aspect = v.aspect;
   camera.updateProjectionMatrix();
 };
+// Several passes a frame; count them all in the overlay.
+renderer.info.autoReset = false;
 resize();
 window.addEventListener('resize', resize);
 
@@ -1298,11 +1304,8 @@ const applySettings = (): void => {
   sound.setChannelVolume('ambience', s.audio.ambience);
   hint.textContent = i18n.t('game.hint');
   touch.refresh();
-  if (!fxParam) {
-    pinnedQuality = s.graphics.quality === 'auto' ? undefined : QUALITY_PRESETS[s.graphics.quality];
-    postFx.setLevel((pinnedQuality ?? quality?.current)?.fx ?? 'high');
-    resize();
-  }
+  pinnedSharpness = s.graphics.quality === 'auto' ? undefined : QUALITY_PRESETS[s.graphics.quality];
+  resize();
 };
 settings.subscribe(applySettings);
 i18n.onChange(applySettings);
@@ -1359,29 +1362,27 @@ if (previewPose === 'aim') {
 }
 
 // ?perf: `__budget()` in the console lists the triangles in view per part of the scene.
+/** While a view is being timed the game itself draws nothing. */
+let timing = false;
 if (params.has('perf') || spot)
   Object.assign(window, {
     /** What this view costs: `await __time()`. */
-    __time: (frames?: number) =>
-      timeFrames(
+    __time: (frames?: number) => {
+      timing = true;
+      return timeFrames(
         () => {
           renderer.info.reset();
-          postFx.render(scene, camera);
+          nextFrame(renderer);
+          postFx.render();
         },
-        graphicsDone,
+        () => graphicsDone(renderer),
         frames,
-      ),
+      ).finally(() => (timing = false));
+    },
     __budget: () => sceneBudget(scene, camera),
     __renderer: renderer,
     __game: { player, input, vehicles, myCar, street, client, streetLife, police },
   });
-
-/** Resolves when the graphics chip has finished what it was given (reading a pixel makes it). */
-function graphicsDone(): Promise<void> {
-  const gl = renderer.getContext();
-  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-  return Promise.resolve();
-}
 
 const stats = new FrameStats();
 const overlay = document.createElement('div');
@@ -1407,17 +1408,12 @@ let frameDrawn: () => void = () => {};
 const firstFrame = new Promise<void>((resolve) => (frameDrawn = resolve));
 const joinPause = new JoinPause();
 renderer.setAnimationLoop((now) => {
+  if (timing) return;
   const frameMs = now - last;
   last = now;
   stats.push(frameMs);
   renderer.info.reset();
-  if (quality && !pinnedQuality && fxBudget?.push(frameMs) && quality.stepDown()) {
-    postFx.setLevel(quality.current.fx);
-    resize();
-    console.info(
-      `frames over budget: quality down to ${quality.current.fx} at ${quality.pixelRatio}× pixels`,
-    );
-  }
+  if (sharpness.push(frameMs) && !pinnedSharpness && !sharpParam) resize();
   aimAssist.update(frameMs / 1000);
   gamepad.update(frameMs / 1000);
   input.setViewLag(client.rttMs / 2 + INTERP_DELAY_MS);
@@ -1657,18 +1653,18 @@ renderer.setAnimationLoop((now) => {
   police.update(vehicles.drawn(), camera.position, frameMs / 1000);
   carEffects.update(vehicles.drawn(), camera.position, frameMs / 1000);
   gunfire.update(frameMs / 1000);
-  street.update(frameMs / 1000, lighting.state.night, renderer.domElement.height);
+  street.update(frameMs / 1000, lighting.state.night);
   lighting.follow((driven && vehicles.modelOf(myCar.carId)?.object) ?? me.rig.object);
   const joining = client.status === 'connecting' || client.status === 'joining';
   if (joinPause.draws(joining, now, frameMs)) {
-    postFx.render(scene, camera);
+    postFx.render();
     frameDrawn();
   }
 
   if (now - lastOverlay > 500) {
     lastOverlay = now;
-    const { calls, triangles } = renderer.info.render;
-    overlay.textContent = `${client.status} · rtt ${client.rttMs.toFixed(0)} ms · players ${remotes.count + 1} · pending ${predicted.pendingCount} · corr ${predicted.lastCorrection.toFixed(3)} m · ${stats.fps.toFixed(0)} fps · worst ${stats.worstMs.toFixed(0)} ms · ${calls} calls · ${(triangles / 1000).toFixed(1)}k tris · fx ${postFx.level} @${renderer.getPixelRatio()}×`;
+    const { drawCalls: calls, triangles } = renderer.info.render;
+    overlay.textContent = `${client.status} · rtt ${client.rttMs.toFixed(0)} ms · players ${remotes.count + 1} · pending ${predicted.pendingCount} · corr ${predicted.lastCorrection.toFixed(3)} m · ${stats.fps.toFixed(0)} fps · worst ${stats.worstMs.toFixed(0)} ms · ${calls} calls · ${(triangles / 1000).toFixed(1)}k tris · fx ${postFx.effects ? 'on' : 'off'} @${(renderer.getPixelRatio() * postFx.scale).toFixed(2)}×`;
   }
 });
 

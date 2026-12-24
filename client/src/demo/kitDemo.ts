@@ -1,4 +1,5 @@
-import { Box3, PerspectiveCamera, Scene, Sphere, WebGLRenderer } from 'three';
+import { Box3, PerspectiveCamera, Scene, Sphere } from 'three';
+import { createRenderer } from '../render/createRenderer';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { addLighting } from '../render/lighting';
 import { skyAt } from '../render/dayNight';
@@ -15,7 +16,7 @@ import { loadInteriorKit } from '../world/bank/InteriorKit';
 // from the centre), ?block=ix,iz one block of it.
 const params = new URLSearchParams(location.search);
 const info = document.getElementById('kit-info');
-const renderer = new WebGLRenderer({ antialias: true });
+const { renderer } = await createRenderer({ plain: true });
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 const scene = new Scene();
