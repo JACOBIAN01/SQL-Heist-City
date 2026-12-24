@@ -17,7 +17,7 @@ import {
 } from 'three/tsl';
 import { obeyBlackout } from '../../render/blackout';
 import { lookIntoRoom } from '../../render/roomBehindGlass';
-import type { LightGrid, StreetLight } from '../../render/LightGrid';
+import { SOFT_ROUND, type LightGrid, type StreetLight } from '../../render/LightGrid';
 import type { Shopfront } from './planStreet';
 import { chanceOf, neonOf, wordAt, wordCell } from './ShopSigns';
 
@@ -196,11 +196,7 @@ export class ShopFronts {
         r: tint.r * SIGN_LIGHT.strength,
         g: tint.g * SIGN_LIGHT.strength,
         b: tint.b * SIGN_LIGHT.strength,
-        dx: 0,
-        dy: -1,
-        dz: 0,
-        edge: -3,
-        core: -2,
+        ...SOFT_ROUND,
         mains: true,
       });
     });

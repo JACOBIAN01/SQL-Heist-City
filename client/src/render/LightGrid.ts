@@ -52,6 +52,11 @@ export interface StreetLight {
 /** For `edge` and `core` of a light that shines every way. */
 export const ALL_ROUND = { dx: 0, dy: -1, dz: 0, edge: -3, core: -2 } as const;
 
+/** The same, for a wide soft light with no lamp to see: the air around it does not glow (AirGlow). */
+export const SOFT_ROUND = { ...ALL_ROUND, edge: -5, core: -4 } as const;
+/** An `edge` below this has no glow. */
+export const NO_GLOW = -4;
+
 /** The street around you is divided into squares of this size (m), this many a side. */
 const CELL = 8;
 const SIDE = 56;

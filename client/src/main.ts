@@ -165,6 +165,7 @@ import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { judgeComputer, readComputer } from './render/computerCheck';
 import { computeViewport } from './render/viewport';
 import { CarLights } from './vehicles/CarLights';
+import { AirGlow } from './render/AirGlow';
 import { applyCameraSpot, spotCars } from './render/cameraSpots';
 import { sceneBudget } from './render/sceneBudget';
 import { timeFrames } from './render/timeFrames';
@@ -308,6 +309,8 @@ const warmUp = effects ? new WarmUp(scene) : undefined;
 /** Lamps, headlights and signs that really light the street. */
 const lightGrid = effects ? new LightGrid() : undefined;
 if (lightGrid) renderer.lighting = new GridLighting(lightGrid);
+const airGlow = lightGrid ? new AirGlow(lightGrid) : undefined;
+if (airGlow) scene.add(airGlow.mesh);
 /** Fewer pixels while frames run long, more when they do not. */
 const sharpness = new SharpnessControl();
 /** The player's fixed picture quality; none means automatic. */
@@ -1667,6 +1670,7 @@ renderer.setAnimationLoop((now) => {
     carLights.shine(lightGrid, vehicles.drawn(), camera.position, night, frameMs / 1000);
     police.shine(lightGrid, night);
     lightGrid.end();
+    airGlow?.update();
   }
   lighting.frame(camera);
   renderer.toneMappingExposure = lighting.state.exposure;
