@@ -1,10 +1,10 @@
 import { BackSide, Mesh, SphereGeometry, type Camera } from 'three';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
-import { Fn, float, mix, positionLocal, smoothstep, step, vec3 } from 'three/tsl';
+import { Fn, positionLocal, smoothstep, step, vec3 } from 'three/tsl';
 import type { SkyState } from './dayNight';
-import { SKY, skyRadiance } from './skyLight';
+import { SKY, skyBehind } from './skyLight';
 
-/** Inside the camera's far plane, outside everything the haze leaves visible. */
+/** Drawn first and leaving no depth, so everything else is in front of it at any size. */
 const RADIUS = 200;
 /** How much brighter than the light around it the sun's disc is. */
 const SUN = 12;
@@ -15,11 +15,10 @@ const hash = Fn(([at]: [Node<'vec3'>]) => {
 });
 
 const skyColour = Fn(() => {
-  const { horizon, sunDirection, night, glow } = SKY;
+  const { sunDirection, night, glow } = SKY;
   const dir = positionLocal.normalize().toVar();
   const up = dir.y.clamp(0, 1);
-  // Below the horizon (seen past rooftops at the city edge) it stays the haze, not the ground.
-  const colour = mix(horizon, skyRadiance(dir, float(0)), smoothstep(0, 0.03, dir.y)).toVar();
+  const colour = skyBehind(dir).toVar();
   const toSun = dir.dot(sunDirection);
   // The sun is far brighter than the screen can show: the glow around it says so.
   colour.addAssign(

@@ -14,10 +14,9 @@ describe('skyAt', () => {
     expect(skyAt(0).lightIntensity).toBeLessThan(skyAt(12).lightIntensity / 3);
   });
 
-  it('is night (glowing windows, closer fog) at midnight and day at noon', () => {
+  it('is night (glowing windows) at midnight and day at noon', () => {
     expect(skyAt(0).night).toBe(1);
     expect(skyAt(12).night).toBe(0);
-    expect(skyAt(0).fogFar).toBeLessThan(skyAt(12).fogFar);
   });
 
   it('keeps nights playable: the sky lights more and the eye opens wider', () => {

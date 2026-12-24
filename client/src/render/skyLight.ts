@@ -36,6 +36,14 @@ export const skyRadiance = Fn(([dir, blur]: [Node<'vec3'>, Node<'float'>]) => {
   return light.add(glow.mul(halo).mul(night.oneMinus()));
 });
 
+/**
+ * What stands behind a thing seen in this direction: the sky, and below the horizon (past rooftops
+ * at the edge of the city) the haze, not the ground.
+ */
+export const skyBehind = Fn(([dir]: [Node<'vec3'>]) =>
+  mix(SKY.horizon, skyRadiance(dir, float(0)), smoothstep(0, 0.03, dir.y)),
+);
+
 /** Where a material asks for the light around it: Three.js passes the direction and the blur in the context. */
 interface EnvironmentBuilder {
   readonly context: {

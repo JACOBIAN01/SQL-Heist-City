@@ -1,20 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import type { Fog } from 'three';
 import { Object3D, PerspectiveCamera, Scene } from 'three';
 import { skyAt } from './dayNight';
 import { addLighting } from './lighting';
 
 describe('addLighting', () => {
-  it('applies a time of day to the light, the fill, the fog and the sky', () => {
+  it('applies a time of day to the light, the shade, the haze and the sky', () => {
     const scene = new Scene();
     const lighting = addLighting(scene);
     const night = skyAt(23);
     lighting.apply(night);
     expect(lighting.state).toBe(night);
     expect(lighting.sun.intensity).toBe(night.lightIntensity);
-    const fog = scene.fog as Fog;
-    expect(fog.color.equals(night.horizon)).toBe(true);
-    expect(fog.far).toBe(night.fogFar);
+    expect(lighting.sky.uniform('horizon').equals(night.horizon)).toBe(true);
+    expect((scene as unknown as { fogNode?: object }).fogNode).toBeDefined();
     expect(lighting.sky.uniform('strength')).toBe(night.skyLight);
     expect((scene as unknown as { environmentNode?: object }).environmentNode).toBeDefined();
     expect(lighting.sky.uniform('night')).toBe(1);

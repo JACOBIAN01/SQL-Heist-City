@@ -115,7 +115,7 @@ describe('RemoteVehicles', () => {
   it('hides cars beyond draw distance', () => {
     const v = new RemoteVehicles(new Scene(), DEFAULT_VEHICLE_SETTINGS);
     v.setAssets(cars);
-    v.onSnapshot(0, [wire({ x: 150 })], []);
+    v.onSnapshot(0, [wire({ x: 250 })], []);
     v.update(100, 100, { x: 0, z: 0 });
     expect(v.modelOf(1)?.object.visible).toBe(false);
   });

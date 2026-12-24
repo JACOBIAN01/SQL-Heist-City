@@ -1,6 +1,7 @@
 import { Box3, PerspectiveCamera, Scene, Sphere } from 'three';
 import { createRenderer } from '../render/createRenderer';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { visibility } from '../render/haze';
 import { addLighting } from '../render/lighting';
 import { skyAt } from '../render/dayNight';
 import { setNightGlow } from '../world/city/kitMaterials';
@@ -70,8 +71,8 @@ if (cityLayout) {
 }
 scene.add(root);
 setNightGlow(kit.materials, lighting.state.night);
-// The game's fog (60–170 m) would hide an overview framed from hundreds of metres away.
-if (cityLayout && !block) scene.fog = null;
+// An overview is framed from hundreds of metres away: through the game's haze it would look pale.
+if (cityLayout && !block) visibility.value = 1e6;
 
 // Frame everything from the front-right, a little above.
 const bounds = new Box3().setFromObject(root).getBoundingSphere(new Sphere());

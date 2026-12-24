@@ -29,7 +29,7 @@ export function modelFor(kind: VehicleKind, variant: number): string {
 }
 
 /** Cars further than this from the camera are not drawn (the fog has mostly hidden them). */
-const DRAW_DISTANCE = 110;
+const DRAW_DISTANCE = 220;
 const MAX_SAMPLES = 8;
 /** Where a rider's feet would be (m above the road) when they sit on a motorbike. */
 const SEAT_HEIGHT = 0.28;

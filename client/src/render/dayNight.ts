@@ -17,8 +17,6 @@ export interface SkyState {
   readonly exposure: number;
   readonly zenith: Color;
   readonly horizon: Color;
-  readonly fogNear: number;
-  readonly fogFar: number;
   /** 0 by day, 1 at night: lit windows glow, the sun disc gives way to stars. */
   readonly night: number;
 }
@@ -169,8 +167,6 @@ const KEYS: readonly Key[] = [
 const MIN_ELEVATION = 0.25;
 /** Tilt of the sun's path toward the south, so noon shadows are not straight down. */
 const PATH_TILT = 0.35;
-const FOG_DAY = { near: 60, far: 170 } as const;
-const FOG_NIGHT = { near: 45, far: 150 } as const;
 
 const color = (a: number, b: number, t: number) => new Color(a).lerp(new Color(b), t);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -204,8 +200,6 @@ export function skyAt(hour: number): SkyState {
     exposure: lerp(a.exposure, b.exposure, t),
     zenith: color(a.zenith, b.zenith, t),
     horizon: color(a.horizon, b.horizon, t),
-    fogNear: lerp(FOG_DAY.near, FOG_NIGHT.near, night),
-    fogFar: lerp(FOG_DAY.far, FOG_NIGHT.far, night),
     night,
   };
 }

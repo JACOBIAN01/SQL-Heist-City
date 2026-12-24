@@ -4,12 +4,12 @@ import {
   Color,
   LineSegments,
   type Camera,
-  type Fog,
   type Scene,
 } from 'three';
 import { LineBasicNodeMaterial } from 'three/webgpu';
 import { attribute, positionGeometry, uniform, vec3 } from 'three/tsl';
 import { WEATHER_KINDS, type Weather, type WeatherKind, type WeatherSettings } from '@heist/shared';
+import { visibility, visibilityIn } from './haze';
 import type { Lighting } from './lighting';
 
 /** Half the width of the box of rain around you, and its height (m). */
@@ -22,6 +22,8 @@ const SLANT = 0.25;
 /** Rain and fog grey the sky down; how much of the horizon colour is replaced at full fog. */
 const GREY = new Color(0x8a9097);
 const GREY_MIX = 0.8;
+/** The distance (m) that the fogVisibility setting is a share of. */
+const FOG_REACH = 170;
 /** How much of the sun the thickest cloud takes, and how much brighter it makes the shade. */
 const CLOUD_SHADE = 0.9;
 const CLOUD_GLOW = 0.5;
@@ -55,7 +57,7 @@ export class WeatherFx {
   private readonly drops: number;
 
   constructor(
-    private readonly scene: Scene,
+    scene: Scene,
     private readonly lighting: Lighting,
     private readonly settings: WeatherSettings,
   ) {
@@ -108,19 +110,12 @@ export class WeatherFx {
     const { rain, fog } = this.weather;
     this.time += dt;
     const sky = this.lighting.state;
-    const sceneFog = this.scene.fog as Fog | null;
-    if (sceneFog) {
-      const reach = 1 + (this.settings.fogVisibility - 1) * Math.max(fog, rain * 0.5);
-      sceneFog.near = sky.fogNear * reach;
-      sceneFog.far = sky.fogFar * reach;
-      const grey = GREY_MIX * Math.max(fog, rain) * (1 - sky.night);
-      sceneFog.color.copy(sky.horizon).lerp(GREY, grey);
-      // The sky greys too, or fogged buildings would hang against a clear blue.
-      const zenith = this.lighting.sky.uniform('zenith');
-      const horizon = this.lighting.sky.uniform('horizon');
-      zenith.copy(sky.zenith).lerp(GREY, grey);
-      horizon.copy(sceneFog.color);
-    }
+    const thick = Math.max(fog, rain * 0.5);
+    visibility.value = visibilityIn(thick, FOG_REACH * this.settings.fogVisibility);
+    // The sky greys with it, and so does the haze, which takes its colour from the sky.
+    const grey = GREY_MIX * Math.max(fog, rain) * (1 - sky.night);
+    this.lighting.sky.uniform('zenith').copy(sky.zenith).lerp(GREY, grey);
+    this.lighting.sky.uniform('horizon').copy(sky.horizon).lerp(GREY, grey);
     // Behind clouds there is no sun to speak of: soft light from everywhere, and next to no shadows.
     const cover = Math.max(fog, rain);
     this.lighting.sun.intensity = sky.lightIntensity * (1 - CLOUD_SHADE * cover);

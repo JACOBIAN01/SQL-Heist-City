@@ -1,6 +1,5 @@
 import {
   DirectionalLight,
-  Fog,
   Vector3,
   type Camera,
   type DirectionalLightShadow,
@@ -10,6 +9,7 @@ import {
 import type { Node } from 'three/webgpu';
 import { skyAt, type SkyState } from './dayNight';
 import { SkyDome } from './SkyDome';
+import { hazeNode } from './haze';
 import { skyEnvironment } from './skyLight';
 import { SunShadows } from './SunShadows';
 
@@ -19,7 +19,7 @@ const LIGHT_DISTANCE = 60;
 const DEFAULT_HOUR = 11;
 
 /** Three.js reads this from a scene; its types do not say so. */
-type Lit = Scene & { environmentNode: Node };
+type Lit = Scene & { environmentNode: Node; fogNode: Node };
 type Shadowed = DirectionalLightShadow & { shadowNode: Node };
 
 export interface Lighting {
@@ -29,7 +29,7 @@ export interface Lighting {
   readonly state: SkyState;
   /** Keeps the shadows around the player. */
   follow(target: Object3D): void;
-  /** Sets light, fog and sky for a time of day. */
+  /** Sets light and sky for a time of day. */
   apply(state: SkyState): void;
   /** Keeps the sky dome around the camera; call every frame. */
   frame(camera: Camera): void;
@@ -37,11 +37,11 @@ export interface Lighting {
 
 /**
  * One dynamic light with shadows near the player (the sun by day, the moon
- * by night), the sky as the light in the shade, fog matched to the horizon and a sky dome
+ * by night), the sky as the light in the shade, haze in the sky's colours and a sky dome
  * (frontend.md rendering approach).
  */
 export function addLighting(scene: Scene): Lighting {
-  scene.fog = new Fog(0xffffff, 60, 170);
+  (scene as Lit).fogNode = hazeNode();
   (scene as Lit).environmentNode = skyEnvironment();
 
   const sun = new DirectionalLight(0xffffff, 1);
@@ -71,11 +71,6 @@ export function addLighting(scene: Scene): Lighting {
       state = next;
       sun.color.copy(next.lightColor);
       sun.intensity = next.lightIntensity;
-      // Fog fades into the horizon, so far buildings melt into the sky at any hour.
-      const fog = scene.fog as Fog;
-      fog.color.copy(next.horizon);
-      fog.near = next.fogNear;
-      fog.far = next.fogFar;
       sky.apply(next);
     },
     frame(camera) {

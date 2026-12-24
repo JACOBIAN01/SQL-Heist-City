@@ -20,7 +20,7 @@ export interface StreamSettings {
 export const DEFAULT_STREAM: StreamSettings = {
   detailRange: 72,
   detailExit: 86,
-  drawRange: 230,
+  drawRange: 1000,
   buildsPerUpdate: 1,
 };
 

@@ -1,6 +1,7 @@
-import { PerspectiveCamera, Scene, type Fog } from 'three';
+import { PerspectiveCamera, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ATMOSPHERE_SETTINGS } from '@heist/shared';
+import { CLEAR_VISIBILITY, visibility } from './haze';
 import { addLighting } from './lighting';
 import { WeatherFx, pinnedWeather } from './WeatherFx';
 
@@ -12,24 +13,27 @@ function make() {
   const fx = new WeatherFx(scene, lighting, cfg);
   const camera = new PerspectiveCamera();
   camera.position.set(10, 2, -5);
-  return { scene, lighting, fx, camera };
+  return { lighting, fx, camera };
 }
 
 describe('WeatherFx', () => {
   it('leaves the sky alone and draws no rain when it is clear', () => {
-    const { scene, lighting, fx, camera } = make();
+    const { fx, camera } = make();
     fx.set({ rain: 0, fog: 0, kind: 'clear' });
     fx.frame(0.016, camera);
-    const fog = scene.fog as Fog;
-    expect(fog.far).toBe(lighting.state.fogFar);
+    expect(visibility.value).toBe(CLEAR_VISIBILITY);
     expect(fx.rain.visible).toBe(false);
   });
 
   it('pulls the fog in as it thickens', () => {
-    const { scene, lighting, fx, camera } = make();
+    const { fx, camera } = make();
     fx.set({ rain: 0, fog: 1, kind: 'fog' });
     fx.frame(0.016, camera);
-    expect((scene.fog as Fog).far).toBeCloseTo(lighting.state.fogFar * cfg.fogVisibility);
+    expect(visibility.value).toBeCloseTo(170 * cfg.fogVisibility);
+    const thick = visibility.value;
+    fx.set({ rain: 0, fog: 0.3, kind: 'fog' });
+    fx.frame(0.016, camera);
+    expect(visibility.value).toBeGreaterThan(thick * 3);
   });
 
   it('takes the sun away and lights the shade when it is overcast', () => {
