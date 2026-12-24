@@ -46,3 +46,11 @@ Input: the `Interior` folder of Quaternius' free **Ultimate House Interior** pac
 
 Preview: `http://localhost:5173/kit.html?set=interior` (or `&piece=Couch_Large1`).
 
+## Surfaces (`build-surfaces.mjs`)
+Walls, roofs, roads and pavements (Phase 58). The script downloads what it needs from Poly Haven (CC0) into the inbox, then packs it:
+
+```
+node build-surfaces.mjs inbox/surfaces ../../client/public/city/surfaces
+```
+
+Out come, per surface, `<name>.webp` (colour) and `<name>-d.avif` (relief in red and green, roughness in blue), and `surfaces.json` with the layers in order and their size in metres. To add one: a line in `SURFACES` in the script, the same name in `client/src/world/city/building/surfaces.ts`, and a mention in `docs/credits.md`.

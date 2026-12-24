@@ -37,6 +37,9 @@ Modified: simplified to ~5k triangles, body split into recolourable skin/shirt/t
 ## Cars
 Twenty models from [Mint](https://mint.gg/free-3d-models), CC0 1.0 (public domain; credit not required but given gladly): `silver-sedan-car`, `blue-hatchback-car`, `yellow-taxi-cab`, `black-and-white-police-car`, `red-sedan-car`, `gray-station-wagon`, `1990s-family-sedan`, `green-sedan-car`, `red-sports-car`, `yellow-sports-car`, `green-sports-car`, `1960s-fastback-coupe`, `orange-coupe-car`, `black-suv`, `red-suv`, `white-luxury-suv`, `blue-pickup-truck`, `white-delivery-van`, `orange-minivan`, `naked-street-motorcycle`. Modified: resized, simplified to about 19k triangles (and to 6k and 1.3k for further away), wheels split off, paint made recolourable, glass and lamps marked, textures shrunk to WebP. Build steps: `tools/city/README.md`.
 
+## Walls, roofs and pavements
+Twenty photographed surfaces from [Poly Haven](https://polyhaven.com/textures), CC0 1.0 (public domain; credit not required but given gladly): `red_brick`, `brick_wall_09`, `red_brick_03`, `painted_brick`, `marble_01`, `granite_tile`, `concrete_wall_008`, `concrete_wall_007`, `white_stucco`, `painted_plaster_wall`, `corrugated_iron`, `blue_metal_plate`, `painted_metal_shutter`, `weathered_planks`, `bitumen`, `gravel_concrete`, `asphalt_02`, `asphalt_04`, `concrete_pavement`, `pavement_03`. Modified: 1024 px, brightness evened out, those that get painted made colourless, relief and roughness packed into one picture. Build steps: `tools/city/README.md`.
+
 ## Interior furniture
 **Ultimate House Interior** pack by [Quaternius](https://quaternius.com), CC0 1.0. Used for bank interiors (Phase 11). Modified: 64 pieces kept, halved to life size, colours baked into vertices, normals dropped. Build steps: `tools/city/README.md`.
 
