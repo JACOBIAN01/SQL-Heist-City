@@ -55,10 +55,10 @@ describe('StreetProps', () => {
     const { props } = setup();
     const lights: StreetLight[] = [];
     const grid = { add: (l: StreetLight) => lights.push(l) } as unknown as LightGrid;
-    props.setNight(0);
+    props.setNight(0, 12);
     props.shine(grid);
     expect(lights).toHaveLength(0);
-    props.setNight(1);
+    props.setNight(1, 21);
     props.shine(grid);
     const night = lights.length;
     expect(night).toBeGreaterThan(20);

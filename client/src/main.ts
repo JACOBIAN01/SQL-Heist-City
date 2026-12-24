@@ -1568,7 +1568,7 @@ renderer.setAnimationLoop((now) => {
     postFx.setNight(lighting.state.night);
     if (cityKit) setNightGlow(cityKit.materials, lighting.state.night, hour);
     if (carAssets) carAssets.nightGlow.value = lighting.state.night;
-    streetLife?.props.setNight(lighting.state.night);
+    streetLife?.props.setNight(lighting.state.night, lighting.state.hour);
     outskirts?.setNight(lighting.state.night);
     if (interiorKit) interiorKit.nightGlow.value = lighting.state.night;
     facades?.setNight(lighting.state.night);

@@ -56,7 +56,7 @@ export const ALL_ROUND = { dx: 0, dy: -1, dz: 0, edge: -3, core: -2 } as const;
 const CELL = 8;
 const SIDE = 56;
 /** Lights that count in one square: the strongest there. */
-const PER_CELL = 8;
+const PER_CELL = 12;
 const MOST = 768;
 /** Numbers kept per light: three times four. */
 const TEXELS = 3;
@@ -149,7 +149,10 @@ export class LightGrid {
         const away = nx * nx + nz * nz;
         if (away >= l.reach * l.reach) continue;
         if (l.edge > 0 && behind(l, left, top)) continue;
-        this.put((j * SIDE + i) * PER_CELL, strength / (away + 1), this.count);
+        const fades = 1 - (away * away) / l.reach ** 4;
+        // What it gives there at most, faded as the shader fades it: what is dropped is hardly seen.
+        const worth = (strength * fades * fades) / (away + SOFT);
+        this.put((j * SIDE + i) * PER_CELL, worth, this.count);
       }
   }
 

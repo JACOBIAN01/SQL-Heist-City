@@ -38,6 +38,7 @@ export const CAMERA_SPOTS: readonly CameraSpot[] = [
       { kind: 'sedan', x: -36.5, z: 32, yaw: 0, variant: 1, flags: 0 },
     ],
   },
+  { name: 'shops', at: [-97, 106, 0, 3.4], hour: 20.5, weather: 'clear' },
   { name: 'storm', at: [-32, 60, 0, 0.3], hour: 14, weather: 'storm' },
   { name: 'wetnight', at: [-32, 60, 0, 0.3], hour: 22, weather: 'rain' },
   { name: 'lobby', at: [12, 14, 0, 0.6], hour: 16, weather: 'clear' },

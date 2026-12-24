@@ -6,7 +6,7 @@ const RANGE = 170;
 /** Both headlights as one beam: white, a little cool, dipped onto the road. */
 const HEAD = { reach: 38, r: 420, g: 440, b: 470, dip: -0.12, edge: 0.84, core: 0.985 } as const;
 /** The red behind a car, driving and braking. */
-const TAIL = { reach: 6, driving: 12, braking: 55 } as const;
+const TAIL = { reach: 6, driving: 9, braking: 34 } as const;
 /** Slowing down faster than this (m/s²) is braking. */
 const BRAKES_AT = 1.5;
 /** The brake lights stay on this long after (s), so they do not flicker with every small change. */
@@ -92,8 +92,8 @@ export class CarLights {
     head.g = HEAD.g * dark;
     head.b = HEAD.b * dark;
     into.add(head);
-    tail.x = car.x - fx * (half + 0.3);
-    tail.z = car.z - fz * (half + 0.3);
+    tail.x = car.x - fx * (half + 0.8);
+    tail.z = car.z - fz * (half + 0.8);
     tail.y = car.y + 0.75;
     tail.reach = TAIL.reach;
     tail.r = (braking ? TAIL.braking : TAIL.driving) * dark;

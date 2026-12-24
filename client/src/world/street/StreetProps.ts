@@ -24,6 +24,7 @@ import {
 import { awningGeometry, LAMP, propGeometry } from './propShapes';
 import { planCountry } from '../outskirts/planCountry';
 import { obeyBlackout } from '../../render/blackout';
+import { ShopFronts } from './ShopFronts';
 import { ShopSigns } from './ShopSigns';
 
 /** Top of the sidewalk (m). */
@@ -75,6 +76,7 @@ export class StreetProps {
   private readonly awnings: InstancedMesh;
   private readonly pools: InstancedMesh;
   private readonly signs: ShopSigns;
+  private readonly fronts: ShopFronts;
   private readonly props: readonly StreetProp[];
   private readonly shops: readonly Shopfront[];
   private near: StreetProp[] = [];
@@ -140,16 +142,18 @@ export class StreetProps {
     this.pools.visible = false;
     this.pools.name = 'street-lamp-pools';
     this.signs = new ShopSigns(scene, Math.max(1, this.shops.length));
+    this.fronts = new ShopFronts(scene, Math.max(1, this.shops.length));
   }
 
-  setNight(night: number): void {
+  setNight(night: number, hour: number): void {
     this.nightGlow.value = night;
     this.pools.visible = !this.realLight && night > 0.05;
     (this.pools.material as MeshBasicNodeMaterial).opacity = 0.34 * night;
     this.signs.setNight(night);
+    this.fronts.set(night, hour);
   }
 
-  /** Every lamp that stands and is near enough to matter. */
+  /** Every lamp that stands and is near enough to matter, and the shops. */
   shine(into: LightGrid): void {
     if (this.nightGlow.value < 0.05) return;
     const { r, g, b } = LAMP_LIGHT;
@@ -163,6 +167,7 @@ export class StreetProps {
       light.b = b * on;
       into.add(light);
     }
+    this.fronts.shine(into);
   }
 
   /** Once a frame. `cars` are the moving ones. */
@@ -263,6 +268,7 @@ export class StreetProps {
     this.awnings.instanceMatrix.needsUpdate = true;
     if (this.awnings.instanceColor) this.awnings.instanceColor.needsUpdate = true;
     this.signs.place(shops);
+    this.fronts.place(shops);
   }
 }
 

@@ -36,13 +36,13 @@ describe('LightGrid', () => {
   it('keeps the strongest where too many shine', () => {
     const grid = new LightGrid();
     grid.begin(0, 0);
-    for (let i = 0; i < 8; i++) grid.add(lamp(4, 4, { r: 5 }));
+    for (let i = 0; i < 12; i++) grid.add(lamp(4, 4, { r: 5 }));
     grid.add(lamp(4, 4, { r: 0.1 }));
     grid.add(lamp(4, 4, { r: 50 }));
     const kept = grid.at(4, 4);
-    expect(kept).toHaveLength(8);
-    expect(kept).toContain(9);
-    expect(kept).not.toContain(8);
+    expect(kept).toHaveLength(12);
+    expect(kept).toContain(13);
+    expect(kept).not.toContain(12);
   });
 
   it('keeps a beam out of the squares behind it', () => {

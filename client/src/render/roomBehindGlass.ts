@@ -21,7 +21,11 @@ export const alongWall = (): Node<'vec3'> =>
 export function lookIntoRoom(
   /** Where on the pane, sideways and up from its middle (m). */
   pane: Node<'vec2'>,
-  size: { readonly width: number; readonly height: number; readonly depth: number },
+  size: {
+    readonly width: number | Node<'float'>;
+    readonly height: number;
+    readonly depth: number;
+  },
 ): RoomHit {
   const look = Fn(() => {
     const d = positionWorld.sub(cameraPosition).normalize();
@@ -34,7 +38,11 @@ export function lookIntoRoom(
   })().toVar();
   const at = Fn(() => {
     const steep = look.xy.abs().max(0.0001).toVar();
-    const half = vec3(size.width / 2, size.height / 2, size.depth);
+    const half = vec3(
+      (typeof size.width === 'number' ? float(size.width) : size.width).div(2),
+      size.height / 2,
+      size.depth,
+    );
     const walls = half.xy.sub(pane.mul(look.xy.sign())).max(0).div(steep);
     const far = walls.x.min(walls.y).min(half.z.div(look.z));
     return vec3(pane, 0).add(look.mul(far));

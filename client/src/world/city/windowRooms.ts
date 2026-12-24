@@ -128,7 +128,7 @@ export function windowRoom(
       .toVar();
     If(covered.or(drawn), () => {
       const through = cloth.mul(covered.select(slats, folds));
-      colour.assign(through.mul(on.select(light.mul(0.55), vec3(0.16))));
+      colour.assign(through.mul(on.select(light.mul(0.36), vec3(0.16))));
     });
     return vec4(colour, on.select(1, 0.06));
   })();
