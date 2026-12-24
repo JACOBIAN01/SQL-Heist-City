@@ -64,6 +64,9 @@
 | 45 | GTA feel: SQL as your phone | 🟨 |
 | 46 | GTA feel: Heists and opening | 🟨 |
 | 47 | GTA feel: Bigger world | 🟨 |
+| 53 | A new engine (WebGPU) | 🟦 |
+| 54 | Light | ⬜ |
+| 55–65 | Night, weather, cars, buildings, streets, nature, people, action, banks, sound, final check | ⬜ |
 
 ---
 ## Phase 0 — Docs & scaffold  ✅
@@ -886,3 +889,58 @@ Requested by the owner (2026-12-15): teachers write coding (DSA) questions besid
 - **Docker running on this Mac** for 52.2 onward. Everything before that, and every unit test, uses the fake runner.
 - **Later, not in this phase:** C++ and Java (Piston has them; mostly a matter of compile time and memory limits), and checking a function's return value instead of printed output.
 
+---
+# Phases 53–65 — As close to GTA as a browser gets
+Approved by the owner on 2026-12-24, who also said that every student has a MacBook Pro or a high-end gaming laptop and at least 50 Mbps. That replaces the older minimum (a 2020+ laptop with 8 GB), and with it the budgets of Phases 40–47.
+
+**New budgets** (docs/rules.md §4): play starts within 25 MB, up to 300 MB more streams in and is kept for next time; 60 fps is the target and 30 the floor; under 1,500 draw calls and 5 million triangles; client code under 2 MB gzipped. The server's budgets do not change.
+
+**Decisions**
+- **WebGPU, through three.js.** Hundreds of real lamps, bounced light, reflections and temporal upscaling are ready-made there and out of reach in WebGL. On an M1 MacBook Air, a test street with 2.8 million triangles, 200 lamps, reflections and bounced light took 35 ms a frame; without them 22 ms.
+- **One look for everybody.** When frames run long, the picture is drawn with fewer pixels and scaled up. Effects are not switched off one by one any more.
+- **Heavy effects at a fraction of the screen.** Bounced light and reflections run at a quarter of the screen's width and height. At full size they took 114 and 222 ms on the same machine.
+- **A browser without WebGPU still plays,** through three.js's WebGL 2 fallback, with a simpler picture.
+- **Every new asset is CC0, MIT or CC BY,** listed in docs/credits.md. Large art lives outside the code repository.
+- **The SQL pop-up stays readable** in every light, and the world never pauses. No blood: this is a school game. Everything here is scenery; the server still decides damage, cash and grading.
+- **The playable map stays its size** until Phase 65; a bigger one is a gameplay decision.
+
+**How every phase is checked:** the same camera spots before and after, timed; the budgets above; every check green.
+
+## Phase 53 — A new engine  🟦
+The same game, sharper and steadier, ready for the light that follows.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 53.1 | Budgets and plan in the docs | rules, frontend.md and CLAUDE.md say what is above | ✅ |
+| 53.2 | Fixed camera spots | `?view=<name>` stands the camera at a named spot at a fixed hour, and one call times it; the numbers before the move are written down | ⬜ |
+| 53.3 | Materials as nodes | every custom shader (kit, cars, props, people, crowd, sky, sea, land, rain, particles, power cut) is a node material that WebGPU and WebGL 2 both understand | ⬜ |
+| 53.4 | The WebGPU renderer | the game, the kit page and the character page draw with it; no errors in the console; the look matches the old one | ⬜ |
+| 53.5 | Post-processing and upscaling | scene, bloom and temporal upscaling in one pipeline; the quality ladder changes the number of pixels, not the effects | ⬜ |
+| 53.6 | Final check | no view slower than before the move at the same sharpness; end-to-end tests pass | ⬜ |
+
+## Phase 54 — Light  ⬜
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 54.1 | Light from the sky | shade is lit by the sky's own colours; film-like tone mapping; exposure follows the hour | ⬜ |
+| 54.2 | Shadows down the whole street | three shadow ranges, crisp near you, reaching 300 m; the crowd casts shadows | ⬜ |
+| 54.3 | Bounced light and contact shadows | corners darken, coloured walls tint what stands by them; clean, no grain | ⬜ |
+| 54.4 | Reflections | glass, cars and polished floors reflect the street | ⬜ |
+| 54.5 | Sun rays and haze | light shafts between buildings; distance fades into haze instead of a wall at 170 m | ⬜ |
+| 54.6 | Final check | before and after, timed; the SQL pop-up readable at every hour | ⬜ |
+
+## Phases 55–65
+Their subphases are written when each one starts.
+
+| Phase | What you will see |
+|---|---|
+| 55 Night city | hundreds of lamps that light people, cars and walls; real headlights; neon; lit rooms |
+| 56 Sky and weather | deep moving clouds; wet roads, puddles and splashes; lightning; fog |
+| 57 Cars | realistic cars: glossy paint, clear glass, interiors, working lights, dents, parts that break off |
+| 58 Buildings | a skyscraper downtown, detailed fronts, rooms behind windows, fire escapes, roofs, a skyline |
+| 59 Streets | worn roads, full markings, traffic lights that show the rule the cars follow, signs, cables, steam, litter |
+| 60 Nature and coast | leafy trees in the wind, grass, real waves, wet sand, hills |
+| 61 People | more characters, motion-captured walking, bodies that fall properly, a crowd with things to do |
+| 62 Action | lit smoke and fire, breaking glass, debris, marks that fit the surface |
+| 63 Banks | polished marble, vault doors, alarm lighting, full offices |
+| 64 Sound and camera | recorded 3D sound with echo, a cinematic camera, photo mode |
+| 65 Final check | real student laptops, a full match, the before-and-after album; decide on a bigger map |

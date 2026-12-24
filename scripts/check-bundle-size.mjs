@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Fails when the built client code outgrows its budget (docs/frontend.md:
-// code < 1 MB gzipped; the whole first load, assets included, < 8 MB).
+// code < 2 MB gzipped; the whole first load, assets included, < 25 MB).
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
-const BUDGET_BYTES = 1024 * 1024; // gzipped JS + CSS
-const FIRST_LOAD_BYTES = 8 * 1024 * 1024; // code + every asset the game fetches
+const BUDGET_BYTES = 2 * 1024 * 1024; // gzipped JS + CSS
+const FIRST_LOAD_BYTES = 25 * 1024 * 1024; // code + every asset the game fetches
 const dist = fileURLToPath(new URL('../client/dist', import.meta.url));
 const publicDir = fileURLToPath(new URL('../client/public', import.meta.url));
 

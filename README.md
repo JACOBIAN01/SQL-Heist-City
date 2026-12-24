@@ -118,7 +118,7 @@ flowchart LR
 
 **Engineering proof points** (measured on a laptop; see [docs/performance.md](docs/performance.md)):
 - **Scale:** 100 real socket clients run at a **9.1 ms p99 tick** (budget 15 ms) using **2.2 KB/s per client** (budget 4). Interest management and delta compression cut bandwidth from 41 KB/s.
-- **First load:** **6.7 MB** for the whole city, banks and characters (budget 8 MB, enforced in CI).
+- **First load:** **6.7 MB** for the whole city, banks and characters (budget 25 MB, enforced in CI).
 - **Sandbox:** the SQLite authorizer allows SELECT/WITH only (plus a separate writable sandbox for write tasks), with a 2 s timeout in a worker and a row cap. `DROP`, `ATTACH`, `PRAGMA` and runaway recursive CTEs have dedicated tests.
 
 **Stack:** TypeScript (strict, ESM) · Three.js · CodeMirror 6 · Node 24 + `ws` · Express · React · PostgreSQL / `node:sqlite` · zod · Vitest. npm workspaces: `client/ server/ admin/ shared/`.

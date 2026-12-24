@@ -83,7 +83,7 @@ The important system-design ideas this project relies on: what each is, where we
 - Client caches static assets via CDN with content hashes; large assets streamed.
 
 ## 17. Performance engineering
-- **Budgets as requirements:** play within 8 MB (the rest streams), 30 fps floor on a 2020+ laptop, <500 draw calls, <1.5M tris, server tick <15 ms @100 players.
+- **Budgets as requirements:** play within 25 MB (the rest streams), 30 fps floor on an Apple-chip MacBook Pro or a gaming laptop, <1,500 draw calls, <5M tris, server tick <15 ms @100 players.
 - **Client:** instancing, texture atlases + KTX2, baked lighting, LOD/imposters, chunk streaming, limited shadows, light post-FX.
 - **Server:** **object pools** and typed arrays in hot loops, no per-tick allocation, spatial hashing instead of O(N²) scans.
 - **Measure, don't guess:** metrics + bot load tests before and after each optimisation.

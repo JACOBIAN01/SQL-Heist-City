@@ -5,10 +5,10 @@ Stack: TypeScript, Vite, Three.js, CodeMirror 6 (SQL). No UI framework for the H
 ## Budgets
 | Item | Budget |
 |---|---|
-| First load (gz) | play starts within 8 MB (code < 1 MB); up to ~50 MB more streams in |
-| Frame rate | 30 fps floor on a 2020+ laptop with 8 GB; 60 fps where possible |
-| Draw calls | < 500 |
-| Triangles on screen | < 1.5M |
+| First load (gz) | play starts within 25 MB (code < 2 MB); up to 300 MB more streams in and is cached |
+| Frame rate | 60 fps target, 30 fps floor, on an Apple-chip MacBook Pro or a gaming laptop |
+| Draw calls | < 1,500 |
+| Triangles on screen | < 5M |
 | Textures | city: one texture array (512 px layers, WebP) + a decal sheet; max 2k |
 | Audio | < 1 MB total (today 0 KB: every sound is generated in code) |
 
@@ -42,7 +42,7 @@ src/
 - Baked AO/lightmaps on banks; one dynamic sun; shadows only within ~60 m of player.
 - Sky gradient + sun disc; day/night by lerping light, fog, emissive windows/streetlights.
 - Wet roads at night via cheap env-probe reflection.
-- Post: FXAA + light bloom only. No SSAO/SSR.
+- Post (Phases 53–54): temporal upscaling, bloom, bounced light with contact shadows, and reflections, the last two at a quarter of the screen's width and height.
 - LOD: 3 levels for buildings; far chunks as imposters.
 - Characters: ~3k tri rigged student, palette swap; shared skeleton and clips (idle, walk, run, crouch, aim, shoot, reload, hit, death, drive).
 

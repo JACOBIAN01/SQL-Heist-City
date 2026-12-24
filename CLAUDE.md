@@ -10,12 +10,12 @@ A lightweight, browser-based, multiplayer 3D game (target **100 players/match**,
 2. **Multiple small, meaningful commits per phase.** One logical change per commit. Never one big commit.
 3. **Questions are 100% configurable.** No question text, tier, reward value, cost, lockout, or hint hard-coded in game code. All live in the DB and are editable via the admin backend.
 4. **Server-authoritative.** The client never sees reference solutions, never decides damage, cash, or grading.
-5. **Performance budgets are requirements:** play starts within 8 MB (the rest streams), 30 fps floor on a 2020+ laptop with 8 GB, server tick <15 ms at 100 players.
+5. **Performance budgets are requirements:** play starts within 25 MB (up to 300 MB more streams), 60 fps target and 30 fps floor on an Apple-chip MacBook Pro or a gaming laptop, server tick <15 ms at 100 players.
 
 6. **OOP + SOLID + design patterns where they earn their place** (full rules in docs/rules.md §6 and docs/design-principles.md). Every pattern/SOLID application gets a short `// Why:` comment at the class/interface explaining the benefit. No patterns for decoration.
 
 ## Stack
-- Client: TypeScript, Vite, Three.js, CodeMirror 6 (SQL)
+- Client: TypeScript, Vite, Three.js (WebGPU, WebGL 2 as a fallback), CodeMirror 6 (SQL)
 - Game server: Node.js + TypeScript, `ws`, binary protocol, 20 Hz tick
 - Admin: Node.js + Express REST API + React web UI (Vite)
 - DB: PostgreSQL for everything stored (questions, users, settings, players, classes, the learning record). Grading sandboxes are in-memory SQLite via Node's built-in `node:sqlite`, chosen for its authorizer hook. Requires Node ≥ 24
