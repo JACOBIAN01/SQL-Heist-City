@@ -918,22 +918,31 @@ The same game, sharper and steadier, ready for the light that follows.
 | 53.5 | Post-processing and upscaling | scene, bloom and temporal upscaling in one pipeline; the quality ladder changes the number of pixels, not the effects | ✅ `render/PostFx.ts`; sharpness goes back up by itself when there is room |
 | 53.6 | Final check | no view slower than before the move at the same sharpness; end-to-end tests pass | ✅ 9–12 ms a frame where it was 16–19 (docs/performance.md); all nine end-to-end tests pass; starts faster without a graphics chip too |
 
-## Phase 54 — Light  🟦
+## Phase 54 — Light  ✅
 | # | Subphase | Done when | Status |
 |---|---|---|---|
 | 54.1 | Light from the sky | shade is lit by the sky's own colours; film-like tone mapping; exposure follows the hour | ✅ `render/skyLight.ts`: the sky’s colours light the shade and show in glass; clouds dim the sun |
-| 54.2 | Shadows down the whole street | three shadow ranges, crisp near you, reaching 300 m; the crowd casts shadows | ⬜ |
-| 54.3 | Bounced light and contact shadows | corners darken, coloured walls tint what stands by them; clean, no grain | ⬜ |
-| 54.4 | Reflections | glass, cars and polished floors reflect the street | ⬜ |
-| 54.5 | Sun rays and haze | light shafts between buildings; distance fades into haze instead of a wall at 170 m | ⬜ |
-| 54.6 | Final check | before and after, timed; the SQL pop-up readable at every hour | ⬜ |
+| 54.2 | Shadows down the whole street | three shadow ranges, crisp near you, reaching 300 m; the crowd casts shadows | ✅ `render/SunShadows.ts`: 14, 60 and 320 m, the far ones drawn less often |
+| 54.3 | Bounced light and contact shadows | corners darken, coloured walls tint what stands by them; clean, no grain | ✅ `render/NearLight.ts` within 4 m; banks are lit by their lamps (`render/rooms.ts`) |
+| 54.4 | Reflections | glass, cars and polished floors reflect the street | ✅ `render/reflections.ts`: up to 45 m, then the sky |
+| 54.5 | Sun rays and haze | light shafts between buildings; distance fades into haze instead of a wall at 170 m | ✅ `render/SunRays.ts`, `render/haze.ts`: the whole city is in view |
+| 54.6 | Final check | before and after, timed; the SQL pop-up readable at every hour | ✅ 14–18 ms a frame on an M1 MacBook Air (docs/performance.md); a first visit no longer freezes; all nine end-to-end tests pass; pop-up checked at 7:00, 12:00, 17:20 and a rainy 22:00 |
 
-## Phases 55–65
+## Phase 55 — Night city  🟦
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 55.1 | Hundreds of real lights | every street lamp lights the road, walls, cars and people near it, at a fixed cost | 🟦 |
+| 55.2 | Car lights | headlights with a beam, red tail and brake lights, police lights on the walls | ⬜ |
+| 55.3 | Neon and shop fronts | signs and windows throw their colour on the pavement | ⬜ |
+| 55.4 | Lit rooms | windows light up room by room in their own shades, and more go dark as it gets late | ⬜ |
+| 55.5 | Glow in the air | lamps and headlights shine through haze and rain | ⬜ |
+| 55.6 | Final check | before and after, timed; end-to-end tests; a night you can play in without lamps too | ⬜ |
+
+## Phases 56–65
 Their subphases are written when each one starts.
 
 | Phase | What you will see |
 |---|---|
-| 55 Night city | hundreds of lamps that light people, cars and walls; real headlights; neon; lit rooms |
 | 56 Sky and weather | deep moving clouds; wet roads, puddles and splashes; lightning; fog |
 | 57 Cars | realistic cars: glossy paint, clear glass, interiors, working lights, dents, parts that break off |
 | 58 Buildings | a skyscraper downtown, detailed fronts, rooms behind windows, fire escapes, roofs, a skyline |

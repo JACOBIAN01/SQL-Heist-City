@@ -16,7 +16,7 @@ Stack: TypeScript, Vite, Three.js, CodeMirror 6 (SQL). No UI framework for the H
 ```
 src/
   main.ts            composition root: wires dependencies, starts the game state machine
-  render/            renderer, camera rig, post-fx (upscaling, bloom), sky, day-night, fog
+  render/            renderer, camera rig, post-fx (upscaling, bloom), sky light, shadows, near light, reflections, sun rays, haze
   world/             seeded city generator, chunk streaming, bank interiors, colliders
   entities/          LocalPlayer, RemotePlayer, Vehicle, Weapon, Loot
   input/             keyboard/mouse/pointer-lock → InputCommand queue, rebinding
@@ -37,12 +37,11 @@ src/
 - **Dependency Inversion**: classes receive `Transport`, `Clock`, `Renderer` interfaces from the composition root.
 
 ## Rendering approach ("real-life look, light cost")
-- Art direction: stylised-realistic, muted palette, strong lighting, fog depth.
+- Art direction: stylised-realistic, muted palette, strong lighting, haze for depth.
 - City from the Quaternius kit (`city-kit.md`): kit pieces merged per chunk per material (2 materials: opaque texture array chosen per vertex, and decals; `world/city/CityKit.ts`, preview page `kit.html`), fake-interior windows on non-bank buildings, far chunks as impostors. Gameplay never reads art meshes: the layout's boxes do.
-- Baked AO/lightmaps on banks; one dynamic sun; shadows only within ~60 m of player.
-- Sky gradient + sun disc; day/night by lerping light, fog, emissive windows/streetlights.
-- Wet roads at night via cheap env-probe reflection.
-- Post (Phases 53–54): temporal upscaling, bloom, bounced light with contact shadows, and reflections, the last two at a quarter of the screen's width and height.
+- One sun with shadows to 320 m; the shade is lit by the sky's own colours, rooms by their lamps (Phase 54).
+- Sky gradient + sun disc; day/night by lerping light, haze, emissive windows/streetlights.
+- Post (Phases 53–54): temporal upscaling, bloom, light between near things with contact shadows, reflections and sun rays, worked out at a third of the scene's width and height.
 - LOD: 3 levels for buildings; far chunks as imposters.
 - Characters: ~3k tri rigged student, palette swap; shared skeleton and clips (idle, walk, run, crouch, aim, shoot, reload, hit, death, drive).
 
@@ -79,7 +78,7 @@ Entry: `client/src/main.ts` (composition root); try it with the server running: 
 
 | Piece | Files | Job |
 |---|---|---|
-| Map + light | `world/MapRenderer.ts`, `render/lighting.ts` | instanced boxes per kind from the shared map, one shadow sun that follows the player, fog |
+| Map + light | `world/MapRenderer.ts`, `render/lighting.ts` | instanced boxes per kind from the shared map, the sun and its three shadow ranges, haze |
 | Input (Adapter, Command) | `input/InputSampler.ts`, `input/PointerLock.ts` | keys/mouse → one quantised `InputCommand` per 60 Hz tick; click captures the mouse; typing in the SQL editor never moves the player |
 | Loop | `game/FixedStepLoop.ts` | simulation in fixed 1/60 s steps whatever the frame rate |
 | Prediction | `game/LocalPlayer.ts`, `game/PredictedPlayer.ts` | runs the shared movement step locally; on each snapshot rewinds to the server state and replays unacknowledged input; real corrections glide, teleports snap |
@@ -121,8 +120,8 @@ Default city: 25 chunks, about 0.9M triangles if every chunk were drawn in detai
 ## Streaming and LOD (Phase 8.4)
 `CityStreamer` (`CityRenderer.ts`, Proxy) draws only what the camera needs:
 - **Detail range:** a chunk within 72 m of the camera (measured to the chunk's nearest edge) shows its full kit geometry. It stays detailed until it is 86 m away; the gap stops chunks flickering at the boundary.
-- **Impostors:** other chunks show an impostor, which is their ground and kerbs plus each building as a textured box with a roof (about 10 triangles, wall layer from the style's `massLayer`). Impostors cast no shadows; the shadow map only covers about 45 m anyway.
-- **Draw range:** past 230 m nothing is drawn, because the fog has already hidden it.
+- **Impostors:** other chunks show an impostor, which is their ground and kerbs plus each building as a textured box with a roof (about 10 triangles, wall layer from the style's `massLayer`). Beyond the near shadow ranges only plain walls cast (`SHADOW_ONLY_LAYER`).
+- **Draw range:** 1,000 m, so the whole city is in view (54.5).
 - **Building detail:** a chunk's detail is built on demand, at most one per frame, and kept afterwards. `prime()` builds everything around the spawn before the first frame.
 
 Measured on the default city from the centre: 9 detailed and 40 impostor chunks, 58 draw calls for the whole city. A city without country round it (`outskirts: 0`) gets a ring of facade buildings 20 m deep just outside its wall, facing in (`planCityEdge`), and the wall boxes are hidden.
@@ -135,19 +134,18 @@ Measured on the default city from the centre: 9 detailed and 40 impostor chunks,
 
 **Character LOD:** each character file carries a light `*_LOD` copy of body and hair on the same skeleton (`tools/characters/build-lod.mjs`): 1.5k/1.9k triangles instead of 4.9k/5.7k, with no eyes. `RemotePlayers` switches a player to it beyond 26 m from the camera, and back inside 24 m. `?lowpoly` shows your own player with it.
 
-Preview: `kit.html?city&lod` shows the city as streamed from its centre, with fog off.
+Preview: `kit.html?city&lod` shows the city as streamed from its centre, with no haze.
 
 ## Day and night (Phase 8.5)
 - **The clock:** the hour comes from the match clock, so every player sees the same sky and nothing new is sent. `hourAt(serverMs, AtmosphereSettings)` uses `dayMinutes` (30) and `startHour` (9) from `shared/src/config/atmosphere.ts` (defaults only), so a 15-minute round runs from morning into the evening.
 - **The sky model:** `skyAt(hour)` (`render/dayNight.ts`, pure) blends keyframes (night, pre-dawn, dawn, morning, noon, a golden afternoon at 16:00 and 17:30, sunset, a pink-violet dusk at 19:20, evening; warmed in 39.9) into a `SkyState`, which holds:
   - the light's colour, intensity and direction (the sun by day; the moon, opposite it, by night; never below 0.25 elevation, so shadows stay finite);
-  - the hemisphere fill;
   - the zenith and horizon colours;
-  - the fog range (closer at night);
+  - the exposure;
   - a `night` factor.
   Nights keep at least 0.5 ambient so they stay playable.
-- **Applying it:** `Lighting.apply(state)` sets the shadow light, the fill and the fog. The fog colour is the horizon colour, so far buildings melt into the sky.
-- **The dome:** `SkyDome` draws a gradient around the camera with a sun disc and halo by day, and a moon and stars by night. It is one draw call, ignores fog, and stays inside the 220 m far plane.
+- **Applying it:** `Lighting.apply(state)` sets the sun, the sky's colours and the haze (see The light).
+- **The dome:** `SkyDome` draws a gradient around the camera with a sun disc and halo by day, and a moon and stars by night. It is one draw call, and ignores the haze.
 - **Lit windows:** at night the fake-interior window layers of the lit offices glow. The kit shader adds `uNightGlow` × texture as emission for the layers in `uLitLayers`; the dark-office layer stays dark.
 - **Cost:** the game re-applies the sky only when the hour has moved by 0.005 h (about 10 s of a 30-minute day).
 
@@ -158,13 +156,25 @@ Preview: `kit.html?city&lod` shows the city as streamed from its centre, with fo
 ## The renderer (Phase 53)
 Three.js's `WebGPURenderer` (`render/createRenderer.ts`). A browser without WebGPU, or whose "graphics chip" is really the processor, gets the same scene through WebGL 2 without the effects.
 - **Custom looks are node materials** (TSL, from `three/tsl`), never `onBeforeCompile` or `ShaderMaterial`: WebGPU ignores the first and refuses the second. A plain material needs no change; Three.js converts it.
-- **Shapes made in the shader** (the crowd's poses, wool over a skull) go in `ShapedStandardMaterial` / `ShapedLambertMaterial`: `positionNode` runs after the bones and the instance have placed the vertex.
+- **Shapes made in the shader** (the crowd's poses, wool over a skull) go in `ShapedStandardMaterial`: `positionNode` runs after the bones and the instance have placed the vertex. Shadows need the same shape in `castShadowPositionNode`.
 - **Colours per player** use `wornColour(name)`, read from `userData` of the material being drawn. A uniform of each player's own would compile a shader for each.
 - **A point is one pixel** in WebGPU, so particles are instanced quads (`SpriteNodeMaterial`).
+- **Shaders are made beside the game** (`shaderQueue.ts`): a thing is left out until its shader is ready. `WarmUp` draws one of every kind of thing ahead of time, shrunk to nothing, so nothing freezes when it first comes into view. `LoadingView` covers the page until all are ready; only then does the player join the match.
+- **Measure a first visit** with shaders the browser has never seen. Stored ones hide the cost: 1 s instead of 18.
+
+## The light (Phase 54)
+- **From the sky** (`skyLight.ts`): `scene.environmentNode` gives every surface the sky's colour from the direction it faces, softly for walls and sharply for glass. Tones roll off as on film (ACES) and the exposure follows the hour.
+- **The sun's shadows** (`SunShadows.ts`): three ranges round the player, 14 m drawn every frame, 60 m every second one and 320 m (buildings only) every twelfth.
+- **Rooms** (`rooms.ts`): inside a bank its lamps light you instead of the sky and the sun. Only the nearest bank counts, which keeps it cheap. A power cut dims them.
+- **Between near things** (`NearLight.ts`): corners darken and a coloured wall tints what stands by it, within 4 m. Its noise repeats every 4 × 4 dots and is averaged over exactly those, so there is no grain.
+- **Reflections** (`reflections.ts`): smooth surfaces look for what they mirror in the last picture, up to 45 m away, and fall back to the sky.
+- **Haze** (`haze.ts`): the distance fades into the sky's own colour behind it. `visibility` is in metres: 1,000 on a clear day, less in rain and storm.
+- **Sun rays** (`SunRays.ts`): along each line of sight, how much of the air the sun reaches. That part glows and the rest is darker.
+- All but the sky light, the shadows and the haze need the effects; without a graphics chip they are left out.
 
 ## Post-processing (Phases 8.6 and 53.5)
-`PostFx` (`render/PostFx.ts`): the scene with fewer pixels than the screen has → temporal upscaling (`TAAUNode`, which also smooths the edges) → bloom.
-- **Bloom:** a quarter of the screen's width and height, with a high threshold (0.82), so only really bright things glow: the sun, lit windows at night, muzzle flashes. Its strength follows the sky's `night` factor, 0.26 by day and 0.8 at night.
+`PostFx` (`render/PostFx.ts`): the scene with fewer pixels than the screen has → temporal upscaling (`TAAUNode`, which also smooths the edges) → bloom → sun rays.
+- **Bloom:** a quarter of the screen's width and height, with a high threshold (1.6, brighter than sunlit marble), so only really bright things glow: the sun, lit windows at night, muzzle flashes. Its strength follows the sky's `night` factor, 0.2 by day and 0.8 at night.
 - **Sharpness** (`render/quality.ts`): pixels drawn per CSS pixel and side, from 1.6 down to 0.7. If frames average over 18 ms for 3 s it takes one step down; after four good stretches it tries one step up, and waits twice as long each time that was too much. The effects never change.
 - **Pinning:** `?sharp=<number>` pins the sharpness and `?fx=off` draws without the effects. The player's quality setting pins it too (low 0.7, medium 1, high 2).
 - **The camera's view offset belongs to the upscaler** (it shifts the picture by part of a pixel each frame). `ViewAside` uses the film offset.
@@ -233,7 +243,7 @@ Banks are dressed instead of drawn as plain boxes. Everything is art from the la
   - Walls take the finish of the room they face: plaster or panelling with a wood wainscot, rail and skirting (the texture spans one storey, so they line up everywhere), steel plate in the vault. Outside faces are ashlar stone; the roof is dark. Slab undersides are ceiling tiles; counters are panelled wood with marble tops; steps are marble.
   - A wood surround on both faces of every door, and the street door.
   - Textures are painted in code at load (`bankMaterials.ts`, 256 px, fixed seeds): no image files. Without a canvas (tests) the surfaces fall back to flat colours.
-- **Light:** interiors light themselves a little (`selfLight` on the bank surfaces and the furniture material) and take no sun shadows; only the outside casts and receives them. The map renderer leaves a dressed bank's boxes out (`insideDressedBank`), except solid furniture, whose boxes stand in until the kit arrives.
+- **Light:** interiors are lit by their lamps (`render/rooms.ts`), with no sun; what stands close together darkens where it meets (`NearLight`). The map renderer leaves a dressed bank's boxes out (`insideDressedBank`), except solid furniture, whose boxes stand in until the kit arrives.
 - **The vault (11.4, `VaultArt.ts`, `vaultAnimation.ts`):** each vault's door collider is drawn as a round steel door in a collar and a square frame plate, hinged on one side, with twelve brass bolts into the frame and a spoked brass wheel on the face toward the console. A keypad on the wall beside the door has a screen (red locked, amber while a lock gives, green open) and one light per lock; a red alarm dome over the door flashes and throws a turning beam while the bank's alarm rings.
   - **Breaking in:** each cracked lock turns the wheel once, draws that lock's bolts back and throws sparks round the rim, with a ratchet-and-clunk sound (`vault-crack`). The last lock spins the wheel twice, draws every bolt, then swings the door ~100° into the vault over 2.6 s in a puff of dust, with a groaning `vault-open` sound. A vault that was already open when you joined is shown open, not replayed; a new round snaps it shut. This is art only: the server opens the collider the moment the lock falls.
   - **Inside:** deposit-box walls and cash shelves stacked with bundles of notes (`fittings` in the layout's vault, solid), steel floor and walls.

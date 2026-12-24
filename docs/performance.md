@@ -171,7 +171,7 @@ Targets: 60 fps where possible, **30 fps floor** on the lowest device, on Low.
 
 
 ## Phase 53 — the picture, before and after WebGPU
-`npm run look -- --out <folder>` photographs and times nine fixed views (`client/src/render/cameraSpots.ts`) in Chromium at 1440×900 and 2× pixels. Every frame is waited for until the graphics chip is done, so the numbers are the whole cost of a frame and not the screen's rhythm. Compare runs from one machine only, with nothing else busy: with other programs working, the same view read 28 ms instead of 19.
+`npm run look -- --out <folder>` photographs and times ten fixed views (nine in Phase 53) (`client/src/render/cameraSpots.ts`) in Chromium at 1440×900 and 2× pixels. Every frame is waited for until the graphics chip is done, so the numbers are the whole cost of a frame and not the screen's rhythm. Compare runs from one machine only, with nothing else busy: with other programs working, the same view read 28 ms instead of 19.
 
 Machine: MacBook Air M1 (2020), 7-core GPU, 8 GB, on battery. Slower than the minimum machine.
 
@@ -187,6 +187,34 @@ Machine: MacBook Air M1 (2020), 7-core GPU, 8 GB, on battery. Slower than the mi
 | hill | 16.2 / 17.1 | 9.3 / 11.5 | 172 | 71 |
 | pier | 16.4 / 17.4 | 9.2 / 9.7 | 139 | 101 |
 
-**Shaders.** The city's first frame compiles 71 pipelines, and the last is ready about 3 s after the page opens. It was 92 and 3.9 s until meshes of a kind shared theirs (`render/sharedShaders.ts`): Three.js gives every bone and instance buffer a number of its own in the shader's text, so each player who joined would have compiled a new set.
+**Shaders.** The city's first frame compiles 71 pipelines, and the last is ready about 3 s after the page opens, in a browser that has seen them before (for a first visit see Phase 54). It was 92 and 3.9 s until meshes of a kind shared theirs (`render/sharedShaders.ts`): Three.js gives every bone and instance buffer a number of its own in the shader's text, so each player who joined would have compiled a new set.
 
 **Without a graphics chip** (CI, very old computers) the game draws through WebGL 2 with no effects and no shadows. In Chromium's SwiftShader on the same machine it answers after 7.4 s in the tutorial and 8.0 s in the city; the WebGL engine took 10.3 s and 11.0 s.
+
+## Phase 54 — light, before and after
+Same machine and method as Phase 53, sharpness from 1.6×.
+
+| View | Phase 53 (p50 ms) | Phase 54 (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 11.7 | 17.2 / 18.1 | 236 | 513 |
+| junction | 11.4 | 16.4 / 16.7 | 223 | 368 |
+| golden | 11.9 | 17.2 / 19.3 | 236 | 513 |
+| lowsun (new) | – | 14.5 / 14.9 | 101 | 272 |
+| night | 11.2 | 16.2 / 16.6 | 196 | 281 |
+| storm | 12.2 | 17.3 / 18.2 | 270 | 412 |
+| wetnight | 12.3 | 17.8 / 18 | 271 | 416 |
+| lobby | 11.4 | 17.1 / 17.4 | 239 | 488 |
+| hill | 9.3 | 14.2 / 14.4 | 292 | 70 |
+| pier | 9.2 | 14.7 / 16.6 | 309 | 100 |
+
+This laptop is slower than the minimum machine. Where it cannot keep 60 a second it draws a little less sharply (`SharpnessControl`); the effects stay on.
+
+**A first visit.** A browser that has never seen the shaders needs far longer than one that has them stored, and the numbers above hide it. Measured by changing a number in every shader, so nothing is found in a store (dev server, same laptop):
+
+| | Before | After |
+|---|---|---|
+| Longest freeze | 17.7 s | 1.3 s, behind the loading screen |
+| Frozen in all | 25.5 s | 1.9 s |
+| The city is ready, first visit | about 30 s | 9.4 s |
+| The city is ready, later visits | – | 6.4 s |
+| Longest frame after that | 1.2 s | 50 ms |
