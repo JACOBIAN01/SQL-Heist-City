@@ -407,6 +407,7 @@ export const en = {
   'caption.vault-open': 'Vault opens',
   'caption.metres': '{n} m',
   // --- in the game ------------------------------------------------------------------------
+  'loading.city': 'Getting the city ready',
   'game.hint': 'Click to play',
   'moment.start': 'It went wrong',
   'moment.startLine': 'Drive. {cash} in the bag: get it to the safehouse',

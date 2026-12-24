@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene, Vector3 } from 'three';
+import { DefaultLoadingManager, PerspectiveCamera, Scene, Vector3 } from 'three';
 import {
   keyLabel,
   DEFAULT_AUDIO_SETTINGS,
@@ -59,6 +59,7 @@ import type { ProgressMessage, ReviewMessage, RoundMessage } from '@heist/shared
 import type { LookView, Person } from '@heist/shared';
 import { SettingsPanel } from './ui/settings/SettingsPanel';
 import { startSettings } from './settings/bootstrap';
+import { LoadingView } from './ui/loading/LoadingView';
 import { Coach } from './ui/hud/Coach';
 import { PhoneView } from './ui/phone/PhoneView';
 import { theme } from './theme/theme';
@@ -158,6 +159,7 @@ import { PostFx } from './render/PostFx';
 import { QUALITY_PRESETS, renderScale, SHARPNESS, SharpnessControl } from './render/quality';
 import { addLighting } from './render/lighting';
 import { lightRoomNear } from './render/rooms';
+import { WarmUp } from './render/WarmUp';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { judgeComputer, readComputer } from './render/computerCheck';
 import { computeViewport } from './render/viewport';
@@ -207,6 +209,9 @@ const server = serverAddressFor(location, params);
 // The player's own settings (keys, look, sound, picture, access, language), live from here on.
 const account = new HttpAccountApi(server.account());
 const { store: settings, i18n } = startSettings(account);
+const loading = new LoadingView(i18n);
+document.body.appendChild(loading.root);
+DefaultLoadingManager.onProgress = (_url, arrived, asked) => loading.files(arrived, asked);
 const bindings = bindingsFrom(() => settings.current);
 // ?tutorial plays the tutorial: a private room on the tutorial map, with a guide.
 const tutorial = params.has('tutorial');
@@ -225,7 +230,9 @@ const MAP = mapById(tutorial ? 'tutorial' : (classMap ?? params.get('map') ?? 'c
 /** Remote players are drawn this far in the past (smooth interpolation); shots are rewound by it too. */
 const INTERP_DELAY_MS = 100;
 // ?fx=off draws without the effects; ?sharp=<pixels per CSS pixel> pins the sharpness.
-const { renderer, effects } = await createRenderer({ plain: params.get('fx') === 'off' });
+const { renderer, effects, shaders } = await createRenderer({
+  plain: params.get('fx') === 'off',
+});
 // Without a graphics chip there is not a frame a second to spare for shadows.
 renderer.shadowMap.enabled = judgeComputer(readComputer()) !== 'no-graphics';
 renderer.domElement.classList.add('game-view');
@@ -294,6 +301,8 @@ const camera = new PerspectiveCamera(BASE_FOV, 1, 0.1, 1200);
 const viewAside = new ViewAside(camera, document.documentElement);
 const aimView = new AimView(BASE_FOV);
 const postFx = new PostFx(renderer, scene, camera, effects, lighting.shadows);
+/** Without a graphics chip every drawing counts: there shaders are made when they are needed. */
+const warmUp = effects ? new WarmUp(scene) : undefined;
 /** Fewer pixels while frames run long, more when they do not. */
 const sharpness = new SharpnessControl();
 /** The player's fixed picture quality; none means automatic. */
@@ -788,7 +797,7 @@ const feedback = new CombatFeedback({
   positionOf: (id) => remotes.positionOf(id),
 });
 // The client opens nothing yet: it connects at the end of this file, once everything that reacts to
-// the server exists (the first messages arrive right after joining) and the first frame is drawn.
+// the server exists (the first messages arrive right after joining) and the city can be drawn.
 // Signed in? The account service gives a one-use ticket for each attempt; the server then takes the
 // name from the account.
 let signedIn = false;
@@ -1395,9 +1404,10 @@ function* heardCars(): Iterable<HeardCar> {
 }
 let last = performance.now();
 let lastOverlay = 0;
-/** Resolves once the first frame is drawn (its shaders compiled): the moment to connect. */
-let frameDrawn: () => void = () => {};
-const firstFrame = new Promise<void>((resolve) => (frameDrawn = resolve));
+/** Resolves once the city can be drawn whole (its shaders made): the moment to show it and connect. */
+let cityReady: () => void = () => {};
+const wholeCity = new Promise<void>((resolve) => (cityReady = resolve));
+let covered = true;
 const joinPause = new JoinPause();
 renderer.setAnimationLoop((now) => {
   if (timing) return;
@@ -1405,7 +1415,8 @@ renderer.setAnimationLoop((now) => {
   last = now;
   stats.push(frameMs);
   renderer.info.reset();
-  if (sharpness.push(frameMs) && !pinnedSharpness && !sharpParam) resize();
+  // A frame that also made a shader says nothing about how fast frames are.
+  if (!warmUp?.left && sharpness.push(frameMs) && !pinnedSharpness && !sharpParam) resize();
   aimAssist.update(frameMs / 1000);
   gamepad.update(frameMs / 1000);
   input.setViewLag(client.rttMs / 2 + INTERP_DELAY_MS);
@@ -1651,8 +1662,13 @@ renderer.setAnimationLoop((now) => {
   lighting.follow((driven && vehicles.modelOf(myCar.carId)?.object) ?? me.rig.object);
   const joining = client.status === 'connecting' || client.status === 'joining';
   if (joinPause.draws(joining, now, frameMs)) {
+    warmUp?.update();
     postFx.render();
-    frameDrawn();
+    if (covered) {
+      const left = (shaders?.waiting ?? 0) + (warmUp?.left ?? 0);
+      loading.preparing(left);
+      if (left === 0) cityReady();
+    }
   }
 
   if (now - lastOverlay > 500) {
@@ -1666,7 +1682,12 @@ renderer.setAnimationLoop((now) => {
 // the page busy for many seconds, and a socket opened before that could not send its join in time.
 // A hidden tab draws no frames, so it connects after a few seconds anyway.
 const clearStage = players?.people ? dressRehearsal(scene, createRig) : undefined;
-await Promise.race([firstFrame, new Promise((resolve) => setTimeout(resolve, 5000))]);
+await Promise.race([
+  wholeCity,
+  new Promise((resolve) => setTimeout(resolve, document.hidden ? 5000 : 30_000)),
+]);
+covered = false;
+loading.done();
 clearStage?.();
 if (!spot) void client.connect();
 later.start();

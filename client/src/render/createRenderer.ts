@@ -1,11 +1,14 @@
 import { ACESFilmicToneMapping } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
+import { makeShadersAside, type ShaderQueue } from './shaderQueue';
 import { shareShaders } from './sharedShaders';
 
 export interface GameRenderer {
   readonly renderer: WebGPURenderer;
   /** False in a browser without WebGPU: the same scene through WebGL 2, without the effects. */
   readonly effects: boolean;
+  /** The shaders being made beside the game; none when they are made as they are needed. */
+  readonly shaders?: ShaderQueue;
 }
 
 export interface RendererOptions {
@@ -45,7 +48,9 @@ export async function createRenderer({
   renderer.toneMapping = ACESFilmicToneMapping;
   await renderer.init();
   shareShaders(renderer);
-  return { renderer, effects };
+  return effects
+    ? { renderer, effects, shaders: makeShadersAside(renderer) }
+    : { renderer, effects };
 }
 
 interface Backends {

@@ -45,6 +45,7 @@ try {
     await page.goto(`${values.url}/?play&view=${view}&mute&${values.query}`);
     await page.waitForFunction(() => '__time' in window, undefined, { timeout: 60_000 });
     await page.waitForLoadState('networkidle'); // the kit, the cars and the banks arrive
+    await page.waitForSelector('.loading-view', { state: 'detached', timeout: 60_000 });
     await page.waitForTimeout(Number(values.settle));
     const cost = await page.evaluate(async (n) => {
       const c = await window.__time(n);

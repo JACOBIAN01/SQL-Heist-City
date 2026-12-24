@@ -133,6 +133,9 @@ export class SunShadows extends ShadowBaseNode {
     }
   }
 
+  /** Nothing to do itself: its ranges each draw their own map. */
+  override updateBefore(): undefined {}
+
   override setup(builder: NodeBuilder): Node {
     const { nodes, ranges } = this;
     return Fn(() => {
