@@ -175,14 +175,18 @@ Targets: 60 fps where possible, **30 fps floor** on the lowest device, on Low.
 
 Machine: MacBook Air M1 (2020), 7-core GPU, 8 GB, on battery. Slower than the minimum machine.
 
-| View | WebGL, bloom + FXAA (p50 / p95 ms) | draw calls | k triangles |
-|---|---|---|---|
-| street | 18.4 / 21.6 | 254 | 546 |
-| junction | 19.3 / 21.5 | 208 | 388 |
-| golden | 18.9 / 20.4 | 255 | 544 |
-| night | 17.9 / 20.4 | 216 | 309 |
-| storm | 18.2 / 21.6 | 290 | 442 |
-| wetnight | 19.2 / 20.4 | 291 | 445 |
-| lobby | 18.4 / 20.9 | 259 | 522 |
-| hill | 17.3 / 19.7 | 173 | 71 |
-| pier | 17.8 / 20.6 | 140 | 101 |
+| View | WebGL, bloom + FXAA (p50 / p95 ms) | WebGPU, bloom + upscaling from 1.6× (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 19 / 20.4 | 11.7 / 12.9 | 253 | 546 |
+| junction | 18.1 / 21.4 | 11.4 / 12.2 | 207 | 388 |
+| golden | 18.9 / 20.4 | 11.9 / 12.7 | 254 | 544 |
+| night | 18.6 / 22.1 | 11.2 / 11.9 | 215 | 309 |
+| storm | 19.1 / 20.9 | 12.2 / 14.6 | 289 | 442 |
+| wetnight | 18.6 / 19.8 | 12.3 / 15.3 | 290 | 445 |
+| lobby | 19.3 / 24 | 11.4 / 12.2 | 258 | 522 |
+| hill | 16.2 / 17.1 | 9.3 / 11.5 | 172 | 71 |
+| pier | 16.4 / 17.4 | 9.2 / 9.7 | 139 | 101 |
+
+**Shaders.** The city's first frame compiles 71 pipelines, and the last is ready about 3 s after the page opens. It was 92 and 3.9 s until meshes of a kind shared theirs (`render/sharedShaders.ts`): Three.js gives every bone and instance buffer a number of its own in the shader's text, so each player who joined would have compiled a new set.
+
+**Without a graphics chip** (CI, very old computers) the game draws through WebGL 2 with no effects and no shadows. In Chromium's SwiftShader on the same machine it answers after 7.4 s in the tutorial and 8.0 s in the city; the WebGL engine took 10.3 s and 11.0 s.
