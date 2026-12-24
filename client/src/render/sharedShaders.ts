@@ -40,8 +40,9 @@ function crowded({ isInstancedMesh, geometry, instanceColor }: Mesh): boolean {
 export function shareNames(writer: ShaderWriter, object: Object3D | null): ShaderWriter {
   const inThisShader = new Map<string, Named>();
   const write = writer.getUniformFromNode.bind(writer);
-  if (object && !crowded(object)) {
-    writer.getUniformBufferLimit = () => ((object as Mesh).isSkinnedMesh ? Infinity : 0);
+  const mesh = object as Mesh | null;
+  if (mesh && !crowded(mesh)) {
+    writer.getUniformBufferLimit = () => (mesh.isSkinnedMesh ? Infinity : 0);
   }
   writer.getUniformFromNode = (node, type, stage, name) => {
     const uniform = write(node, type, stage, name);
