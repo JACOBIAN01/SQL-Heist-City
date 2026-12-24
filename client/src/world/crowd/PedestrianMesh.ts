@@ -3,10 +3,11 @@ import {
   DynamicDrawUsage,
   InstancedBufferAttribute,
   InstancedMesh,
-  MeshLambertMaterial,
   Object3D,
   type Scene,
 } from 'three';
+import { attribute, ivec2, mix, textureLoad, vertexIndex } from 'three/tsl';
+import { ShapedLambertMaterial } from '../../render/shapedMaterials';
 import type { BakedPedestrian, Move } from './bakePedestrian';
 
 /** One figure to draw this frame. */
@@ -96,35 +97,21 @@ export class PedestrianMesh {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.baked.poses.dispose();
-    (this.mesh.material as MeshLambertMaterial).dispose();
+    (this.mesh.material as ShapedLambertMaterial).dispose();
   }
 }
 
-function material(baked: BakedPedestrian): MeshLambertMaterial {
-  const m = new MeshLambertMaterial({ name: 'pedestrian' });
-  m.customProgramCacheKey = () => `heist-pedestrian-${baked.paint.key}`;
-  m.onBeforeCompile = (shader) => {
-    shader.uniforms.uPoses = { value: baked.poses };
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-uniform highp sampler2D uPoses;
-attribute float region;
-attribute vec3 aFrame;
-vec3 posed(float frame, int row) {
-  return texelFetch(uPoses, ivec2(gl_VertexID, int(frame + 0.5) * 2 + row), 0).xyz;
-}`,
-      )
-      .replace(
-        '#include <beginnormal_vertex>',
-        'vec3 objectNormal = normalize(mix(posed(aFrame.x, 1), posed(aFrame.y, 1), aFrame.z));',
-      )
-      .replace(
-        '#include <begin_vertex>',
-        'vec3 transformed = mix(posed(aFrame.x, 0), posed(aFrame.y, 0), aFrame.z);',
-      );
-    baked.paint.patch(shader);
+function material(baked: BakedPedestrian): ShapedLambertMaterial {
+  const m = new ShapedLambertMaterial({ name: 'pedestrian' });
+  const frame = attribute<'vec3'>('aFrame', 'vec3');
+  /** One column per vertex; two rows per frame, the positions and then the normals. */
+  const posed = (row: 0 | 1) => {
+    const at = (f: typeof frame.x) =>
+      textureLoad(baked.poses, ivec2(vertexIndex.toInt(), f.add(0.5).toInt().mul(2).add(row))).xyz;
+    return mix(at(frame.x), at(frame.y), frame.z);
   };
+  m.shapePositionNode = posed(0);
+  m.shapeNormalNode = posed(1).normalize();
+  m.colorNode = baked.paint.colour();
   return m;
 }

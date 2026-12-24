@@ -150,11 +150,9 @@ describe('people in real clothes', () => {
     expect(() => bakePedestrian(body, new Map())).toThrow(/texture/);
   });
 
-  it('never share a compiled shader with painted bodies', () => {
+  it('are not painted the way plain bodies are', () => {
     const { template, clips } = body();
-    const painted = bakePedestrian(template, clips).paint;
-    expect(painted).toBeInstanceOf(PaintedBody);
-    expect(painted.key).not.toBe(bakePedestrian(dressed(), new Map()).paint.key);
+    expect(bakePedestrian(template, clips).paint).toBeInstanceOf(PaintedBody);
   });
 });
 

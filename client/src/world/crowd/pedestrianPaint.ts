@@ -1,4 +1,19 @@
-import { Color, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { type Texture } from 'three';
+import type { Node } from 'three/webgpu';
+import {
+  attribute,
+  color,
+  float,
+  mix,
+  select,
+  smoothstep,
+  step,
+  texture,
+  uv,
+  varying,
+  vec3,
+  vec4,
+} from 'three/tsl';
 import type { Figure } from './PedestrianMesh';
 
 const SKINS = [0xf0c8a4, 0xd9a27a, 0xb07a52, 0x8a5a3a, 0x5e3b26];
@@ -15,51 +30,41 @@ const DYE = 0.55;
  * counted the same way; only this differs, so {@link PedestrianMesh} need not know which it draws.
  */
 export interface PedestrianPaint {
-  /** Tells compiled programs apart. */
-  readonly key: string;
   /** One colour per person under each of these attribute names. */
   readonly attributes: readonly string[];
   colours(figure: Figure): readonly number[];
-  /** Adds its part to the pedestrian shader. `region` (float attribute) says what a vertex belongs to. */
-  patch(shader: WebGLProgramParametersWithUniforms): void;
+  /** What the shader paints a point with. `region` (float attribute) says what a vertex belongs to. */
+  colour(): Node<'vec3'>;
 }
 
+const region = attribute<'float'>('region', 'float');
+const own = (name: string) => attribute<'vec3'>(name, 'vec3');
 const pick = (set: readonly number[], seed: number, salt: number) =>
   set[(seed * salt + (seed >> 3)) % set.length] as number;
 
 /** Plain colours by region: 0 skin, 1 shirt, 2 trousers, 3 shoes, 4 hair. */
 export class PaintedBody implements PedestrianPaint {
-  readonly key = 'painted';
   readonly attributes = ['aSkin', 'aShirt', 'aTrousers', 'aHair'];
 
   colours({ seed, shirt }: Figure): readonly number[] {
     return [pick(SKINS, seed, 7), shirt, pick(TROUSERS, seed, 5), pick(HAIR, seed, 3)];
   }
 
-  patch(shader: WebGLProgramParametersWithUniforms): void {
-    shader.uniforms.uShoes = { value: new Color(SHOES) };
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-uniform vec3 uShoes;
-attribute vec3 aSkin;
-attribute vec3 aShirt;
-attribute vec3 aTrousers;
-attribute vec3 aHair;
-varying vec3 vPart;`,
-      )
-      .replace(
-        '#include <color_vertex>',
-        `#include <color_vertex>
-vPart = region < 0.5 ? aSkin : region < 1.5 ? aShirt : region < 2.5 ? aTrousers : region < 3.5 ? uShoes : aHair;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPart;')
-      .replace(
-        '#include <color_fragment>',
-        '#include <color_fragment>\ndiffuseColor.rgb *= vPart;',
-      );
+  colour(): Node<'vec3'> {
+    const part = select(
+      region.lessThan(0.5),
+      own('aSkin'),
+      select(
+        region.lessThan(1.5),
+        own('aShirt'),
+        select(
+          region.lessThan(2.5),
+          own('aTrousers'),
+          select(region.lessThan(3.5), color(SHOES) as unknown as Node<'vec3'>, own('aHair')),
+        ),
+      ),
+    );
+    return varying(part);
   }
 }
 
@@ -69,7 +74,6 @@ vPart = region < 0.5 ? aSkin : region < 1.5 ? aShirt : region < 2.5 ? aTrousers 
  * colour of the plain figure they are from afar.
  */
 export class RealClothes implements PedestrianPaint {
-  readonly key = 'dressed';
   readonly attributes = ['aTop', 'aLegs'];
 
   constructor(
@@ -81,50 +85,30 @@ export class RealClothes implements PedestrianPaint {
     return [shirt, pick(TROUSERS, seed, 3)];
   }
 
-  patch(shader: WebGLProgramParametersWithUniforms): void {
-    shader.uniforms.uHead = { value: this.head };
-    shader.uniforms.uBody = { value: this.body };
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-attribute vec3 aTop;
-attribute vec3 aLegs;
-varying vec4 vDye;
-varying vec2 vCloth;
-varying float vHead;`,
-      )
-      .replace(
-        '#include <color_vertex>',
-        `#include <color_vertex>
-vCloth = uv;
-vHead = region < 0.5 ? 1.0 : 0.0;
-vDye = region > 2.5 ? vec4(aLegs, 1.0) : region > 0.5 && region < 1.5 ? vec4(aTop, 1.0) : vec4(0.0);`,
-      );
+  colour(): Node<'vec3'> {
+    const isHead = varying(select(region.lessThan(0.5), float(1), float(0)));
+    const dye = varying(
+      select(
+        region.greaterThan(2.5),
+        vec4(own('aLegs'), 1),
+        select(region.greaterThan(0.5).and(region.lessThan(1.5)), vec4(own('aTop'), 1), vec4(0)),
+      ),
+    );
     // Both are read everywhere: a texture read inside a branch has no mip level to go by.
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-uniform sampler2D uHead;
-uniform sampler2D uBody;
-varying vec4 vDye;
-varying vec2 vCloth;
-varying float vHead;`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-vec3 face = texture2D(uHead, vCloth).rgb;
-vec3 cloth = texture2D(uBody, vCloth).rgb;
-// Folds and seams show through as light and dark; bare skin takes no dye. It is reddish, but unlike red
-// cloth it has clearly more green than blue.
-float light = dot(cloth, vec3(0.3, 0.6, 0.1));
-float bare = smoothstep(0.35, 0.6, (cloth.r - cloth.b) / max(cloth.r, 0.001)) * step(0.05, cloth.r);
-bare *= smoothstep(0.1, 0.25, (cloth.g - cloth.b) / max(cloth.r - cloth.b, 0.001));
-vec3 dyed = vDye.rgb * (0.12 + 1.6 * light);
-cloth = mix(cloth, dyed, vDye.a * (1.0 - bare) * float(${DYE}));
-diffuseColor.rgb *= vHead > 0.5 ? face : cloth;`,
-      );
+    const face = texture(this.head, uv()).rgb;
+    const cloth = texture(this.body, uv()).rgb;
+    // Folds and seams show through as light and dark; bare skin takes no dye. It is reddish, but
+    // unlike red cloth it has clearly more green than blue.
+    const light = cloth.dot(vec3(0.3, 0.6, 0.1));
+    const reddish = cloth.r.sub(cloth.b);
+    const bare = smoothstep(0.35, 0.6, reddish.div(cloth.r.max(0.001)))
+      .mul(step(0.05, cloth.r))
+      .mul(smoothstep(0.1, 0.25, cloth.g.sub(cloth.b).div(reddish.max(0.001))));
+    const dyed = dye.rgb.mul(light.mul(1.6).add(0.12));
+    return select(
+      isHead.greaterThan(0.5),
+      face,
+      mix(cloth, dyed, dye.a.mul(bare.oneMinus()).mul(DYE)),
+    );
   }
 }
