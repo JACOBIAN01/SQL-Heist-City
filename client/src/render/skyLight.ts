@@ -56,12 +56,20 @@ interface EnvironmentBuilder {
   };
 }
 
-/** The scene's environment: gives every material the sky, or indoors the room, as its light and its reflection. */
-export const skyEnvironment = () =>
+/**
+ * The scene's environment: gives every material the sky, or indoors the room, as its light and
+ * its reflection. `near`
+ * says what things close by change about that: the light they throw on (rgb) and the share of the
+ * sky they leave (a).
+ */
+export const skyEnvironment = (near?: () => Node<'vec4'>) =>
   Fn((_inputs: unknown, builder: unknown) => {
     const { context } = builder as EnvironmentBuilder;
     const direction = vec3(context.getUV(null, builder)).toVar();
     const blur = float(context.getTextureLevel(null));
     const sky = skyRadiance(direction, blur).mul(SKY.strength);
-    return mix(sky, roomRadiance(direction, blur), indoors());
+    const light = mix(sky, roomRadiance(direction, blur), indoors());
+    if (!near) return light;
+    const around = near().toVar();
+    return light.mul(around.a).add(around.rgb.mul(blur));
   })();

@@ -1,4 +1,4 @@
-import { NormalBlending, type Camera, type Scene } from 'three';
+import { NormalBlending, type PerspectiveCamera, type Scene } from 'three';
 import {
   BlendMode,
   RenderPipeline,
@@ -8,6 +8,8 @@ import {
 } from 'three/webgpu';
 import { mrt, output, pass, vec4, velocity } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
+import { NearLight } from './NearLight';
+import { skyEnvironment, type Lit } from './skyLight';
 import { taau } from 'three/examples/jsm/tsl/display/TAAUNode.js';
 
 /** Only light brighter than this blooms: the sun, lit windows at night, muzzle flashes. Sunlit sand and marble do not. */
@@ -35,12 +37,13 @@ export class PostFx {
   private readonly pipeline: RenderPipeline | undefined;
   private readonly scenePass: PassNode | undefined;
   private readonly glow: ReturnType<typeof bloom> | undefined;
+  private readonly near: NearLight | undefined;
   private scaleNow = 1;
 
   constructor(
     private readonly renderer: WebGPURenderer,
     private readonly scene: Scene,
-    private readonly camera: Camera,
+    private readonly camera: PerspectiveCamera,
     /** Without them the scene goes straight to the screen. */
     effects: boolean,
   ) {
@@ -53,6 +56,8 @@ export class PostFx {
     });
     motion.setBlendMode('velocity', new BlendMode(NormalBlending));
     this.scenePass.setMRT(motion);
+    const near = (this.near = new NearLight(this.scenePass, camera));
+    (scene as Lit).environmentNode = skyEnvironment(() => near.atFragment());
     const sharp = taau(
       this.scenePass.getTextureNode('output'),
       this.scenePass.getTextureNode('depth'),
@@ -83,7 +88,9 @@ export class PostFx {
   }
 
   render(): void {
-    if (this.pipeline) this.pipeline.render();
-    else this.renderer.render(this.scene, this.camera);
+    if (this.pipeline) {
+      this.pipeline.render();
+      this.near?.update(this.renderer);
+    } else this.renderer.render(this.scene, this.camera);
   }
 }
