@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DataArrayTexture, SRGBColorSpace, Texture } from 'three';
 import type { TextureNode } from 'three/webgpu';
-import { createKitMaterials, layersTexture, setNightGlow } from './kitMaterials';
+import { createKitMaterials, layerRoughness, layersTexture, setNightGlow } from './kitMaterials';
 
 describe('layersTexture', () => {
   it('wraps a stacked RGBA strip as an sRGB texture array that tiles', () => {
@@ -47,5 +47,14 @@ describe('night glow', () => {
     expect(kit.nightGlow.value).toBe(0.7);
     setNightGlow(kit, 3);
     expect(kit.nightGlow.value).toBe(1);
+  });
+});
+
+describe('layerRoughness', () => {
+  it('makes windows smooth as glass, and what it does not know rough', () => {
+    const [glass, brick, unknown] = layerRoughness(['interior1', 'brick', 'moss']);
+    expect(glass).toBeLessThan(0.1);
+    expect(brick).toBeGreaterThan(0.8);
+    expect(unknown).toBe(brick);
   });
 });

@@ -1,4 +1,11 @@
-import { HalfFloatType, RedFormat, RenderTarget, Vector2, type PerspectiveCamera } from 'three';
+import {
+  HalfFloatType,
+  RedFormat,
+  RenderTarget,
+  Vector2,
+  type PerspectiveCamera,
+  type Texture,
+} from 'three';
 import {
   NodeMaterial,
   QuadMesh,
@@ -27,6 +34,7 @@ import {
   vec4,
   velocity,
 } from 'three/tsl';
+import { mirrored } from './reflections';
 
 /** Worked out at this share of the scene's width and height: the light in the shade is soft. */
 const SCALE = 1 / 3;
@@ -84,6 +92,8 @@ export class NearLight {
     private readonly scenePass: PassNode,
     private readonly camera: PerspectiveCamera,
   ) {
+    const [colour, distance] = this.seen.textures as [Texture, Texture];
+    this.mirror = mirrored({ colour, distance }, motionNow.mul(TO_UV));
     this.passes = [
       [this.shrink(), this.seen],
       [this.gather(), this.raw],
@@ -116,6 +126,9 @@ export class NearLight {
     const from = worst.lessThan(SAME_SURFACE).select(at, corner.add(best).mul(this.texel));
     return texture(this.before.textures[0], from, float(0));
   });
+
+  /** What the material being drawn mirrors of the street around it (see {@link mirrored}). */
+  readonly mirror: ReturnType<typeof mirrored>;
 
   /** After each frame: works out the light for the next. */
   update(renderer: WebGPURenderer): void {

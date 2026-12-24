@@ -7,7 +7,16 @@ import {
   type Texture,
 } from 'three';
 import { MeshStandardNodeMaterial, type Node, type UniformNode } from 'three/webgpu';
-import { attribute, bool, float, texture as sample, uniform, uv, varying } from 'three/tsl';
+import {
+  attribute,
+  bool,
+  float,
+  texture as sample,
+  uniform,
+  uniformArray,
+  uv,
+  varying,
+} from 'three/tsl';
 
 export interface KitMaterials {
   /** Every opaque piece: one texture array, the layer chosen per vertex. */
@@ -17,6 +26,22 @@ export interface KitMaterials {
   /** Road markings: see-through between the paint, drawn just above the asphalt. */
   readonly decal: MeshStandardNodeMaterial;
 }
+
+/** How rough each kind of surface is; the rest are {@link ROUGH}. A window shows its room through glass. */
+const ROUGHNESS: Readonly<Record<string, number>> = {
+  interior1: 0.06,
+  interior2: 0.06,
+  interiorDark: 0.06,
+  marble: 0.3,
+  metal: 0.4,
+  trimDark: 0.5,
+  trimGreen: 0.5,
+};
+const ROUGH = 0.85;
+
+/** The roughness of each layer, by its name in the kit's file. */
+export const layerRoughness = (layers: readonly string[]): number[] =>
+  layers.map((name) => ROUGHNESS[name] ?? ROUGH);
 
 /**
  * Wraps the decoded layer strip (layers stacked top to bottom, RGBA) as a
@@ -53,10 +78,11 @@ export function createKitMaterials(
   layers: DataArrayTexture,
   decals: Texture,
   litLayers: readonly number[] = [],
+  roughness: readonly number[] = [],
 ): KitMaterials {
-  const opaque = new MeshStandardNodeMaterial({ name: 'kit', roughness: 0.85, metalness: 0 });
+  const opaque = new MeshStandardNodeMaterial({ name: 'kit', roughness: ROUGH, metalness: 0 });
   const nightGlow = uniform(0);
-  applyLayerSampling(opaque, layers, litLayers, nightGlow);
+  applyLayerSampling(opaque, layers, litLayers, nightGlow, roughness);
   obeyBlackout(opaque);
   decals.colorSpace = SRGBColorSpace;
   decals.flipY = false; // glTF UV convention
@@ -91,11 +117,14 @@ function applyLayerSampling(
   layers: DataArrayTexture,
   litLayers: readonly number[],
   nightGlow: UniformNode<'float', number>,
+  roughness: readonly number[],
 ): void {
   // Every vertex of a triangle has the same layer; rounding guards against interpolation noise.
   const layer = varying(attribute<'float'>('_layer', 'float')).add(0.5).floor();
   const colour = sample(layers, uv()).depth(layer.toInt());
   const lit = litLayers.reduce<Node<'bool'>>((any, l) => any.or(layer.equal(l)), bool(false));
   material.colorNode = colour;
+  if (roughness.length)
+    material.roughnessNode = uniformArray<'float'>([...roughness], 'float').element(layer.toInt());
   material.emissiveNode = colour.rgb.mul(float(lit)).mul(nightGlow);
 }

@@ -22,7 +22,7 @@ export function createCarMaterial(nightGlow: NightGlow): MeshStandardNodeMateria
   return createBakedColourMaterial({
     name: 'car',
     nightGlow,
-    roughness: 0.55,
+    roughness: 0.28,
     metalness: 0.1,
     glass: GLASS,
   });

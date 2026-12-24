@@ -56,20 +56,28 @@ interface EnvironmentBuilder {
   };
 }
 
+/** What things close by change about the light of the sky. */
+export interface Around {
+  /** The light they throw on the dot being drawn (rgb), and the share of the sky they leave it (a). */
+  light(): Node<'vec4'>;
+  /** What the dot mirrors of them (rgb), and how sure that is (a). */
+  mirror(direction: Node<'vec3'>, blur: Node<'float'>): Node<'vec4'>;
+}
+
 /**
  * The scene's environment: gives every material the sky, or indoors the room, as its light and
- * its reflection. `near`
- * says what things close by change about that: the light they throw on (rgb) and the share of the
- * sky they leave (a).
+ * its reflection, and what is `around` it on the screen.
  */
-export const skyEnvironment = (near?: () => Node<'vec4'>) =>
+export const skyEnvironment = (around?: Around) =>
   Fn((_inputs: unknown, builder: unknown) => {
     const { context } = builder as EnvironmentBuilder;
     const direction = vec3(context.getUV(null, builder)).toVar();
-    const blur = float(context.getTextureLevel(null));
+    const blur = float(context.getTextureLevel(null)).toVar();
     const sky = skyRadiance(direction, blur).mul(SKY.strength);
     const light = mix(sky, roomRadiance(direction, blur), indoors());
-    if (!near) return light;
-    const around = near().toVar();
-    return light.mul(around.a).add(around.rgb.mul(blur));
+    if (!around) return light;
+    const near = around.light().toVar();
+    const lit = light.mul(near.a).add(near.rgb.mul(blur));
+    const seen = around.mirror(direction, blur).toVar();
+    return mix(lit, seen.rgb, seen.a);
   })();

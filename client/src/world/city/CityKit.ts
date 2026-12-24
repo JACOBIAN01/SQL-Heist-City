@@ -9,7 +9,12 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { parseKitManifest, type KitManifest, type KitPiece } from './kitManifest';
-import { createKitMaterials, layersTexture, type KitMaterials } from './kitMaterials';
+import {
+  createKitMaterials,
+  layerRoughness,
+  layersTexture,
+  type KitMaterials,
+} from './kitMaterials';
 
 /** A piece's geometry split by material, in the piece's own frame (float attributes). */
 export interface PieceGeometry {
@@ -155,6 +160,6 @@ export async function loadCityKit(baseUrl = '/city/'): Promise<CityKit> {
   return new CityKit(
     manifest,
     piecesFromScene(gltf.scene),
-    createKitMaterials(layers, decals, lit),
+    createKitMaterials(layers, decals, lit, layerRoughness(manifest.layers)),
   );
 }

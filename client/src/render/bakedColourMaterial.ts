@@ -17,6 +17,9 @@ export interface BakedColourOptions {
   readonly glass?: number;
 }
 
+/** Glass mirrors the street. */
+const GLASS_ROUGHNESS = 0.05;
+
 /**
  * The material for models whose colours are baked into their vertices (cars,
  * furniture): faces are flat (the files store no normals) and lamp vertices,
@@ -37,6 +40,7 @@ export function createBakedColourMaterial(o: BakedColourOptions): MeshStandardNo
     // Every other pixel: see-through without sorting, a second material or another draw call.
     const pane = colour.r.sub(o.glass).abs().add(colour.b.sub(o.glass).abs()).lessThan(0.004);
     const at = screenCoordinate.floor();
+    material.roughnessNode = pane.select(GLASS_ROUGHNESS, o.roughness);
     material.maskNode = pane.and(at.x.add(at.y).mod(2).lessThan(0.5)).not();
   }
   // Bloom catches the lamps at night.

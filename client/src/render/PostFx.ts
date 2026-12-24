@@ -57,7 +57,10 @@ export class PostFx {
     motion.setBlendMode('velocity', new BlendMode(NormalBlending));
     this.scenePass.setMRT(motion);
     const near = (this.near = new NearLight(this.scenePass, camera));
-    (scene as Lit).environmentNode = skyEnvironment(() => near.atFragment());
+    (scene as Lit).environmentNode = skyEnvironment({
+      light: () => near.atFragment(),
+      mirror: (direction, blur) => near.mirror(direction, blur),
+    });
     const sharp = taau(
       this.scenePass.getTextureNode('output'),
       this.scenePass.getTextureNode('depth'),
