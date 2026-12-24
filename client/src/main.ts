@@ -158,6 +158,7 @@ import { createRenderer, graphicsDone, nextFrame } from './render/createRenderer
 import { PostFx } from './render/PostFx';
 import { pixelPlan, QUALITY_PRESETS, SHARPNESS, SharpnessControl } from './render/quality';
 import { addLighting } from './render/lighting';
+import { GridLighting, LightGrid } from './render/LightGrid';
 import { lightRoomNear } from './render/rooms';
 import { WarmUp } from './render/WarmUp';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
@@ -303,6 +304,9 @@ const aimView = new AimView(BASE_FOV);
 const postFx = new PostFx(renderer, scene, camera, effects, lighting.shadows);
 /** Without a graphics chip every drawing counts: there shaders are made when they are needed. */
 const warmUp = effects ? new WarmUp(scene) : undefined;
+/** Lamps, headlights and signs that really light the street. */
+const lightGrid = effects ? new LightGrid() : undefined;
+if (lightGrid) renderer.lighting = new GridLighting(lightGrid);
 /** Fewer pixels while frames run long, more when they do not. */
 const sharpness = new SharpnessControl();
 /** The player's fixed picture quality; none means automatic. */
@@ -575,6 +579,7 @@ const streetLife = MAP.city
       scene,
       MAP.city,
       {
+        realLight: effects,
         settings: crowdSettings,
         vehicles: liveWorld.vehicles,
         cars: () => vehicles.drawn(),
@@ -1653,6 +1658,11 @@ renderer.setAnimationLoop((now) => {
   }
   streetLife?.update(drawPos, frameMs / 1000);
   outskirts?.update(frameMs / 1000);
+  if (lightGrid) {
+    lightGrid.begin(camera.position.x, camera.position.z);
+    streetLife?.props.shine(lightGrid);
+    lightGrid.end();
+  }
   lighting.frame(camera);
   renderer.toneMappingExposure = lighting.state.exposure;
   weatherFx.frame(frameMs / 1000, camera);

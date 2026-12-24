@@ -11,6 +11,7 @@ import {
   type Scene,
 } from 'three';
 import type { CityLayout } from '@heist/shared';
+import type { LightGrid, StreetLight } from '../../render/LightGrid';
 import { createBakedColourMaterial } from '../../render/bakedColourMaterial';
 import type { CrowdCar } from '../crowd/CrowdModel';
 import {
@@ -29,6 +30,8 @@ import { ShopSigns } from './ShopSigns';
 const KERB = 0.15;
 /** Drawn this far (m); worked out again each time the viewer has gone this much further. */
 const SEEN = 130;
+/** Lamps are seen from further: at night a street is a row of lights. */
+const LAMPS_SEEN = 320;
 const MOVED = 10;
 /** A car this fast (m/s) knocks things over when it comes this close (m, beyond its own size). */
 const KNOCK_SPEED = 3;
@@ -37,6 +40,20 @@ const FALL_SECONDS = 0.45;
 /** Put back after this long (s), once nobody is this close (m). */
 const BACK_AFTER = 45;
 const BACK_CLEAR = 45;
+
+/** What a lamp gives: nearly white, a little warm, and down onto the street in a wide beam. */
+const LAMP_LIGHT = {
+  reach: 17,
+  r: 230,
+  g: 138,
+  b: 62,
+  dx: 0,
+  dy: -1,
+  dz: 0,
+  edge: 0.2,
+  core: 0.92,
+  mains: true,
+} as const;
 
 interface Fallen {
   since: number;
@@ -61,6 +78,8 @@ export class StreetProps {
   private readonly props: readonly StreetProp[];
   private readonly shops: readonly Shopfront[];
   private near: StreetProp[] = [];
+  /** The light of every lamp in the city. */
+  private readonly lampLights = new Map<StreetProp, StreetLight>();
   private readonly fallen = new Map<StreetProp, Fallen>();
   private readonly dummy = new Object3D();
   private readonly tilt = new Object3D();
@@ -68,10 +87,24 @@ export class StreetProps {
   private at: { x: number; z: number } | undefined;
   private time = 0;
 
-  constructor(scene: Scene, city: CityLayout) {
+  constructor(
+    scene: Scene,
+    city: CityLayout,
+    /** Lamps really light the street (LightGrid), so their light need not be painted on it. */
+    private readonly realLight = false,
+  ) {
     const plan = planStreet(city);
     this.props = [...plan.props, ...planCountry(city)];
     this.shops = plan.shops;
+    for (const p of this.props) {
+      if (p.kind !== 'lamp') continue;
+      this.lampLights.set(p, {
+        ...LAMP_LIGHT,
+        x: p.x + Math.sin(p.turn) * LAMP.reach,
+        y: (p.y ?? KERB) + LAMP.height - 0.15,
+        z: p.z + Math.cos(p.turn) * LAMP.reach,
+      });
+    }
     const material: MeshStandardNodeMaterial = createBakedColourMaterial({
       name: 'street',
       nightGlow: this.nightGlow,
@@ -105,14 +138,31 @@ export class StreetProps {
       this.meshes.get('lamp')?.instanceMatrix.count ?? 0,
     );
     this.pools.visible = false;
+    this.pools.name = 'street-lamp-pools';
     this.signs = new ShopSigns(scene, Math.max(1, this.shops.length));
   }
 
   setNight(night: number): void {
     this.nightGlow.value = night;
-    this.pools.visible = night > 0.05;
+    this.pools.visible = !this.realLight && night > 0.05;
     (this.pools.material as MeshBasicNodeMaterial).opacity = 0.34 * night;
     this.signs.setNight(night);
+  }
+
+  /** Every lamp that stands and is near enough to matter. */
+  shine(into: LightGrid): void {
+    if (this.nightGlow.value < 0.05) return;
+    const { r, g, b } = LAMP_LIGHT;
+    const on = this.nightGlow.value;
+    for (const p of this.near) {
+      if (p.kind !== 'lamp' || this.fallen.has(p)) continue;
+      const light = this.lampLights.get(p);
+      if (!light) continue;
+      light.r = r * on;
+      light.g = g * on;
+      light.b = b * on;
+      into.add(light);
+    }
   }
 
   /** Once a frame. `cars` are the moving ones. */
@@ -130,7 +180,9 @@ export class StreetProps {
     }
     if (!this.at || Math.hypot(viewer.x - this.at.x, viewer.z - this.at.z) > MOVED) {
       this.at = { x: viewer.x, z: viewer.z };
-      this.near = this.props.filter((p) => distance(p, viewer) < SEEN);
+      this.near = this.props.filter(
+        (p) => distance(p, viewer) < (p.kind === 'lamp' ? LAMPS_SEEN : SEEN),
+      );
       for (const kind of PROP_KINDS) changed.add(kind);
       this.placeShops(this.shops.filter((s) => distance(s, viewer) < SEEN));
     }

@@ -20,6 +20,8 @@ const SEAT_FRONT = 0.1;
 const MOVING = 3;
 
 export interface StreetLifeDeps {
+  /** See StreetProps. */
+  readonly realLight?: boolean;
   readonly settings: () => AtmosphereSettings['crowd'];
   readonly vehicles: VehicleSettings;
   /** Every car as it is drawn now. */
@@ -56,7 +58,7 @@ export class StreetLife {
     this.crowd = new CrowdModel(city, deps.settings, seed);
     this.crowd.onShout = deps.onShout;
     this.art = new CrowdRenderer(scene, this.crowd, deps.settings);
-    this.props = new StreetProps(scene, city);
+    this.props = new StreetProps(scene, city, deps.realLight);
     this.props.onKnock = deps.onKnock;
   }
 
