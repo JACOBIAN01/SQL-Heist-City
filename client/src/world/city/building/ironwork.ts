@@ -1,5 +1,6 @@
 import type { Skin } from './CityGeometry';
 import type { Area, Face } from './Face';
+import { BOARD_FOOT, type Advert } from './house';
 
 const ALL = ['front', 'back', 'left', 'right', 'top', 'bottom'] as const;
 const UPRIGHT = ['front', 'left', 'right', 'back'] as const;
@@ -52,6 +53,7 @@ export function fireEscape(
   const [u0, u1] = [middle - ESCAPE.wide / 2, middle + ESCAPE.wide / 2];
   for (let s = 1; s < storeys; s++) {
     const v = s * height + 0.12;
+    f.ledge(u0, u1, ESCAPE.deep, v);
     if (!fine) {
       f.box(iron, { u0, u1, v0: v - 0.05, v1: v }, 0, ESCAPE.deep, ALL);
       f.box(iron, { u0, u1, v0: v + RAIL - 0.04, v1: v + RAIL }, ESCAPE.deep - 0.05, ESCAPE.deep);
@@ -107,5 +109,33 @@ function flight(
     const u = from + (to - from) * t;
     const y = v + height * t;
     f.box(iron, { u0: u - 0.11, u1: u + 0.11, v0: y, v1: y + 0.025 }, 0.18, 0.62, ALL);
+  }
+}
+
+/** The frame and the legs of a billboard on the edge of a roof (its picture is drawn by Adverts). */
+export function billboard(
+  f: Face,
+  iron: Skin,
+  { middle, width }: Advert,
+  roof: number,
+  fine: boolean,
+): void {
+  const [u0, u1] = [middle - width / 2, middle + width / 2];
+  const v0 = roof + BOARD_FOOT;
+  const v1 = v0 + width / 2;
+  f.box(iron, { u0: u0 - 0.12, u1: u1 + 0.12, v0: v0 - 0.12, v1: v1 + 0.12 }, -1.2, -1.02, ALL);
+  const legs = 4;
+  for (let i = 0; i < legs; i++) {
+    const u = u0 + 0.5 + ((width - 1) * i) / (legs - 1);
+    f.box(iron, { u0: u - 0.07, u1: u + 0.07, v0: roof, v1: v1 - 0.3 }, -1.36, -1.2, UPRIGHT);
+    if (fine) f.box(iron, { u0: u - 0.05, u1: u + 0.05, v0: roof, v1: roof + 0.1 }, -3, -1.3, ALL);
+  }
+  if (!fine) return;
+  // A walkway for whoever changes the picture, and lamps on arms.
+  f.box(iron, { u0, u1, v0: v0 - 0.3, v1: v0 - 0.24 }, -1, -0.4, ALL);
+  for (let i = 0; i < 3; i++) {
+    const u = u0 + (width * (i + 0.5)) / 3;
+    f.box(iron, { u0: u - 0.03, u1: u + 0.03, v0: v0 - 0.3, v1: v0 - 0.26 }, -0.5, 0.35, ALL);
+    f.box(iron, { u0: u - 0.22, u1: u + 0.22, v0: v0 - 0.3, v1: v0 - 0.16 }, 0.25, 0.45, ALL);
   }
 }

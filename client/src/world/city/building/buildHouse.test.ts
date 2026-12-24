@@ -54,7 +54,9 @@ function insideOut(g: BufferGeometry): number {
 
 describe('buildHouse', () => {
   it.each(styles)('%s: every wall, bar and step faces the way it is seen from', (style) => {
-    for (const fine of [true, false]) expect(insideOut(build(house(style), fine))).toBe(0);
+    for (const seed of ['here', 'there', 'a', 'b', 'c', 'd'])
+      for (const fine of [true, false])
+        expect(insideOut(build(house(style, { seed }), fine))).toBe(0);
   });
 
   it.each(styles)('%s: stays inside its plot, but for what hangs on its front', (style) => {
@@ -97,6 +99,26 @@ describe('buildHouse', () => {
     expect(hidden(2)).toBeLessThan(hidden(0));
   });
 
+  it('notes the same ledges for the shadows near and far', () => {
+    const ledges = (fine: boolean) => {
+      const out = new CityGeometry();
+      buildHouse(out, skins, house('stucco'), fine);
+      return out.ledges;
+    };
+    expect(ledges(true).length).toBeGreaterThan(5);
+    expect(ledges(false)).toEqual(ledges(true));
+  });
+
+  it('keeps a wall free of windows where an advert is painted on it', () => {
+    const mural = { middle: 8, width: 10, poster: 1 };
+    const panes = (over: Partial<HouseSide>) => {
+      const g = build(house('walkup', { sides: [side(1, over)], roof: false }));
+      return Array.from(g.getAttribute('_layer').array).filter((l) => l >= SPECIAL.glass).length;
+    };
+    expect(panes({})).toBeGreaterThan(0);
+    expect(panes({ mural })).toBe(0);
+  });
+
   it('leaves the door of a bank open', () => {
     const gap = { from: 7, to: 10, height: 2.6 };
     const g = build(house('bank', { sides: [side(0, { gap })], roof: false, outset: 0.22 }));
@@ -118,9 +140,9 @@ describe('the whole city', () => {
   const plans = planCity(city, BANK_LAYOUTS);
 
   it('stays inside its share of the triangles', () => {
-    const far = plans.map((p) => count(buildBlockGeometry(skins, p, false)));
+    const far = plans.map((p) => count(buildBlockGeometry(skins, p, false).geometry));
     expect(far.reduce((a, b) => a + b, 0)).toBeLessThan(400_000);
-    const near = plans.slice(0, 8).map((p) => count(buildBlockGeometry(skins, p, true)));
+    const near = plans.slice(0, 8).map((p) => count(buildBlockGeometry(skins, p, true).geometry));
     expect(Math.max(...near)).toBeLessThan(140_000);
   });
 });

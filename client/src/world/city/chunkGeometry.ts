@@ -6,6 +6,12 @@ import type { Skins } from './building/surfaces';
 import type { CityKit } from './CityKit';
 import { wallNormal, type ChunkPlan, type Placement, type WallQuad } from './plan';
 
+/** A chunk's own geometry, and what throws shadows from its walls (see CityGeometry.ledges). */
+export interface BlockGeometry {
+  readonly geometry: BufferGeometry;
+  readonly ledges: readonly number[];
+}
+
 /** Kit pieces of a chunk, merged: one geometry per kit material. */
 export interface PieceGeometries {
   readonly opaque?: BufferGeometry;
@@ -51,7 +57,12 @@ export const SHADOW_INSET = 0.3;
  * No lid: a lid would shade the roof it sits above; open, the walls shade
  * a strip of roof like a real parapet.
  */
-export function buildShadowGeometry(plan: ChunkPlan, inset = SHADOW_INSET): BufferGeometry {
+export function buildShadowGeometry(
+  plan: ChunkPlan,
+  /** Cornices, balconies and fire escapes, as CityGeometry noted them. */
+  ledges: readonly number[] = [],
+  inset = SHADOW_INSET,
+): BufferGeometry {
   const position: number[] = [];
   const index: number[] = [];
   for (const { rect, height } of plan.casters) {
@@ -70,6 +81,13 @@ export function buildShadowGeometry(plan: ChunkPlan, inset = SHADOW_INSET): Buff
       index.push(a, b, b + 4, a, b + 4, a + 4);
     }
   }
+  // A flat piece in the air is enough for the shadow under it.
+  for (let i = 0; i + 4 < ledges.length; i += 5) {
+    const [x0, z0, x1, z1, y] = ledges.slice(i, i + 5) as [number, number, number, number, number];
+    const base = position.length / 3;
+    position.push(x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0);
+    index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
   geometry.setIndex(index);
@@ -81,13 +99,13 @@ export function buildShadowGeometry(plan: ChunkPlan, inset = SHADOW_INSET): Buff
  * The ground, the kerbs and the houses of one chunk in a single geometry. `fine` is for the streets
  * around you; without it the same houses are drawn with a tenth of the triangles.
  */
-export function buildBlockGeometry(skins: Skins, plan: ChunkPlan, fine: boolean): BufferGeometry {
+export function buildBlockGeometry(skins: Skins, plan: ChunkPlan, fine: boolean): BlockGeometry {
   const out = new CityGeometry();
   const solids = new Solids(out);
   for (const q of plan.ground) solids.flat(skins.skin(q.surface), q.rect, q.y);
   for (const w of plan.walls) appendWall(out, w, skins);
   for (const house of plan.houses) buildHouse(out, skins, house, fine);
-  return out.build();
+  return { geometry: out.build(), ledges: out.ledges };
 }
 
 /** A vertical rectangle facing wallNormal(w). */

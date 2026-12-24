@@ -3,6 +3,8 @@ import type { BankLayout, CityLayout, Rect } from '@heist/shared';
 import { SHADOW_ONLY_LAYER } from '../../render/SunShadows';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import type { Skins } from './building/surfaces';
+import { Adverts } from './building/Adverts';
+import { houseTop } from './building/house';
 import type { CityKit } from './CityKit';
 import { buildBlockGeometry, buildPieces, buildShadowGeometry } from './chunkGeometry';
 import type { ChunkPlan } from './plan';
@@ -78,7 +80,8 @@ class StreamedChunk {
   ) {
     this.group.name = plan.id;
     this.group.userData.bounds = plan.bounds;
-    this.impostor = new Mesh(buildBlockGeometry(skins, plan, false), material);
+    const far = buildBlockGeometry(skins, plan, false);
+    this.impostor = new Mesh(far.geometry, material);
     this.impostor.name = `${plan.id}-impostor`;
     this.impostor.receiveShadow = true;
     this.group.add(this.impostor);
@@ -93,9 +96,9 @@ class StreamedChunk {
       this.group.add(pieces);
       this.pieces++;
     }
-    // Buildings cast from boxes, not from their facades: the shadow pass would otherwise draw
+    // Buildings cast from boxes and ledges, not from their facades: the shadow pass would otherwise draw
     // every detailed chunk a second time.
-    this.shadow = new Mesh(buildShadowGeometry(plan), SHADOW_BLOCK_MATERIAL);
+    this.shadow = new Mesh(buildShadowGeometry(plan, far.ledges), SHADOW_BLOCK_MATERIAL);
     this.shadow.name = `${plan.id}-shadow`;
     this.shadow.castShadow = true;
     this.shadow.layers.set(SHADOW_ONLY_LAYER);
@@ -103,7 +106,7 @@ class StreamedChunk {
   }
 
   build({ skins, material }: CityParts): void {
-    const detail = new Mesh(buildBlockGeometry(skins, this.plan, true), material);
+    const detail = new Mesh(buildBlockGeometry(skins, this.plan, true).geometry, material);
     detail.name = `${this.plan.id}-detail`;
     detail.receiveShadow = true;
     detail.visible = false;
@@ -122,6 +125,7 @@ class StreamedChunk {
  */
 export class CityStreamer {
   readonly root = new Group();
+  readonly adverts: Adverts;
   private readonly chunks: StreamedChunk[];
 
   constructor(
@@ -132,6 +136,8 @@ export class CityStreamer {
     this.root.name = 'city-art';
     this.chunks = plans.map((p) => new StreamedChunk(p, parts));
     for (const c of this.chunks) this.root.add(c.group);
+    this.adverts = new Adverts(plans.flatMap((p) => p.houses));
+    this.root.add(this.adverts.mesh);
   }
 
   /** Builds every chunk the camera at (x, z) needs in detail, at once: call before the first frame. */
@@ -158,6 +164,22 @@ export class CityStreamer {
     }
     queue.sort((a, b) => a.d - b.d);
     for (const { chunk } of queue.slice(0, this.settings.buildsPerUpdate)) chunk.build(this.parts);
+  }
+
+  /** For each block, the ground under its buildings higher than this (m). */
+  tallBlocks(height: number): Rect[] {
+    const out: Rect[] = [];
+    for (const { plan } of this.chunks) {
+      const tall = plan.houses.filter((h) => houseTop(h) > height).map((h) => h.rect);
+      if (tall.length > 0)
+        out.push({
+          minX: Math.min(...tall.map((r) => r.minX)),
+          maxX: Math.max(...tall.map((r) => r.maxX)),
+          minZ: Math.min(...tall.map((r) => r.minZ)),
+          maxZ: Math.max(...tall.map((r) => r.maxZ)),
+        });
+    }
+    return out;
   }
 
   get stats(): StreamStats {

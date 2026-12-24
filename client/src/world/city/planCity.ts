@@ -13,6 +13,7 @@ import { PARAPET, houseTop, type HousePlan, type HouseSide } from './building/ho
 import { drawnStoreys, isTower, pickStyle, type StyleId } from './building/styles';
 import { tiersOf } from './building/towerFront';
 import { sideOf } from './building/Face';
+import { withAdverts } from './building/planAdverts';
 import { planStreet, type Shopfront } from '../street/planStreet';
 import {
   subtractRects,
@@ -157,13 +158,23 @@ export function planChunk(
     return { ...b, storeys };
   });
   drawn.forEach((b, i) => {
+    const sides = ([0, 1, 2, 3] as Turn[]).map((turn) => sideFor(b, turn, block, drawn, shops));
     houses.push({
       rect: b.rect,
       storeys: b.storeys,
       storeyHeight: s.storeyHeight,
       style: b.style ?? pickStyle(block.district, b.storeys, rng.fork(`style-${i}`)),
       seed: `${s.seed}:${block.ix},${block.iz}:${i}`,
-      sides: ([0, 1, 2, 3] as Turn[]).map((turn) => sideFor(b, turn, block, drawn, shops)),
+      sides: b.style
+        ? sides
+        : withAdverts(
+            sides,
+            b.rect,
+            b.storeys,
+            block.district,
+            drawn.flatMap((o) => (o === b ? [] : o.rect)),
+            rng.fork(`adverts-${i}`),
+          ),
       roof: b.roof,
       ...(b.outset ? { outset: b.outset } : {}),
       ...(b.landmark ? { landmark: b.landmark } : {}),

@@ -168,6 +168,13 @@ export class Face {
     }
   }
 
+  /** Notes that something reaches `out` metres from the wall at height `v`, for the sun's shadows. */
+  ledge(u0: number, u1: number, out: number, v: number): void {
+    const [x0, z0] = [this.x + this.ax * u0, this.z + this.az * u0];
+    const [x1, z1] = [this.x + this.ax * u1 + this.nx * out, this.z + this.az * u1 + this.nz * out];
+    this.out.ledges.push(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), v);
+  }
+
   /** The four sides of a hole in the wall, `deep` metres into it: darker the deeper. */
   reveal(skin: Skin, { u0, u1, v0, v1 }: Area, deep: number): void {
     const k = 1 / skin.tile;
@@ -226,12 +233,11 @@ export class Face {
       end === 0
         ? ([u0 + pu * up, v0 + pv * up, n0 + h * out] as const)
         : ([u1 + pu * up, v1 + pv * up, n1 + h * out] as const);
-    const flip = u1 < u0 ? -1 : 1;
     const quad = (
       corners: readonly (readonly [number, number, number])[],
       n: readonly [number, number, number],
     ) => {
-      for (const c of flip > 0 ? corners : [...corners].reverse())
+      for (const c of corners)
         this.corner(c[0], c[1], c[2], n[0], n[1], n[2], c[0], -c[1], skin, 1);
       this.out.closeQuad();
     };

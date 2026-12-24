@@ -36,6 +36,7 @@ import { ShareCardView } from './ui/share/ShareCardView';
 import { SquadView } from './ui/hud/SquadView';
 import { CollectionView } from './ui/hud/CollectionView';
 import { PoliceScene } from './police/PoliceScene';
+import { SkyWay } from './police/SkyWay';
 import { ActsView } from './ui/hud/ActsView';
 import { StoryView } from './ui/hud/StoryView';
 import { GhostRenderer } from './heist/GhostRenderer';
@@ -350,6 +351,8 @@ const spawn = MAP.spawns[0] ?? { x: 0, z: 0, yaw: 0 };
 const player = new LocalPlayer(MAP, DEFAULT_MOVEMENT_SETTINGS, spawn);
 // A generated city is drawn once its surfaces arrive (near blocks in detail, the rest as
 // stand-ins); until then, or if they fail to load, as boxes.
+/** Houses lower than this are never in a helicopter's way (m): the lowest a school's match flies one. */
+const HELICOPTERS_FROM = 24;
 let cityArt: CityStreamer | undefined;
 let cityParts: LoadedCity | undefined;
 const city = MAP.city;
@@ -364,6 +367,7 @@ if (city)
     .then((parts) => {
       cityParts = parts;
       cityArt = createCityArt(parts, city, BANK_LAYOUTS);
+      police.helicopters.way = new SkyWay(cityArt.tallBlocks(HELICOPTERS_FROM));
       cityArt.prime(player.body.x, player.body.z);
       scene.add(cityArt.root);
       hideKitCovered(mapObject);
@@ -1579,6 +1583,7 @@ renderer.setAnimationLoop((now) => {
     lighting.apply(skyAt(hour));
     postFx.setNight(lighting.state.night);
     cityParts?.setNight(lighting.state.night, hour);
+    cityArt?.adverts.setNight(lighting.state.night);
     streetLife?.props.setNight(lighting.state.night, lighting.state.hour);
     outskirts?.setNight(lighting.state.night);
     if (interiorKit) interiorKit.nightGlow.value = lighting.state.night;

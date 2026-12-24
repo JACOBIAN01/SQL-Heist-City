@@ -223,6 +223,7 @@ function floors(
         'top',
         'bottom',
       ]);
+    if (style === 'grid') f.ledge(0, f.length, 0.55, floor);
     if (style === 'grid')
       f.box(look.pier, { u0: 0, u1: f.length, v0: floor - 0.3, v1: floor + 0.35 }, 0, 0.55, [
         'front',

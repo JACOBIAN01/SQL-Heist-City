@@ -2,7 +2,7 @@ import type { Rng } from '@heist/shared';
 import { SPECIAL, type Room, type Skin } from './CityGeometry';
 import type { Area, Face } from './Face';
 import { PARAPET, type HousePlan, type HouseSide } from './house';
-import { ESCAPE_WIDTH, fireEscape, railing } from './ironwork';
+import { billboard, ESCAPE_WIDTH, fireEscape, railing } from './ironwork';
 import type { Coat, HouseStyle } from './styles';
 import type { Skins } from './surfaces';
 
@@ -82,12 +82,16 @@ export function buildFront(job: Job, rng: Rng): void {
   const width = (f.length - 0.8) / count;
   const middle = (bay: number) => 0.4 + (bay + 0.5) * width;
   // In an alley only some bays have windows, and small ones.
-  const has = Array.from({ length: count }, () => side.street || rng.bool(0.6));
+  const has = Array.from({ length: count }, () => {
+    const dice = rng.bool(0.6);
+    return side.street || (dice && !side.mural);
+  });
   const escapeBay = rng.int(0, count - 1);
   const escapes =
     rng.bool(side.street ? style.fireEscape : style.fireEscape * 0.7) &&
     storeys >= 3 &&
     side.hiddenStoreys === 0 &&
+    !side.mural &&
     f.length > ESCAPE_WIDTH + 2;
   const escapeAt = Math.min(
     f.length - ESCAPE_WIDTH / 2 - 0.3,
@@ -136,6 +140,7 @@ export function buildFront(job: Job, rng: Rng): void {
     const u = f.length - 0.2;
     f.box(skins.iron, { u0: u, u1: u + 0.09, v0: 0.1, v1: top }, 0.02, 0.11);
   }
+  if (side.board) billboard(f, skins.iron, side.board, top, fine);
   if (escapes) fireEscape(f, skins.iron, escapeAt, storeys, h, fine);
   else if (side.street && style.balconies > 0)
     for (let bay = 0; bay < count; bay++) {
@@ -318,6 +323,7 @@ function entrance({ f, skins, fine }: Job, hole: Area, room: Room): void {
 function balcony({ f, skins, fine }: Job, at: number, width: number, floor: number): void {
   const [u0, u1] = [at - width / 2, at + width / 2];
   f.box(skins.trim, { u0, u1, v0: floor - 0.1, v1: floor + 0.06 }, 0, 0.95);
+  f.ledge(u0, u1, 0.95, floor);
   if (fine) railing(f, skins.iron, { u0, u1, v0: floor + 0.06 }, 0.92, 0.12);
   else f.box(skins.iron, { u0, u1, v0: floor + 0.95, v1: floor + 1.02 }, 0.86, 0.92);
 }
@@ -362,12 +368,14 @@ function crown({ f, side, style, skins, fine }: Job, top: number): void {
   if (!side.street || style.crown === 'metal') return cap(0.06, 0.1);
   if (style.crown === 'plain') {
     f.box(skins.trim, { ...wide, v0: top - 0.05, v1: top + 0.2 }, 0, 0.12);
+    f.ledge(0, f.length, 0.2, edge);
     return cap(0.2, 0.14);
   }
   const out = style.crown === 'stone' ? 0.62 : 0.52;
   f.box(skins.crown, { ...wide, v0: top - 0.12, v1: top + 0.08 }, 0, 0.12);
   f.box(skins.crown, { ...wide, v0: edge - 0.3, v1: edge - 0.02 }, 0, out - 0.14);
   cap(out, 0.12);
+  f.ledge(0, f.length, out, edge);
   if (!fine) return;
   // Small stone teeth, or tall brackets of painted wood.
   const stone = style.crown === 'stone';

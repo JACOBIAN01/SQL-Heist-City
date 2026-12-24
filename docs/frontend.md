@@ -120,6 +120,9 @@ Everything is in `world/city/building/`.
 - **Styles** (`styles.ts`): one table per kind of house (`walkup`, `painted`, `prewar`, `stucco`, `modern`, `loft`, `shed`, `bank`) and per kind of tower (`glass`, `deco`, `grid`), and which district builds what. A new kind of house is a new row.
 - **Builders:** `Face` lets a builder work in metres along, up and out of one side of a house, whichever way it looks. `houseFront.ts` cuts windows into walls, `ironwork.ts` makes railings and fire escapes, `roofs.ts` what stands on a roof, `towerFront.ts` the towers, which step back as they rise.
 - **Heights:** `drawnStoreys` adds floors downtown on top of those the server knows. Nobody gets up there, so collisions, bullets and the server's cost stay as they were.
+- **Adverts** (`planAdverts.ts`, `Adverts.ts`): billboards on low roofs, lit at night, and old paint on walls that can be seen from open ground. All are SQL jokes for shops that do not exist; one picture and one draw call for the city.
+- **Shadows:** a block casts from boxes, plus a flat piece for each cornice, balcony and platform (`CityGeometry.ledges`).
+- **Helicopters:** the server flies them at 38 m over a city it knows as low, so `police/SkyWay.ts` leads the drawn one round every block with something taller.
 - **Near and far:** `buildHouse(…, fine)` rolls the same dice for both, so a house has the same windows and the same rooms from afar, with a tenth of the triangles.
 
 A trap in the shader: three.js works a value out where it is first used. If that is inside one branch of a `select`, the other branches read zero. The material therefore adds up weighted parts.

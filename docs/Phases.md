@@ -968,7 +968,7 @@ The same game, sharper and steadier, ready for the light that follows.
 | 58.3 | Rooms | furnished rooms behind the windows: homes and offices, lit by their own lamps at night | ✅ |
 | 58.4 | Iron and roofs | fire escapes, balconies, water tanks, stair houses, coolers, aerials | ✅ |
 | 58.5 | Skyscrapers | glass and stone towers downtown, up to 52 storeys, without the server knowing | ✅ |
-| 58.6 | On the walls | shadows under cornices and balconies, painted adverts, flags; helicopters keep clear of towers | 🟦 |
+| 58.6 | On the walls | shadows under cornices and balconies, billboards, painted adverts; helicopters keep clear of towers | ✅ adverts on roofs and painted on walls |
 | 58.7 | A skyline far off | another city across the water, lit at night | |
 | 58.8 | Final check | before and after, timed; end-to-end tests | |
 

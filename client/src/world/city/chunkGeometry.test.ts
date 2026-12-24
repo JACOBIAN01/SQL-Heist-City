@@ -99,7 +99,7 @@ describe('buildPieces', () => {
 describe('buildBlockGeometry', () => {
   it('builds ground facing up and kerbs facing their normal, with world-space UVs', () => {
     const skins = testSkins();
-    const g = buildBlockGeometry(
+    const { geometry: g } = buildBlockGeometry(
       skins,
       plan({
         ground: [{ rect: { minX: 0, maxX: 6, minZ: 0, maxZ: 3 }, y: 0.15, surface: 'paving' }],
@@ -131,6 +131,13 @@ describe('buildShadowGeometry', () => {
     expect(box?.max.z).toBeCloseTo(6 - SHADOW_INSET);
     expect([box?.min.y, box?.max.y]).toEqual([0, 10]);
     expect(g.getAttribute('uv')).toBeUndefined(); // positions only
+  });
+
+  it('hangs a flat piece in the air for every ledge', () => {
+    const g = buildShadowGeometry(plan({}), [0, 0, 4, 1, 6, 0, 2, 4, 3, 9]);
+    expect(g.index?.count).toBe(2 * 6);
+    g.computeBoundingBox();
+    expect([g.boundingBox?.min.y, g.boundingBox?.max.y]).toEqual([6, 9]);
   });
 
   it('skips buildings too thin to inset', () => {

@@ -55,6 +55,8 @@ export class CityGeometry {
   private layer = new Float32Array(4096);
   private tint = new Uint8Array(4 * 4096);
   private index = new Uint32Array(6 * 2048);
+  /** What sticks out of the walls and throws a shadow on them: x0, z0, x1, z1 and height of each. */
+  readonly ledges: number[] = [];
   private vertices = 0;
   private corners = 0;
 
