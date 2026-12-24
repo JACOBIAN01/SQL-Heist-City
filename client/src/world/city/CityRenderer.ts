@@ -11,16 +11,20 @@ export interface StreamSettings {
   readonly detailRange: number;
   /** …and stays detailed until it is this far: the gap stops chunks flickering at the boundary. */
   readonly detailExit: number;
+  /** Chunks this close are ready before the first frame; the rest follow, the nearest first. */
+  readonly primeRange: number;
   /** Beyond this nothing is drawn (the fog has hidden it; the camera's far plane is 220 m). */
   readonly drawRange: number;
   /** Detailed chunks built per update: building one takes a few ms, so this caps a frame's hitch. */
   readonly buildsPerUpdate: number;
 }
 
+/** The whole city in detail: far houses are lit windows at night, and a skyline by day (55.6). */
 export const DEFAULT_STREAM: StreamSettings = {
-  detailRange: 72,
-  detailExit: 86,
-  drawRange: 1000,
+  detailRange: 1000,
+  detailExit: 1000,
+  primeRange: 90,
+  drawRange: 1400,
   buildsPerUpdate: 1,
 };
 
@@ -92,12 +96,12 @@ class StreamedChunk {
 }
 
 /**
- * Draws the city around the camera: near chunks in full kit detail, the rest
- * as cheap box impostors, nothing past the fog. Detail is built on demand, a
+ * Draws the city around the camera: near chunks in full kit detail, those not
+ * built yet as cheap boxes. Detail is built on demand, a
  * chunk at a time, so walking across the city never stalls a frame for long.
  * Pattern: Proxy (the impostor stands in for a chunk's real geometry until it
- * is needed and built) — Why: the whole city in detail is ~0.9M triangles;
- * only the few chunks around the player ever need it.
+ * is needed and built) — Why: the whole city in detail is ~0.9M triangles:
+ * the game starts with the streets around you and builds the rest while you play.
  */
 export class CityStreamer {
   readonly root = new Group();
@@ -116,7 +120,7 @@ export class CityStreamer {
   /** Builds every chunk the camera at (x, z) needs in detail, at once: call before the first frame. */
   prime(x: number, z: number): void {
     for (const c of this.chunks)
-      if (!c.detail && distanceToRect(c.plan.bounds, x, z) < this.settings.detailRange)
+      if (!c.detail && distanceToRect(c.plan.bounds, x, z) < this.settings.primeRange)
         c.build(this.kit);
     this.update(x, z);
   }

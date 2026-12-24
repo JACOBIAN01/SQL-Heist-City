@@ -60,19 +60,30 @@ describe('CityStreamer', () => {
     const s = art.stats;
     expect(s.chunks).toBe(25 + planCityEdge(city).length);
     expect(s.detailed).toBeGreaterThan(0);
-    expect(s.detailed).toBe(s.built);
+    // And the next one is on its way.
+    expect(s.built - s.detailed).toBeLessThanOrEqual(1);
     expect(s.impostors).toBeGreaterThan(0);
     expect(s.detailed + s.impostors + s.hidden).toBe(s.chunks);
     // The city's share of draw calls, well inside the < 200 budget with ~30 players at ~3 each.
     expect(s.drawCalls).toBeLessThan(80);
   });
 
-  it('builds detail one chunk per update while the camera crosses the city, then keeps it', () => {
+  /** Streets close by in detail, the rest as boxes. */
+  const NEAR = { ...DEFAULT_STREAM, detailRange: 72, detailExit: 86, primeRange: 72 };
+
+  it('has the whole city in detail after a while', () => {
     const art = createCityArt(kit, city, BANK_LAYOUTS);
+    art.prime(0, 0);
+    for (let i = 0; i < 60; i++) art.update(0, 0);
+    expect(art.stats.impostors).toBe(0);
+  });
+
+  it('builds detail one chunk per update while the camera crosses the city, then keeps it', () => {
+    const art = createCityArt(kit, city, BANK_LAYOUTS, NEAR);
     art.prime(-140, -140);
     const before = art.stats.built;
     art.update(140, 140); // jumped to the far corner: nothing there is built yet
-    expect(art.stats.built).toBe(before + DEFAULT_STREAM.buildsPerUpdate);
+    expect(art.stats.built).toBe(before + NEAR.buildsPerUpdate);
     for (let i = 0; i < 20; i++) art.update(140, 140);
     const there = art.stats;
     expect(there.detailed).toBeGreaterThan(0);
@@ -82,7 +93,7 @@ describe('CityStreamer', () => {
   });
 
   it('does not flicker at the detail boundary (enters at detailRange, leaves past detailExit)', () => {
-    const art = createCityArt(kit, city, BANK_LAYOUTS);
+    const art = createCityArt(kit, city, BANK_LAYOUTS, NEAR);
     const first = city.blocks[0];
     if (!first) throw new Error('no block');
     // Chunk 0-0 starts at the city's west edge (it owns the street west of its block).
@@ -92,11 +103,11 @@ describe('CityStreamer', () => {
       art.update(chunkMinX - gap, z);
       return art.root.getObjectByName('chunk-0-0-detail')?.visible ?? false;
     };
-    art.prime(chunkMinX - DEFAULT_STREAM.detailRange + 1, z);
-    expect(at(DEFAULT_STREAM.detailRange - 1)).toBe(true);
-    expect(at(DEFAULT_STREAM.detailRange + 5)).toBe(true); // between the two: stays
-    expect(at(DEFAULT_STREAM.detailExit + 1)).toBe(false);
-    expect(at(DEFAULT_STREAM.detailRange + 5)).toBe(false); // and stays an impostor until it is close again
+    art.prime(chunkMinX - NEAR.detailRange + 1, z);
+    expect(at(NEAR.detailRange - 1)).toBe(true);
+    expect(at(NEAR.detailRange + 5)).toBe(true); // between the two: stays
+    expect(at(NEAR.detailExit + 1)).toBe(false);
+    expect(at(NEAR.detailRange + 5)).toBe(false); // and stays an impostor until it is close again
   });
 
   it('hides chunks beyond the draw range', () => {
