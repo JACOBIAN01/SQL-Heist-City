@@ -11,6 +11,7 @@ import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { NearLight } from './NearLight';
 import { SunRays } from './SunRays';
 import type { SunShadows } from './SunShadows';
+import { withClouds } from './sky/Clouds';
 import { skyEnvironment, type Lit } from './skyLight';
 import { taau } from 'three/examples/jsm/tsl/display/TAAUNode.js';
 
@@ -64,6 +65,7 @@ export class PostFx {
     (scene as Lit).environmentNode = skyEnvironment({
       light: () => near.atFragment(),
       mirror: (direction, blur) => near.mirror(direction, blur),
+      sky: (colour, direction) => withClouds(colour, direction),
     });
     const sharp = taau(
       this.scenePass.getTextureNode('output'),

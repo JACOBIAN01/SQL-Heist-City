@@ -165,6 +165,7 @@ import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { judgeComputer, readComputer } from './render/computerCheck';
 import { computeViewport } from './render/viewport';
 import { CarLights } from './vehicles/CarLights';
+import { Clouds, coverIn } from './render/sky/Clouds';
 import { AirGlow } from './render/AirGlow';
 import { applyCameraSpot, spotCars } from './render/cameraSpots';
 import { sceneBudget } from './render/sceneBudget';
@@ -309,6 +310,7 @@ const warmUp = effects ? new WarmUp(scene) : undefined;
 /** Lamps, headlights and signs that really light the street. */
 const lightGrid = effects ? new LightGrid() : undefined;
 if (lightGrid) renderer.lighting = new GridLighting(lightGrid);
+const clouds = effects ? new Clouds() : undefined;
 const airGlow = lightGrid ? new AirGlow(lightGrid) : undefined;
 if (airGlow) scene.add(airGlow.mesh);
 /** Fewer pixels while frames run long, more when they do not. */
@@ -1683,6 +1685,13 @@ renderer.setAnimationLoop((now) => {
   const joining = client.status === 'connecting' || client.status === 'joining';
   if (joinPause.draws(joining, now, frameMs)) {
     warmUp?.update();
+    clouds?.update(
+      renderer,
+      coverIn(weather),
+      lighting.state.lightDirection,
+      frameMs / 1000,
+      covered,
+    );
     postFx.render();
     if (covered) {
       const left = (shaders?.waiting ?? 0) + (warmUp?.left ?? 0);

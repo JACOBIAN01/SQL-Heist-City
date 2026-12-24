@@ -7,6 +7,7 @@ import {
 } from 'three';
 import { ShadowBaseNode, type Node, type NodeBuilder } from 'three/webgpu';
 import { indoors } from './rooms';
+import { cloudShade } from './sky/Clouds';
 import { Fn, If, float, lightShadowMatrix, positionWorld, shadow, vec4 } from 'three/tsl';
 
 /** Things on this layer are drawn only into shadow maps: the plain blocks that stand in for buildings. */
@@ -159,7 +160,8 @@ export class SunShadows extends ShadowBaseNode {
           left.mulAssign(inside.oneMinus());
         });
       }
-      return lit.mul(outdoors);
+      // And the shadows of the clouds, drifting over the city.
+      return lit.mul(outdoors).mul(cloudShade(positionWorld));
     })() as unknown as Node;
   }
 

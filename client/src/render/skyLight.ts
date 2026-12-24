@@ -1,7 +1,7 @@
 import { Color, Vector3, type Scene } from 'three';
 import type { Node } from 'three/webgpu';
 import { indoors, roomRadiance } from './rooms';
-import { Fn, float, mix, smoothstep, uniform, vec3 } from 'three/tsl';
+import { Fn, If, float, mix, smoothstep, uniform, vec3 } from 'three/tsl';
 
 /** Three.js reads these from a scene; its types do not say so. */
 export type Lit = Scene & { environmentNode: Node; fogNode: Node };
@@ -45,7 +45,12 @@ export const skyRadiance = Fn(([dir, blur]: [Node<'vec3'>, Node<'float'>]) => {
  * at the edge of the city) the haze, not the ground.
  */
 export const skyBehind = Fn(([dir]: [Node<'vec3'>]) =>
-  mix(SKY.horizon, skyRadiance(dir, float(0)), smoothstep(0, 0.03, dir.y)),
+  // Never below the edge where a mirror starts to see the ground: that would be a dark line.
+  mix(
+    SKY.horizon,
+    skyRadiance(vec3(dir.x, dir.y.max(0.03), dir.z), float(0)),
+    smoothstep(0, 0.03, dir.y),
+  ),
 );
 
 /** Where a material asks for the light around it: Three.js passes the direction and the blur in the context. */
@@ -62,7 +67,12 @@ export interface Around {
   light(): Node<'vec4'>;
   /** What the dot mirrors of them (rgb), and how sure that is (a). */
   mirror(direction: Node<'vec3'>, blur: Node<'float'>): Node<'vec4'>;
+  /** What stands before the sky in a sharp mirror: the clouds. */
+  sky?(colour: Node<'vec3'>, direction: Node<'vec3'>): Node<'vec3'>;
 }
+
+/** Rougher than this a surface shows the sky too soft to tell a cloud in it. */
+const SHARP = 0.4;
 
 /**
  * The scene's environment: gives every material the sky, or indoors the room, as its light and
@@ -73,7 +83,14 @@ export const skyEnvironment = (around?: Around) =>
     const { context } = builder as EnvironmentBuilder;
     const direction = vec3(context.getUV(null, builder)).toVar();
     const blur = float(context.getTextureLevel(null)).toVar();
-    const sky = skyRadiance(direction, blur).mul(SKY.strength);
+    const clear = skyRadiance(direction, blur).toVar();
+    if (around?.sky) {
+      const clouded = around.sky(clear, direction);
+      If(blur.lessThan(SHARP).and(direction.y.greaterThan(0)), () => {
+        clear.assign(mix(clouded, clear, blur.div(SHARP)));
+      });
+    }
+    const sky = clear.mul(SKY.strength);
     const light = mix(sky, roomRadiance(direction, blur), indoors());
     if (!around) return light;
     const near = around.light().toVar();
