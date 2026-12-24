@@ -164,6 +164,7 @@ import { WarmUp } from './render/WarmUp';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { judgeComputer, readComputer } from './render/computerCheck';
 import { computeViewport } from './render/viewport';
+import { CarDebris } from './vehicles/CarDebris';
 import { CarLights } from './vehicles/CarLights';
 import { Clouds, coverIn } from './render/sky/Clouds';
 import { AirGlow } from './render/AirGlow';
@@ -683,6 +684,8 @@ const carEffects = new CarEffects(street, liveWorld.vehicles, {
     if (car.id === myCar.carId) cameraFeel.jolt(Math.min(0.6, fall * 0.05));
   },
 });
+const carDebris = new CarDebris(scene, () => MAP);
+vehicles.onWreck = (car, model) => carDebris.burst(car, model);
 const drawPos = { x: 0, y: 0, z: 0 };
 const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
 /** ?turn=<radians> turns your body away from the camera, to inspect poses from the side or front. */
@@ -1688,6 +1691,7 @@ renderer.setAnimationLoop((now) => {
   );
   police.update(vehicles.drawn(), camera.position, frameMs / 1000);
   carEffects.update(vehicles.drawn(), camera.position, frameMs / 1000);
+  carDebris.update(frameMs / 1000);
   gunfire.update(frameMs / 1000);
   street.update(frameMs / 1000, lighting.state.night);
   lighting.follow((driven && vehicles.modelOf(myCar.carId)?.object) ?? me.rig.object);

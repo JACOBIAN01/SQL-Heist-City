@@ -13,7 +13,7 @@ export interface CameraSpot {
 
 /** A car in the picture; everything not said is as in a car that drives along. */
 export type SpotCar = Pick<VehicleWire, 'kind' | 'x' | 'z' | 'yaw'> &
-  Partial<Pick<VehicleWire, 'variant' | 'flags' | 'speed'>>;
+  Partial<Pick<VehicleWire, 'variant' | 'flags' | 'speed' | 'hp' | 'driver'>>;
 
 /**
  * The views the look of the game is judged by (Phase 53.2). `?view=<name>` opens one; `npm run look`
@@ -36,6 +36,21 @@ export const CAMERA_SPOTS: readonly CameraSpot[] = [
       { kind: 'sedan', x: -29.5, z: 4, yaw: 0, variant: 3, flags: VehicleFlag.Siren, speed: 9 },
       { kind: 'sports', x: -34.5, z: -14, yaw: Math.PI, speed: 8 },
       { kind: 'sedan', x: -36.5, z: 32, yaw: 0, variant: 1, flags: 0 },
+    ],
+  },
+  {
+    name: 'cars',
+    at: [-27.4, 30, 0, 0.25],
+    hour: 15,
+    weather: 'clear',
+    cars: [
+      { kind: 'sports', x: -30.5, z: 25.6, yaw: 2.5, variant: 0 },
+      { kind: 'sedan', x: -34, z: 27, yaw: -0.6, variant: 3, flags: VehicleFlag.Siren },
+      { kind: 'suv', x: -28.4, z: 20, yaw: 2.2, variant: 1 },
+      { kind: 'sedan', x: -34.4, z: 20.4, yaw: 2.6, variant: 2, hp: 12 },
+      { kind: 'sedan', x: -29, z: 13.4, yaw: -0.7, variant: 7, flags: 0 },
+      { kind: 'motorbike', x: -31.6, z: 21.6, yaw: 1.9 },
+      { kind: 'sports', x: -34.4, z: 13, yaw: 0.6, variant: 1, hp: 0, flags: VehicleFlag.Wreck },
     ],
   },
   { name: 'shops', at: [-97, 106, 0, 3.4], hour: 20.5, weather: 'clear' },
