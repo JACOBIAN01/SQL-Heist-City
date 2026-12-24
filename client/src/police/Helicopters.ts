@@ -19,7 +19,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { HelicoptersMessage } from '@heist/shared';
 import { createBakedColourMaterial } from '../render/bakedColourMaterial';
 import { part } from '../render/bakedPart';
-import { SkyWay } from './SkyWay';
+import type { SkyWay } from './SkyWay';
 
 type Report = HelicoptersMessage['list'][number];
 
@@ -42,8 +42,6 @@ interface Flying {
 /** Police helicopters (44.5), from simple shapes in code, each with a light on the ground it searches. */
 export class Helicopters {
   private readonly flying = new Map<number, Flying>();
-  /** Leads them round the towers, once those are known. */
-  way = new SkyWay();
   private readonly nightGlow = uniform(1);
   private readonly paint: Material;
   private readonly light: MeshBasicMaterial;
@@ -80,7 +78,11 @@ export class Helicopters {
     mains: false,
   };
 
-  constructor(private readonly scene: Scene) {
+  constructor(
+    private readonly scene: Scene,
+    /** Leads them round the towers, once those are known. */
+    private readonly skyWay: () => SkyWay,
+  ) {
     this.paint = createBakedColourMaterial({
       name: 'helicopter',
       nightGlow: this.nightGlow,
@@ -130,7 +132,7 @@ export class Helicopters {
     for (const f of this.flying.values()) {
       const { report: r, root, look } = f;
       const [x, z] = [root.position.x, root.position.z];
-      this.way.move(root.position, r.x, r.z, t);
+      this.skyWay().move(root.position, r.x, r.z, t);
       const ahead = Math.hypot(root.position.x - x, root.position.z - z) / (t || 1);
       look.x += (r.lookX - look.x) * t;
       look.z += (r.lookZ - look.z) * t;

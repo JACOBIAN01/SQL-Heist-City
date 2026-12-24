@@ -41,6 +41,8 @@ try {
     const errors = [];
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
     page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
+    // The game goes on without a part that did not load; a picture of it is worth nothing.
+    page.on('console', (m) => /unavailable/.test(m.text()) && errors.push(m.text().slice(0, 300)));
     page.on('crash', () => errors.push('the page crashed'));
     page.on('pageerror', (e) => errors.push(String(e.stack ?? e).slice(0, 900)));
     await page.goto(`${values.url}/?play&view=${view}&mute&${values.query}`);

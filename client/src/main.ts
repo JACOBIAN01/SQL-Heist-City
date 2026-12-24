@@ -353,8 +353,12 @@ const player = new LocalPlayer(MAP, DEFAULT_MOVEMENT_SETTINGS, spawn);
 // stand-ins); until then, or if they fail to load, as boxes.
 /** Houses lower than this are never in a helicopter's way (m): the lowest a school's match flies one. */
 const HELICOPTERS_FROM = 24;
+/** The city may be here before the police are, or after: they ask. */
+let skyWay = new SkyWay();
 let cityArt: CityStreamer | undefined;
 let cityParts: LoadedCity | undefined;
+/** The loading screen stays until the houses are there, or are known not to come. */
+let cityOnItsWay = MAP.city !== undefined;
 const city = MAP.city;
 /** The country round the city: hills, the highway, the sea (Phase 47). */
 const outskirts = city?.outskirts && new Outskirts(city, city.outskirts);
@@ -367,13 +371,14 @@ if (city)
     .then((parts) => {
       cityParts = parts;
       cityArt = createCityArt(parts, city, BANK_LAYOUTS);
-      police.helicopters.way = new SkyWay(cityArt.tallBlocks(HELICOPTERS_FROM));
+      skyWay = new SkyWay(cityArt.tallBlocks(HELICOPTERS_FROM));
       cityArt.prime(player.body.x, player.body.z);
       scene.add(cityArt.root);
       hideKitCovered(mapObject);
       parts.setNight(lighting.state.night, lighting.state.hour);
     })
-    .catch((error: unknown) => console.warn('city kit unavailable, drawing boxes', error));
+    .catch((error: unknown) => console.warn('city kit unavailable, drawing boxes', error))
+    .finally(() => (cityOnItsWay = false));
 // Bank furniture, drawn with the interior kit once it arrives (solid pieces collide either way;
 // until then they show as plain boxes).
 let interiorKit: InteriorKit | undefined;
@@ -505,6 +510,7 @@ document.body.appendChild(contractsView.root);
 const squadView = new SquadView(i18n, (m) => client.sendJson(m));
 document.body.append(squadView.hud, squadView.panel);
 const police = new PoliceScene(scene, i18n, {
+  skyWay: () => skyWay,
   toast: (text) => hud.toast(text),
   rotor: (at) => audio.rotor(at),
 });
@@ -1714,7 +1720,7 @@ renderer.setAnimationLoop((now) => {
       // What may come into view later is made ready behind the game.
       const left = shaders?.inView ?? 0;
       loading.preparing(left);
-      if (left === 0) cityReady();
+      if (left === 0 && !cityOnItsWay) cityReady();
     }
   }
 
