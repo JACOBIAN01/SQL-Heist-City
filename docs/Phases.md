@@ -951,12 +951,20 @@ The same game, sharper and steadier, ready for the light that follows.
 | 56.5 | Fog | drifts in banks and hides the sky as well as the street | ✅ |
 | 56.6 | Final check | before and after, timed; end-to-end tests | ✅ all nine end-to-end tests pass; the city opens after 12 s on a first visit and 4 s later on |
 
-## Phases 57–65
+## Phase 57 — Cars  🟦
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 57.1 | Models | twenty real car models under a licence we may pass on, with wheels, glass, paint and lamps told apart | ✅ 8.7 MB, downloaded beside the start of the game |
+| 57.2 | Paint, glass and inside | glossy paint in any colour; seats and people behind the windows | ✅ one material for all of them |
+| 57.3 | Lights | headlights, brake lights, a taxi sign and a police light bar on the car itself | ✅ |
+| 57.4 | Damage | dents, scratches, cracked glass and dead lamps as health drops; wheels and bonnet fly off when it blows up | ✅ |
+| 57.5 | Final check | before and after, timed; riding the new motorbike looks right; end-to-end tests | 🟦 |
+
+## Phases 58–65
 Their subphases are written when each one starts.
 
 | Phase | What you will see |
 |---|---|
-| 57 Cars | realistic cars: glossy paint, clear glass, interiors, working lights, dents, parts that break off |
 | 58 Buildings | a skyscraper downtown, detailed fronts, rooms behind windows, fire escapes, roofs, a skyline |
 | 59 Streets | worn roads, full markings, traffic lights that show the rule the cars follow, signs, cables, steam, litter |
 | 60 Nature and coast | leafy trees in the wind, grass, real waves, wet sand, hills |

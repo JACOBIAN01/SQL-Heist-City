@@ -186,6 +186,14 @@ Three.js's `WebGPURenderer` (`render/createRenderer.ts`). A browser without WebG
 - **Lightning** (`sky/Lightning.ts`): worked out from the match clock, so it is the same for everyone. Two flashes a stroke at most and seconds between strokes, far below what is unsafe; reduced motion gets a soft glow.
 - `?weather=storm&moment=<ms>` holds the weather's clock at one moment, to look at a bolt.
 
+## Cars (Phase 57)
+- **One material for all** (`vehicles/carMaterial.ts`): texture arrays hold twenty models, a layer each. What differs per car (`CarLook`: model, colour, lamps, brakes, damage, who sits in it, burnt) hangs on its meshes and is read as each one is drawn. The files are described in `tools/city/README.md`.
+- **Inside:** the cars are closed skins, so what you see through the glass is worked out per dot, as in the rooms of the buildings: seats, dashboard, the driver and who rides along, and the street through the far windows.
+- **Damage** follows the car's health: dents are pushed into the body in the shader, at places picked by the car's number, then come scratches, cracked glass and dead lamps. A wreck is burnt black and lies on its nose; its front wheels and bonnet fly off and stay on the road for a while (`CarDebris.ts`, on each computer for itself).
+- **Lamps:** headlights are bright at night and dim by day, brake lights follow `BrakeLights.ts` (which also feeds the light on the road, `CarLights.ts`), a taxi's sign is lit at night, and a police car's red and blue lamps take turns with the light they throw (`SirenLights.ts`).
+- **Three levels:** about 19,000 triangles close by, 6,000 from 32 m, 1,300 from 95 m.
+- `?view=cars` shows a street of them, one dented and one burnt out.
+
 ## Post-processing (Phases 8.6 and 53.5)
 `PostFx` (`render/PostFx.ts`): the scene with fewer pixels than the screen has → temporal upscaling (`TAAUNode`, which also smooths the edges) → bloom → sun rays.
 - **Bloom:** a quarter of the screen's width and height, with a high threshold (1.6, brighter than sunlit marble), so only really bright things glow: the sun, lit windows at night, muzzle flashes. Its strength follows the sky's `night` factor, 0.2 by day and 0.8 at night.

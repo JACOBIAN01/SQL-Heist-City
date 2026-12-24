@@ -15,7 +15,8 @@ const { values } = parseArgs({
     url: { type: 'string', default: 'http://localhost:5173' },
     views: {
       type: 'string',
-      default: 'street,junction,golden,lowsun,traffic,shops,night,storm,wetnight,lobby,hill,pier',
+      default:
+        'street,junction,golden,lowsun,traffic,cars,shops,night,storm,wetnight,lobby,hill,pier',
     },
     query: { type: 'string', default: '' },
     frames: { type: 'string', default: '60' },
