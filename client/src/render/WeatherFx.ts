@@ -86,7 +86,7 @@ export class WeatherFx {
       height.sub(HEIGHT / 2).add(along),
       positionGeometry.z,
     );
-    material.colorNode = vec3(0.57, 0.69, 0.89);
+    material.colorNode = vec3(0.78, 0.85, 0.95);
     material.opacityNode = this.alpha;
     this.rain = new LineSegments(geometry, material);
     this.rain.frustumCulled = false;
