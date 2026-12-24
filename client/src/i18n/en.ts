@@ -397,6 +397,8 @@ export const en = {
   'caption.hit': 'You hit someone',
   'caption.crash': 'Car crash',
   'caption.explosion': 'Explosion',
+  'caption.thunder': 'Thunder',
+  'caption.thunder-far': 'Thunder',
   'caption.shout': 'Somebody shouts',
   'caption.cash': 'Cash',
   'caption.bank': 'Cash banked',

@@ -256,6 +256,14 @@ export class GameAudio {
     }
   }
 
+  /** Thunder, heard all over the city. */
+  thunder(volume: number, near: boolean): void {
+    this.deps.out.play(near ? 'thunder' : 'thunder-far', {
+      volume: volume * 0.9,
+      rate: 0.85 + this.random() * 0.3,
+    });
+  }
+
   update(frame: HearingFrame): void {
     const { out, settings } = this.deps;
     this.time += frame.dt;

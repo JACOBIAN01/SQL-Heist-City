@@ -78,10 +78,10 @@ describe('synthesised sounds', () => {
     expect(low('shot-shotgun')).toBeGreaterThan(low('shot-smg'));
   });
 
-  it('stays small: under 2 s of samples for most sounds, under 5 MB in memory all told, radio tunes included', () => {
+  it('stays small: under 2 s of samples for most sounds, under 7 MB in memory all told, radio tunes and thunder included', () => {
     let total = 0;
     for (const list of all.values()) for (const pcm of list) total += pcm.length;
-    expect(total * 4).toBeLessThan(5.2e6);
+    expect(total * 4).toBeLessThan(7e6);
   });
 });
 

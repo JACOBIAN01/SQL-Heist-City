@@ -32,6 +32,8 @@ export const SOUND_NAMES = [
   'engine',
   'wind',
   'rain',
+  'thunder',
+  'thunder-far',
   'radio-1',
   'radio-2',
   'radio-3',
@@ -410,6 +412,25 @@ function rain(rng: Rng): Float32Array {
   return normalise(out, 0.5);
 }
 
+/** Thunder, 4 s: rolling low noise in slow swells; close by, it starts with a crack. */
+function thunder(rng: Rng, near: boolean): Float32Array {
+  const out = samples(4);
+  const deep = lowpass(lowpass(noise(out.length, rng), near ? 170 : 95), near ? 260 : 130);
+  mixInto(out, envelope(deep.slice(), near ? 0.01 : 0.5, 1.3), 5);
+  for (let i = 0; i < 6; i++)
+    mixInto(
+      out,
+      envelope(deep.slice(), 0.12 + rng() * 0.2, 0.45, 0.3 + rng() * 2.4),
+      2 + rng() * 3,
+    );
+  if (near)
+    for (let i = 0; i < 7; i++) {
+      const tear = bandpass(noise(out.length, rng), 900 + rng() * 1800, 0.8);
+      mixInto(out, envelope(tear, 0.002, 0.05 + rng() * 0.08, rng() * 0.32), 0.9);
+    }
+  return normalise(saturate(out, 1.3), 0.9);
+}
+
 /** One radio station's tune (Phase 29.7): tempo, key, a chord for each bar and the drum pattern. */
 interface StationSpec {
   readonly bpm: number;
@@ -627,6 +648,8 @@ export const VARIANTS: Readonly<Record<SoundName, number>> = {
   engine: 1,
   wind: 1,
   rain: 1,
+  thunder: 1,
+  'thunder-far': 1,
   'radio-1': 1,
   'radio-2': 1,
   'radio-3': 1,
@@ -659,6 +682,8 @@ const RECIPES: Readonly<Record<SoundName, (rng: Rng) => Float32Array>> = {
   engine,
   wind,
   rain,
+  thunder: (rng) => thunder(rng, true),
+  'thunder-far': (rng) => thunder(rng, false),
   'radio-1': (rng) => station(STATIONS[0] as StationSpec, rng),
   'radio-2': (rng) => station(STATIONS[1] as StationSpec, rng),
   'radio-3': (rng) => station(STATIONS[2] as StationSpec, rng),
