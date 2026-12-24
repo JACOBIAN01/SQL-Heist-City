@@ -11,13 +11,15 @@ import {
   Fn,
   If,
   Loop,
-  cameraViewMatrix,
+  cameraPosition,
   diffuseContribution,
   float,
   int,
   ivec2,
   normalWorld,
   positionWorld,
+  roughness,
+  specularColorBlended,
   textureLoad,
   uniform,
   vec3,
@@ -58,6 +60,8 @@ const PER_CELL = 8;
 const MOST = 768;
 /** Numbers kept per light: three times four. */
 const TEXELS = 3;
+/** A lamp is no point: right beside it, light grows no further than this (m², added to the distance). */
+const SOFT = 6;
 
 const HALF = Uint16Array.from({ length: MOST + 1 }, (_, i) => DataUtils.toHalfFloat(i));
 
@@ -222,10 +226,13 @@ class GridLightsNode extends LightsNode {
       const inside = cell.x.min(cell.y).greaterThanEqual(0).and(cell.x.max(cell.y).lessThan(SIDE));
       If(grid.lit.greaterThan(0).and(inside), () => {
         const outdoors = indoors().oneMinus().toVar();
-        const all = vec3(0).toVar();
-        const most = float(0).toVar();
-        const best = vec3(0).toVar();
-        const from = vec3(0, 1, 0).toVar();
+        const diffuse = vec3(0).toVar();
+        const shine = vec3(0).toVar();
+        const view = cameraPosition.sub(positionWorld).normalize().toVar();
+        // Nothing here is as smooth as a point of light is small: keep the shine from sparkling.
+        const rough = roughness.max(0.12).toVar();
+        const alpha = rough.mul(rough).toVar();
+        const alpha2 = alpha.mul(alpha).toVar();
         Loop(PER_CELL, ({ i }) => {
           const four = textureLoad(
             grid.cells,
@@ -256,28 +263,27 @@ class GridLightsNode extends LightsNode {
             const power = place.w.greaterThan(0).select(powerLeft, float(1));
             const facing = way.dot(normalWorld).max(0);
             const light = colour.rgb
-              .mul(cone.mul(cone).mul(fade.mul(fade)).mul(power).div(far.add(1)))
+              .mul(cone.mul(cone).mul(fade.mul(fade)).mul(power).div(far.add(SOFT)))
               .toVar();
-            const falls = light.g.mul(facing).toVar();
-            all.addAssign(light.mul(facing));
-            If(falls.greaterThan(most), () => {
-              most.assign(falls);
-              best.assign(light);
-              from.assign(way);
-            });
+            const falls = light.mul(facing).toVar();
+            diffuse.addAssign(falls);
+            // A short form of the engine's own shine (GGX), cheap enough for every light: with it
+            // for the strongest alone, you see an edge wherever another one takes over.
+            const half = way.add(view).normalize().toVar();
+            const nh = normalWorld.dot(half).max(0).toVar();
+            const lh = way.dot(half).max(0).toVar();
+            const d = nh.mul(nh).mul(alpha2.sub(1)).add(1).toVar();
+            shine.addAssign(
+              falls.mul(alpha2.div(d.mul(d).mul(lh.mul(lh).max(0.1)).mul(rough.mul(4).add(2)))),
+            );
           });
         });
-        If(most.greaterThan(0), () => {
-          // The strongest is worked out in full, with its shine; the others only brighten.
-          this.setupDirectLight(builder, this, {
-            lightDirection: cameraViewMatrix.transformDirection(from),
-            lightColor: best.mul(outdoors),
-          });
-          const others = all.sub(best.mul(from.dot(normalWorld).max(0))).max(0);
-          reflectedLight.directDiffuse.addAssign(
-            others.mul(outdoors).mul(diffuseContribution).div(Math.PI),
-          );
-        });
+        reflectedLight.directDiffuse.addAssign(
+          diffuse.mul(outdoors).mul(diffuseContribution).div(Math.PI),
+        );
+        reflectedLight.directSpecular.addAssign(
+          shine.mul(outdoors).mul(specularColorBlended).div(Math.PI),
+        );
       });
     }, 'void')();
   }

@@ -1,5 +1,6 @@
+import { VehicleFlag } from '@heist/shared';
 import { describe, expect, it } from 'vitest';
-import { applyCameraSpot, CAMERA_SPOTS } from './cameraSpots';
+import { applyCameraSpot, CAMERA_SPOTS, spotCars } from './cameraSpots';
 
 describe('camera spots', () => {
   it('have names of their own', () => {
@@ -21,5 +22,14 @@ describe('camera spots', () => {
     const other = new URLSearchParams('view=nowhere');
     expect(applyCameraSpot(other)).toBeUndefined();
     expect(other.has('at')).toBe(false);
+  });
+
+  it('put their cars on the street, driven unless they say otherwise', () => {
+    const traffic = CAMERA_SPOTS.find((s) => s.name === 'traffic');
+    const cars = traffic ? spotCars(traffic) : [];
+    expect(cars.length).toBeGreaterThan(2);
+    expect(new Set(cars.map((c) => c.id)).size).toBe(cars.length);
+    const parked = cars.filter((c) => !(c.flags & VehicleFlag.Traffic));
+    expect(parked).toHaveLength(1);
   });
 });

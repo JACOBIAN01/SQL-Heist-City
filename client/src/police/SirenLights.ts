@@ -10,6 +10,7 @@ import {
   type Scene,
 } from 'three';
 import { VehicleFlag, type VehicleWire } from '@heist/shared';
+import { ALL_ROUND, type LightGrid, type StreetLight } from '../render/LightGrid';
 
 const MOST = 24;
 const RED = new Color(0xff2418);
@@ -24,6 +25,20 @@ export class SirenLights {
   private readonly lamps: InstancedMesh;
   private readonly glow: InstancedMesh;
   private readonly dummy = new Object3D();
+  private readonly colour = new Color();
+  private readonly light: StreetLight = {
+    ...ALL_ROUND,
+    x: 0,
+    y: 0,
+    z: 0,
+    reach: 26,
+    r: 0,
+    g: 0,
+    b: 0,
+    mains: false,
+  };
+  /** Painted light on the road is for computers that cannot do better. */
+  private painted = true;
   private time = 0;
 
   constructor(scene: Scene) {
@@ -71,10 +86,30 @@ export class SirenLights {
     }
     for (const mesh of [this.lamps, this.glow]) {
       mesh.count = n;
-      mesh.visible = n > 0;
+      mesh.visible = n > 0 && (mesh === this.lamps || this.painted);
       if (n === 0) continue;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  /** The red and blue it throws on the walls and the road around. */
+  shine(into: LightGrid, dark: number): void {
+    this.painted = false;
+    for (let i = 0; i < this.lamps.count; i++) {
+      this.lamps.getColorAt(i, this.colour);
+      if (this.colour.r + this.colour.b === 0) continue;
+      this.lamps.getMatrixAt(i, this.dummy.matrix);
+      const { light } = this;
+      light.x = this.dummy.matrix.elements[12] ?? 0;
+      light.y = (this.dummy.matrix.elements[13] ?? 0) + 0.4;
+      light.z = this.dummy.matrix.elements[14] ?? 0;
+      // By day you see the lamps flash, hardly their light.
+      const strength = 20 + 210 * dark;
+      light.r = this.colour.r * strength;
+      light.g = this.colour.g * strength;
+      light.b = this.colour.b * strength;
+      into.add(light);
     }
   }
 

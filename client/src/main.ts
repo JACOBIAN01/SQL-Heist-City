@@ -164,7 +164,8 @@ import { WarmUp } from './render/WarmUp';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { judgeComputer, readComputer } from './render/computerCheck';
 import { computeViewport } from './render/viewport';
-import { applyCameraSpot } from './render/cameraSpots';
+import { CarLights } from './vehicles/CarLights';
+import { applyCameraSpot, spotCars } from './render/cameraSpots';
 import { sceneBudget } from './render/sceneBudget';
 import { timeFrames } from './render/timeFrames';
 import { ChannelChallengeApi } from './net/ChannelChallengeApi';
@@ -432,6 +433,7 @@ const createRig: CharacterFactory = players
 const remotes = new RemotePlayers(scene, createRig);
 // Cars: the server owns them; this draws them, and predicts the one you drive.
 const liveWorld = new LiveWorld();
+const carLights = new CarLights(liveWorld.vehicles);
 const vehicles = new RemoteVehicles(scene, liveWorld.vehicles);
 player.cars = vehicles.footprints();
 const myCar = new OwnCar(
@@ -1660,7 +1662,10 @@ renderer.setAnimationLoop((now) => {
   outskirts?.update(frameMs / 1000);
   if (lightGrid) {
     lightGrid.begin(camera.position.x, camera.position.z);
+    const { night } = lighting.state;
     streetLife?.props.shine(lightGrid);
+    carLights.shine(lightGrid, vehicles.drawn(), camera.position, night, frameMs / 1000);
+    police.shine(lightGrid, night);
     lightGrid.end();
   }
   lighting.frame(camera);
@@ -1700,5 +1705,6 @@ await Promise.race([
 covered = false;
 loading.done();
 clearStage?.();
-if (!spot) void client.connect();
+if (spot) vehicles.onSnapshot(performance.now(), spotCars(spot), []);
+else void client.connect();
 later.start();

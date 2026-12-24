@@ -1,3 +1,4 @@
+import { ALL_ROUND, type LightGrid, type StreetLight } from '../render/LightGrid';
 import { uniform } from 'three/tsl';
 import {
   AdditiveBlending,
@@ -64,6 +65,17 @@ export class Helicopters {
   };
   private readonly down = new Vector3(0, -1, 0);
   private readonly way = new Vector3();
+  private readonly search: StreetLight = {
+    ...ALL_ROUND,
+    x: 0,
+    y: 0,
+    z: 0,
+    reach: 1,
+    r: 0,
+    g: 0,
+    b: 0,
+    mains: false,
+  };
 
   constructor(private readonly scene: Scene) {
     this.paint = createBakedColourMaterial({
@@ -134,6 +146,27 @@ export class Helicopters {
       f.beam.quaternion.setFromUnitVectors(this.down, this.way.divideScalar(length));
       f.beam.scale.set(BEAM_RADIUS, length, BEAM_RADIUS);
       f.spot.position.copy(look);
+    }
+  }
+
+  /** The searchlight on what it falls on. */
+  shine(into: LightGrid, dark: number): void {
+    for (const f of this.flying.values()) {
+      const { x, y, z } = f.beam.position;
+      const length = f.beam.scale.y || 1;
+      const { search } = this;
+      this.way.subVectors(f.look, f.beam.position).divideScalar(length);
+      Object.assign(search, { x, y, z, dx: this.way.x, dy: this.way.y, dz: this.way.z });
+      search.reach = length * 1.6;
+      // As wide at the ground as the beam that is drawn.
+      search.edge = length / Math.hypot(length, BEAM_RADIUS * 1.15);
+      search.core = length / Math.hypot(length, BEAM_RADIUS * 0.6);
+      // It is meant to reach the ground as bright from any height.
+      const strength = length * length * (0.6 + 5 * dark);
+      search.r = strength * 0.88;
+      search.g = strength * 0.94;
+      search.b = strength;
+      into.add(search);
     }
   }
 

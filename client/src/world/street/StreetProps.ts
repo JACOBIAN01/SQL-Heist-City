@@ -44,9 +44,9 @@ const BACK_CLEAR = 45;
 /** What a lamp gives: nearly white, a little warm, and down onto the street in a wide beam. */
 const LAMP_LIGHT = {
   reach: 17,
-  r: 230,
-  g: 138,
-  b: 62,
+  r: 275,
+  g: 165,
+  b: 74,
   dx: 0,
   dy: -1,
   dz: 0,

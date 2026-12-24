@@ -5,6 +5,7 @@ import type { Marker } from '../ui/minimap/minimapModel';
 import { PoliceStars } from '../ui/hud/PoliceStars';
 import { ArrestView } from './ArrestView';
 import { Helicopters } from './Helicopters';
+import type { LightGrid } from '../render/LightGrid';
 import { SirenLights } from './SirenLights';
 import { SpikeArt } from './SpikeArt';
 
@@ -76,6 +77,12 @@ export class PoliceScene {
     return area
       ? [{ kind: 'search', id: 'search', x: area.x, z: area.z, radius: area.radius, pinned: false }]
       : [];
+  }
+
+  /** The light of sirens and searchlights on the street. */
+  shine(into: LightGrid, dark: number): void {
+    this.lights.shine(into, dark);
+    this.helicopters.shine(into, dark);
   }
 
   update(
