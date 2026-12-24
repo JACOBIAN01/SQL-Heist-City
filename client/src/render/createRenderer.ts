@@ -1,5 +1,4 @@
 import { WebGPURenderer } from 'three/webgpu';
-import WebGPU from 'three/examples/jsm/capabilities/WebGPU.js';
 
 export interface GameRenderer {
   readonly renderer: WebGPURenderer;
@@ -12,6 +11,19 @@ export interface RendererOptions {
   readonly plain?: boolean;
 }
 
+/** The little of the browser's WebGPU that is asked about here (not in TypeScript's own types yet). */
+interface Gpu {
+  requestAdapter(): Promise<{ info?: { isFallbackAdapter?: boolean } } | null>;
+}
+
+/** Whether a real graphics chip answers. One imitated by the processor is far too slow for the effects. */
+export async function hasWebGpu(
+  gpu: Gpu | undefined = (navigator as Navigator & { gpu?: Gpu }).gpu,
+): Promise<boolean> {
+  const adapter = await gpu?.requestAdapter().catch(() => null);
+  return !!adapter && adapter.info?.isFallbackAdapter !== true;
+}
+
 /**
  * Opens the graphics chip (Phase 53). Pattern: Factory — Why: which of the two ways the browser
  * draws is decided here once, and nothing else in the game needs to ask.
@@ -19,12 +31,13 @@ export interface RendererOptions {
 export async function createRenderer({
   plain = false,
 }: RendererOptions = {}): Promise<GameRenderer> {
-  const effects = !plain && WebGPU.isAvailable();
+  const webGpu = await hasWebGpu();
+  const effects = !plain && webGpu;
   const renderer = new WebGPURenderer({
     // With the effects on, the upscaler smooths the edges, and better.
     antialias: !effects,
     powerPreference: 'high-performance',
-    forceWebGL: !WebGPU.isAvailable(),
+    forceWebGL: !webGpu,
   });
   await renderer.init();
   return { renderer, effects };
