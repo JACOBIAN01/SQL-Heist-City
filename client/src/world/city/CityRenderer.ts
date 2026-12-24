@@ -1,5 +1,6 @@
 import { DoubleSide, Group, Mesh, MeshBasicMaterial } from 'three';
 import type { BankLayout, CityLayout, Rect } from '@heist/shared';
+import { SHADOW_ONLY_LAYER } from '../../render/SunShadows';
 import type { CityKit } from './CityKit';
 import { buildChunkGeometry, buildImpostorGeometry, buildShadowGeometry } from './chunkGeometry';
 import type { ChunkPlan } from './plan';
@@ -41,22 +42,14 @@ export function distanceToRect(r: Rect, x: number, z: number): number {
   return Math.hypot(dx, dz);
 }
 
-/**
- * Shadow blocks write nothing on screen (no colour, no depth), so only the
- * shadow map sees them. A material that is not `visible` would be skipped by
- * the shadow pass too, hence this; on screen each costs one empty draw.
- */
-const SHADOW_BLOCK_MATERIAL = new MeshBasicMaterial({
-  side: DoubleSide,
-  colorWrite: false,
-  depthWrite: false,
-});
+/** Shadow blocks are on a layer only shadow maps see, so it never shows. */
+const SHADOW_BLOCK_MATERIAL = new MeshBasicMaterial({ side: DoubleSide });
 
 class StreamedChunk {
   readonly group = new Group();
   detail: Group | undefined;
   readonly impostor: Mesh;
-  /** The buildings as plain boxes, seen only by the sun's shadow map (near chunks only). */
+  /** The buildings as plain boxes, seen only by the sun's shadow maps. */
   readonly shadow: Mesh;
   showingDetail = false;
 
@@ -76,7 +69,7 @@ class StreamedChunk {
     this.shadow = new Mesh(buildShadowGeometry(plan), SHADOW_BLOCK_MATERIAL);
     this.shadow.name = `${plan.id}-shadow`;
     this.shadow.castShadow = true;
-    this.shadow.visible = false;
+    this.shadow.layers.set(SHADOW_ONLY_LAYER);
     this.group.add(this.shadow);
   }
 
@@ -141,8 +134,6 @@ export class CityStreamer {
       c.showingDetail = want && c.detail !== undefined;
       if (c.detail) c.detail.visible = c.showingDetail;
       c.impostor.visible = !c.showingDetail;
-      // The shadow map covers only ~45 m around the player: well inside the detailed ring.
-      c.shadow.visible = c.showingDetail;
     }
     queue.sort((a, b) => a.d - b.d);
     for (const { chunk } of queue.slice(0, this.settings.buildsPerUpdate)) chunk.build(this.kit);
@@ -159,7 +150,7 @@ export class CityStreamer {
       if (!c.group.visible) hidden++;
       else if (c.showingDetail) {
         detailed++;
-        drawCalls += (c.detail?.children.length ?? 0) + 1; // + its shadow block
+        drawCalls += c.detail?.children.length ?? 0;
       } else {
         impostors++;
         drawCalls++;

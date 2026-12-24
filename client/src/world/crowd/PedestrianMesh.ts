@@ -6,7 +6,7 @@ import {
   Object3D,
   type Scene,
 } from 'three';
-import { attribute, ivec2, mix, textureLoad, vertexIndex } from 'three/tsl';
+import { attribute, ivec2, mix, positionLocal, textureLoad, vec3, vertexIndex } from 'three/tsl';
 import { ShapedStandardMaterial } from '../../render/shapedMaterials';
 import type { BakedPedestrian, Move } from './bakePedestrian';
 
@@ -44,10 +44,13 @@ export class PedestrianMesh {
     private readonly baked: BakedPedestrian,
     private readonly capacity: number,
   ) {
-    const attribute = () =>
-      new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
-    this.frame = attribute();
-    this.colours = baked.paint.attributes.map(attribute);
+    const attribute = (size: 3 | 4) =>
+      new InstancedBufferAttribute(new Float32Array(capacity * size), size).setUsage(
+        DynamicDrawUsage,
+      );
+    /** Which two poses, how far between them, and which way the figure faces. */
+    this.frame = attribute(4);
+    this.colours = baked.paint.attributes.map(() => attribute(3));
     const geometry = baked.geometry;
     geometry.setAttribute('aFrame', this.frame);
     baked.paint.attributes.forEach((name, i) =>
@@ -57,6 +60,7 @@ export class PedestrianMesh {
     this.mesh.name = 'pedestrians';
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mesh.frustumCulled = false;
+    this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.count = 0;
     scene.add(this.mesh);
@@ -77,7 +81,7 @@ export class PedestrianMesh {
     const along = Math.max(0, f.time / seconds) * (loop ? count : count - 1);
     const from = loop ? Math.floor(along) % count : Math.min(count - 1, Math.floor(along));
     const to = loop ? (from + 1) % count : Math.min(count - 1, from + 1);
-    this.frame.setXYZ(i, start + from, start + to, along - Math.floor(along));
+    this.frame.setXYZW(i, start + from, start + to, along - Math.floor(along), f.heading);
     this.baked.paint.colours(f).forEach((hex, k) => {
       this.colour.setHex(hex);
       this.colours[k]?.setXYZ(i, this.colour.r, this.colour.g, this.colour.b);
@@ -103,7 +107,7 @@ export class PedestrianMesh {
 
 function material(baked: BakedPedestrian): ShapedStandardMaterial {
   const m = new ShapedStandardMaterial({ name: 'pedestrian', roughness: 0.9 });
-  const frame = attribute<'vec3'>('aFrame', 'vec3');
+  const frame = attribute<'vec4'>('aFrame', 'vec4');
   /** One column per vertex; two rows per frame, the positions and then the normals. */
   const posed = (row: 0 | 1) => {
     const at = (f: typeof frame.x) =>
@@ -112,6 +116,13 @@ function material(baked: BakedPedestrian): ShapedStandardMaterial {
   };
   m.shapePositionNode = posed(0);
   m.shapeNormalNode = posed(1).normalize();
+  // The shadow map draws with a material of its own, which knows only where the figure stands: the
+  // mesh itself has every vertex at zero. So its shadow is posed and turned here once more.
+  const [s, c] = [frame.w.sin(), frame.w.cos()];
+  const p = posed(0);
+  m.castShadowPositionNode = positionLocal.add(
+    vec3(p.x.mul(c).add(p.z.mul(s)), p.y, p.z.mul(c).sub(p.x.mul(s))),
+  );
   m.colorNode = baked.paint.colour();
   return m;
 }
