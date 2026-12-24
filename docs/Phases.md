@@ -906,22 +906,22 @@ Approved by the owner on 2026-12-24, who also said that every student has a MacB
 
 **How every phase is checked:** the same camera spots before and after, timed; the budgets above; every check green.
 
-## Phase 53 — A new engine  🟦
+## Phase 53 — A new engine  ✅
 The same game, sharper and steadier, ready for the light that follows.
 
 | # | Subphase | Done when | Status |
 |---|---|---|---|
 | 53.1 | Budgets and plan in the docs | rules, frontend.md and CLAUDE.md say what is above | ✅ |
 | 53.2 | Fixed camera spots | `?view=<name>` stands the camera at a named spot at a fixed hour, and one call times it; the numbers before the move are written down | ✅ nine spots; `npm run look` photographs and times them; 17–19 ms a frame on an M1 MacBook Air before the move (docs/performance.md) |
-| 53.3 | Materials as nodes | every custom shader (kit, cars, props, people, crowd, sky, sea, land, rain, particles, power cut) is a node material that WebGPU and WebGL 2 both understand | ⬜ |
-| 53.4 | The WebGPU renderer | the game, the kit page and the character page draw with it; no errors in the console; the look matches the old one | ⬜ |
-| 53.5 | Post-processing and upscaling | scene, bloom and temporal upscaling in one pipeline; the quality ladder changes the number of pixels, not the effects | ⬜ |
-| 53.6 | Final check | no view slower than before the move at the same sharpness; end-to-end tests pass | ⬜ |
+| 53.3 | Materials as nodes | every custom shader (kit, cars, props, people, crowd, sky, sea, land, rain, particles, power cut) is a node material that WebGPU and WebGL 2 both understand | ✅ no WebGL-only shader left |
+| 53.4 | The WebGPU renderer | the game, the kit page and the character page draw with it; no errors in the console; the look matches the old one | ✅ and players of a kind share their shaders, so nobody joining makes the game stutter |
+| 53.5 | Post-processing and upscaling | scene, bloom and temporal upscaling in one pipeline; the quality ladder changes the number of pixels, not the effects | ✅ `render/PostFx.ts`; sharpness goes back up by itself when there is room |
+| 53.6 | Final check | no view slower than before the move at the same sharpness; end-to-end tests pass | ✅ 9–12 ms a frame where it was 16–19 (docs/performance.md); all nine end-to-end tests pass; starts faster without a graphics chip too |
 
-## Phase 54 — Light  ⬜
+## Phase 54 — Light  🟦
 | # | Subphase | Done when | Status |
 |---|---|---|---|
-| 54.1 | Light from the sky | shade is lit by the sky's own colours; film-like tone mapping; exposure follows the hour | ⬜ |
+| 54.1 | Light from the sky | shade is lit by the sky's own colours; film-like tone mapping; exposure follows the hour | ✅ `render/skyLight.ts`: the sky’s colours light the shade and show in glass; clouds dim the sun |
 | 54.2 | Shadows down the whole street | three shadow ranges, crisp near you, reaching 300 m; the crowd casts shadows | ⬜ |
 | 54.3 | Bounced light and contact shadows | corners darken, coloured walls tint what stands by them; clean, no grain | ⬜ |
 | 54.4 | Reflections | glass, cars and polished floors reflect the street | ⬜ |
