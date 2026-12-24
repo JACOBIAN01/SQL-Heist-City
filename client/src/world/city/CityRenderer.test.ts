@@ -1,18 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Texture } from 'three';
+import { Texture, type Mesh } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { BANK_LAYOUTS, mapById } from '@heist/shared';
 import { CityKit, piecesFromScene } from './CityKit';
-import { createCityArt, distanceToRect, DEFAULT_STREAM } from './CityRenderer';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { testSkins } from './building/testSkins';
+import { createCityArt, distanceToRect, DEFAULT_STREAM, type CityParts } from './CityRenderer';
 import { parseKitManifest } from './kitManifest';
 import { createKitMaterials, layersTexture } from './kitMaterials';
 import { planCityEdge } from './planCity';
 
 const city = mapById('city')?.city;
 if (!city) throw new Error('no city');
-let kit: CityKit;
+let parts: CityParts;
 
 beforeAll(async () => {
   const dir = join(__dirname, '../../../public/city/');
@@ -22,7 +24,11 @@ beforeAll(async () => {
   new Uint8Array(data).set(file);
   const gltf = await new GLTFLoader().parseAsync(data, '');
   const materials = createKitMaterials(layersTexture(new Uint8Array(16 * 4), 2, 4), new Texture());
-  kit = new CityKit(manifest, piecesFromScene(gltf.scene), materials);
+  parts = {
+    kit: new CityKit(manifest, piecesFromScene(gltf.scene), materials),
+    skins: testSkins(),
+    material: new MeshStandardNodeMaterial(),
+  };
 });
 
 describe('distanceToRect', () => {
@@ -39,9 +45,9 @@ describe('planCityEdge', () => {
     const city = mapById('city~outskirts=0')?.city;
     if (!city) throw new Error('no walled city');
     const plans = planCityEdge(city);
-    const masses = plans.flatMap((p) => p.masses);
-    expect(masses.length).toBeGreaterThan(20);
-    for (const m of masses) {
+    const houses = plans.flatMap((p) => p.houses);
+    expect(houses.length).toBeGreaterThan(20);
+    for (const m of houses) {
       const outside =
         m.rect.maxZ <= -city.halfSize ||
         m.rect.minZ >= city.halfSize ||
@@ -55,7 +61,7 @@ describe('planCityEdge', () => {
 
 describe('CityStreamer', () => {
   it('starts with the chunks around the camera in detail and the rest as impostors', () => {
-    const art = createCityArt(kit, city, BANK_LAYOUTS);
+    const art = createCityArt(parts, city, BANK_LAYOUTS);
     art.prime(0, 0);
     const s = art.stats;
     expect(s.chunks).toBe(25 + planCityEdge(city).length);
@@ -71,15 +77,18 @@ describe('CityStreamer', () => {
   /** Streets close by in detail, the rest as boxes. */
   const NEAR = { ...DEFAULT_STREAM, detailRange: 72, detailExit: 86, primeRange: 72 };
 
-  it('has the whole city in detail after a while', () => {
-    const art = createCityArt(kit, city, BANK_LAYOUTS);
-    art.prime(0, 0);
-    for (let i = 0; i < 60; i++) art.update(0, 0);
-    expect(art.stats.impostors).toBe(0);
+  it('shows every chunk from the start: far ones as stand-ins', () => {
+    const art = createCityArt(parts, city, BANK_LAYOUTS);
+    art.prime(-150, -150);
+    expect(art.stats.hidden).toBe(0);
+    for (const c of city.blocks) {
+      const far = art.root.getObjectByName(`chunk-${c.ix}-${c.iz}-impostor`) as Mesh;
+      expect(far.geometry.index?.count).toBeGreaterThan(100);
+    }
   });
 
   it('builds detail one chunk per update while the camera crosses the city, then keeps it', () => {
-    const art = createCityArt(kit, city, BANK_LAYOUTS, NEAR);
+    const art = createCityArt(parts, city, BANK_LAYOUTS, NEAR);
     art.prime(-140, -140);
     const before = art.stats.built;
     art.update(140, 140); // jumped to the far corner: nothing there is built yet
@@ -93,7 +102,7 @@ describe('CityStreamer', () => {
   });
 
   it('does not flicker at the detail boundary (enters at detailRange, leaves past detailExit)', () => {
-    const art = createCityArt(kit, city, BANK_LAYOUTS, NEAR);
+    const art = createCityArt(parts, city, BANK_LAYOUTS, NEAR);
     const first = city.blocks[0];
     if (!first) throw new Error('no block');
     // Chunk 0-0 starts at the city's west edge (it owns the street west of its block).
@@ -111,7 +120,7 @@ describe('CityStreamer', () => {
   });
 
   it('hides chunks beyond the draw range', () => {
-    const art = createCityArt(kit, city, BANK_LAYOUTS, { ...DEFAULT_STREAM, drawRange: 100 });
+    const art = createCityArt(parts, city, BANK_LAYOUTS, { ...DEFAULT_STREAM, drawRange: 100 });
     art.prime(-150, -150);
     expect(art.stats.hidden).toBeGreaterThan(0);
   });

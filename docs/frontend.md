@@ -106,25 +106,32 @@ The generated city (`map.city`, see backend.md "The city") is drawn from kit pie
 1. **Plan:** `planCity(layout, BANK_LAYOUTS)` → one `ChunkPlan` per block. A plan is pure data: kit placements (piece, position, quarter turn, chosen window interior), horizontal `GroundQuad`s and vertical `WallQuad`s. It is seeded from the city seed, so every client draws the same facades. A chunk owns its block plus the streets to its north and west; the last row and column also own the outer ring.
    - **Ground:** asphalt (the chunk minus the block), sidewalk tops at kerb height with kerb faces on both edges, paving in alleys and lots, and marble on plazas and safehouses. All of it uses world-space UVs, so the tiling has no seams.
    - **Road markings:** double-yellow centre lines and a wide crosswalk at both ends of every street segment.
-   - **Props:** planters on plazas and AC units on roofs.
-2. **Facade grammar (`facades.ts`, Interpreter):** a building picks a style (brick, metal, trim: wall, window, ground wall, shop window, cornice) and a window rhythm (`WP`, `WWP`, `WPP`). Every 2 m module of every storey gets one piece, and a cornice runs along the roof line.
-   - **Street sides** get windows and shop fronts. Each window shows one of three fake-interior layers, chosen per window.
-   - **Alley sides** are plain walls.
-   - **Shared walls:** storeys hidden behind an equal-or-taller neighbour are skipped.
-   - **Bank 1** gets a trim facade pushed 0.22 m out so it shows outside its collider walls, with the ground floor left open at the entrance. Its collider roof and interior are still drawn as boxes. Bank sites without a layout are closed trim buildings.
-   - **Triangle choices:** the kit's own trim window (556 triangles) and trim cornice (112) are swapped for the metal ones (210, 30).
-3. **Merge (`buildChunkGeometry`, Builder):** every placement is copied into one opaque geometry (texture-array layer per vertex) and one decal geometry per chunk. `buildCityArt` puts each chunk in a group named `chunk-ix-iz` whose `userData.bounds` holds the ground it covers (used by 8.4 streaming).
+   - **Props:** planters on plazas.
+2. **Houses (Phase 58):** a plan holds a `HousePlan` for every building: its plot, how many storeys are drawn, its style, which sides look onto a street, where shops stand and what a neighbour hides. See "Buildings" below.
+3. **Merge:** `buildBlockGeometry` writes ground, kerbs and houses of a chunk into one geometry, `buildPieces` the few kit pieces left (planters, road markings). `createCityArt` puts each chunk in a group named `chunk-ix-iz` whose `userData.bounds` holds the ground it covers.
 
-Default city: 25 chunks, about 0.9M triangles if every chunk were drawn in detail, which is why it is streamed (below). The game starts with the box stand-ins and swaps in the kit art when it loads (`hideKitCovered` hides `shell`/`kerb` boxes and the plain ground). If the kit fails to load, the boxes stay. Preview: `kit.html?city` (whole city) or `kit.html?block=0,0` (one block; Bank 1 is in block 0,0 of the default seed).
+The game starts with plain boxes and swaps in the city when its surfaces have arrived (`hideKitCovered` hides `shell`/`kerb` boxes and the plain ground). If they fail to load, the boxes stay. Preview: `kit.html?city` (whole city) or `kit.html?block=0,0` (one block; Bank 1 is in block 0,0 of the default seed).
+
+## Buildings (Phase 58)
+Everything is in `world/city/building/`.
+- **Surfaces** (`surfaces.ts`, made by `tools/city/build-surfaces.mjs`): twenty photographs in two texture arrays, one for colour and one for relief and roughness. `Skins` gives a builder the layer and the real size of a surface by its name.
+- **One material** (`cityMaterial.ts`) for walls, roofs, roads and glass. Each corner carries a layer and a tint, so a block is one draw call whatever it is made of. It adds dirt in broad patches and streaks. Layers from 50 on are glass; there the tint holds the numbers of the room behind it.
+- **Rooms** (`rooms.ts`): what you see through a window is worked out per dot, furniture and all, from two numbers of its own. Homes have sofas, lamps, pictures and curtains; offices have desks, screens and light panels. How many are lit goes by the hour (`roomsAwake`).
+- **Styles** (`styles.ts`): one table per kind of house (`walkup`, `painted`, `prewar`, `stucco`, `modern`, `loft`, `shed`, `bank`) and per kind of tower (`glass`, `deco`, `grid`), and which district builds what. A new kind of house is a new row.
+- **Builders:** `Face` lets a builder work in metres along, up and out of one side of a house, whichever way it looks. `houseFront.ts` cuts windows into walls, `ironwork.ts` makes railings and fire escapes, `roofs.ts` what stands on a roof, `towerFront.ts` the towers, which step back as they rise.
+- **Heights:** `drawnStoreys` adds floors downtown on top of those the server knows. Nobody gets up there, so collisions, bullets and the server's cost stay as they were.
+- **Near and far:** `buildHouse(…, fine)` rolls the same dice for both, so a house has the same windows and the same rooms from afar, with a tenth of the triangles.
+
+A trap in the shader: three.js works a value out where it is first used. If that is inside one branch of a `select`, the other branches read zero. The material therefore adds up weighted parts.
 
 ## Streaming and LOD (Phase 8.4)
 `CityStreamer` (`CityRenderer.ts`, Proxy) draws only what the camera needs:
-- **Detail range:** 1,000 m, so in the end the whole city has its full geometry (55.6): a skyline has lit windows. It is about 1.1M triangles. `primeRange` (90 m) is what must be ready before the first frame.
-- **Impostors:** until its detail is built, a chunk shows an impostor, which is their ground and kerbs plus each building as a textured box with a roof (about 10 triangles, wall layer from the style's `massLayer`). Beyond the near shadow ranges only plain walls cast (`SHADOW_ONLY_LAYER`).
+- **Detail range:** 110 m in full detail; `primeRange` (90 m) is what must be ready before the first frame.
+- **Beyond it** a chunk shows its stand-in: the same houses, windows and rooms without frames, reveals and bars. All of them together are under 400,000 triangles, and they are built at the start. Only plain boxes cast shadows (`SHADOW_ONLY_LAYER`).
 - **Draw range:** 1,400 m, so the whole city is in view (54.5).
-- **Building detail:** a chunk's detail is built on demand, at most one per frame, and kept afterwards. `prime()` builds everything around the spawn before the first frame.
+- **Building detail:** a chunk's detail is built on demand, at most one per frame, and kept afterwards.
 
-A city without country round it (`outskirts: 0`) gets a ring of facade buildings 20 m deep just outside its wall, facing in (`planCityEdge`), and the wall boxes are hidden.
+A city without country round it (`outskirts: 0`) gets a ring of houses 20 m deep just outside its wall, facing in (`planCityEdge`), and the wall boxes are hidden.
 
 **Round the city (Phase 47, `world/outskirts/`):** `terrain.ts` makes the land as four meshes with vertex colours, its heights from the same `hillAt` the ground is driven on and its grid lined up with the road edges, so roads are part of it and nothing overlaps. `sea.ts` is one plane whose shine moves. `shapes.ts` has the pier, ramps, lane lines, fence and parasols; `planCountry.ts` places trees, lamps and benches, which are street props like those in the city. About a dozen draw calls and under 80,000 triangles in all. Measured live at 60 fps (a 2020+ Mac): 80–180 draw calls, 100,000–280,000 triangles.
 

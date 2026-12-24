@@ -87,7 +87,8 @@ export function hollowMap(size = HOLLOWS): Uint8Array {
 }
 
 let map: DataTexture | undefined;
-function hollows(): DataTexture {
+/** Soft uneven spots, 0 … 1, that repeat without a seam. */
+export function hollows(): DataTexture {
   if (map) return map;
   map = new DataTexture(hollowMap(), HOLLOWS, HOLLOWS, RedFormat);
   map.wrapS = map.wrapT = RepeatWrapping;
@@ -126,6 +127,7 @@ const rings = (p: Node<'vec2'>, shift: number): Node<'vec2'> => {
 export function letItRain<M extends MeshStandardNodeMaterial>(material: M, deep = 1): M {
   const colour = (material.colorNode ?? vec4(materialColor, 1)) as Node<'vec4'>;
   const rough = (material.roughnessNode ?? materialRoughness) as Node<'float'>;
+  const relief = (material.normalNode ?? normalView) as Node<'vec3'>;
   /** Wet (x), under water (y), and how the water is tipped (zw). */
   const water = Fn(() => {
     const out = vec4(0).toVar();
@@ -160,7 +162,7 @@ export function letItRain<M extends MeshStandardNodeMaterial>(material: M, deep 
   material.roughnessNode = mix(rough, mix(rough.mul(DAMP), float(0.03), water.y), water.x);
   // Water is level, whatever lies under it.
   material.normalNode = mix(
-    normalView,
+    relief,
     cameraViewMatrix.transformDirection(vec3(water.z, 1, water.w).normalize()),
     water.y,
   ).normalize();

@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { BANK_1, BANK_LAYOUTS, KERB_HEIGHT, mapById, type Rect } from '@heist/shared';
 import { parseKitManifest } from './kitManifest';
 import { subtractRects, wallNormal, type WallQuad } from './plan';
-import { CORNICE_HEIGHT } from './facades';
+import { houseTop, PARAPET } from './building/house';
+import { isTower } from './building/styles';
+import { SURFACES } from './building/surfaces';
 import { planCity } from './planCity';
 
 const city = mapById('city')?.city;
@@ -39,8 +41,7 @@ describe('wallNormal', () => {
       to,
       bottom: 0,
       top: 1,
-      layer: 'x',
-      tile: 1,
+      surface: 'paving',
     });
     expect(wallNormal(w({ x: 1, z: 0 }))).toEqual({ x: -0, z: 1 }); // walking east, faces south
     expect(wallNormal(w({ x: 0, z: 1 }))).toEqual({ x: -1, z: 0 }); // walking south, faces west
@@ -53,13 +54,10 @@ describe('planCity', () => {
     expect(planCity(city, BANK_LAYOUTS)).toEqual(plans);
   });
 
-  it('only uses pieces and layers the kit has', () => {
+  it('only uses pieces and surfaces there are', () => {
     for (const p of plans) {
-      for (const pl of p.placements) {
-        expect(kit.pieces[pl.piece], pl.piece).toBeDefined();
-        if (pl.interior) expect(kit.interiorLayers).toContain(pl.interior);
-      }
-      for (const q of [...p.ground, ...p.walls]) expect(kit.layers).toContain(q.layer);
+      for (const pl of p.placements) expect(kit.pieces[pl.piece], pl.piece).toBeDefined();
+      for (const q of [...p.ground, ...p.walls]) expect(SURFACES).toContain(q.surface);
     }
   });
 
@@ -69,14 +67,55 @@ describe('planCity', () => {
     expect(total).toBeCloseTo((2 * city.halfSize) ** 2, 3);
   });
 
-  it('gives every building a shadow outline up to its cornice, banks included', () => {
+  const houses = plans.flatMap((p) => p.houses);
+
+  it('builds a house on every shell and bank of the layout, and never a lower one', () => {
+    const shells = city.blocks.flatMap((b) => b.lots.flatMap((l) => l.buildings));
+    expect(houses).toHaveLength(shells.length + city.banks.length);
+    for (const s of shells) {
+      const h = houses.find((o) => o.rect.minX === s.rect.minX && o.rect.minZ === s.rect.minZ);
+      expect(h?.storeys).toBeGreaterThanOrEqual(s.storeys);
+    }
+  });
+
+  it('puts the skyscrapers downtown, and one of them above all others', () => {
+    const tall = plans.flatMap((p, i) =>
+      p.houses.filter((h) => h.storeys > 12).map(() => city.blocks[i]?.district),
+    );
+    expect(tall.length).toBeGreaterThan(8);
+    expect(new Set(tall)).toEqual(new Set(['downtown']));
+    const [first, second] = houses.map((h) => h.storeys).sort((a, b) => b - a);
+    expect(first).toBeGreaterThan(second ?? 0);
+  });
+
+  it('leaves the hospital and the banks as high as the server has them', () => {
+    const h = city.hospital.building;
+    const hospital = houses.find((o) => o.rect.minX === h.minX && o.rect.minZ === h.minZ);
+    const lot = city.blocks.flatMap((b) => b.lots).find((l) => l.use === 'hospital');
+    expect(hospital?.storeys).toBe(lot?.buildings[0]?.storeys);
+    for (const bank of houses.filter((o) => o.style === 'bank'))
+      expect(bank.storeys).toBeLessThan(9);
+  });
+
+  it('gives every building a shadow up to its parapet, and a tower one for each of its blocks', () => {
     for (const p of plans)
-      for (const m of p.masses)
-        expect(p.casters).toContainEqual({ rect: m.rect, height: m.height + CORNICE_HEIGHT });
-    // Bank 1 has a real interior, so no mass, but it still casts.
-    const casters = plans.flatMap((p) => p.casters);
-    const masses = plans.flatMap((p) => p.masses);
-    expect(casters.length).toBeGreaterThan(masses.length);
+      for (const h of p.houses) {
+        const own = p.casters.filter(
+          (c) =>
+            c.rect.minX >= h.rect.minX &&
+            c.rect.maxX <= h.rect.maxX &&
+            c.rect.minZ >= h.rect.minZ &&
+            c.rect.maxZ <= h.rect.maxZ,
+        );
+        expect(Math.max(...own.map((c) => c.height))).toBe(houseTop(h) + PARAPET);
+        if (!isTower(h.style)) expect(own).toHaveLength(1);
+      }
+  });
+
+  it('tells houses which stretches of their front are shops', () => {
+    const fronts = houses.flatMap((h) => h.sides.flatMap((s) => s.shops));
+    expect(fronts.length).toBeGreaterThan(100);
+    for (const s of fronts) expect(s.to - s.from).toBeCloseTo(5);
   });
 
   it('keeps every placement in or at the edge of its chunk', () => {
@@ -92,18 +131,11 @@ describe('planCity', () => {
   it('leaves Bank 1’s front door open', () => {
     const site = city.banks.find((b) => b.tier === 1);
     if (!site) throw new Error('no bank 1');
-    const front = site.z + site.depth / 2;
-    const doorX = site.x + BANK_1.entrance.x;
-    const inDoor = plans
-      .flatMap((p) => p.placements)
-      .filter(
-        (pl) =>
-          pl.y === 0 &&
-          pl.turn === 0 &&
-          Math.abs(pl.z - front) < 0.5 &&
-          Math.abs(pl.x - doorX) < BANK_1.entrance.width / 2 + 1,
-      );
-    expect(inDoor).toEqual([]);
+    const bank = houses.find((h) => h.rect.minX === site.x - site.width / 2 && h.style === 'bank');
+    const front = bank?.sides.find((s) => s.turn === 0);
+    const door = site.width / 2 + BANK_1.entrance.x;
+    expect(front?.gap?.from).toBeCloseTo(door - BANK_1.entrance.width / 2);
+    expect(front?.gap?.to).toBeCloseTo(door + BANK_1.entrance.width / 2);
   });
 
   it('marks the roads: centre lines and a crosswalk at each end of every segment', () => {
@@ -113,15 +145,5 @@ describe('planCity', () => {
     expect(decals.filter((d) => d.piece === 'Decal_DoubleYellow_Straight').length).toBeGreaterThan(
       segments * 5,
     );
-  });
-
-  it('keeps the whole city under the triangle budget the LOD pass works from', () => {
-    const tris = plans
-      .flatMap((p) => p.placements)
-      .reduce((a, pl) => a + (kit.pieces[pl.piece]?.tris ?? 0), 0);
-    // ≈ 35k per block on average (the taller banks of Phase 9 included); streaming and
-    // impostors (8.4) keep what is drawn under 400k. A jump past this means a facade bloated.
-    // Districts (30.1) added five landmark towers and steer facades to one family each.
-    expect(tris).toBeLessThan(1_150_000);
   });
 });

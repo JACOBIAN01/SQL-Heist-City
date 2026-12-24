@@ -118,7 +118,11 @@ export function createKitMaterials(
 }
 
 /** Lit windows glow at night: 0 (day) to 1 (night); how many are lit goes by the hour. */
-export function setNightGlow(materials: KitMaterials, night: number, hour: number): void {
+export function setNightGlow(
+  materials: Pick<KitMaterials, 'nightGlow' | 'awake'>,
+  night: number,
+  hour: number,
+): void {
   materials.awake.value = roomsAwake(hour);
   materials.nightGlow.value = Math.min(1, Math.max(0, night));
 }

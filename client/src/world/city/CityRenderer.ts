@@ -1,8 +1,10 @@
 import { DoubleSide, Group, Mesh, MeshBasicMaterial } from 'three';
 import type { BankLayout, CityLayout, Rect } from '@heist/shared';
 import { SHADOW_ONLY_LAYER } from '../../render/SunShadows';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
+import type { Skins } from './building/surfaces';
 import type { CityKit } from './CityKit';
-import { buildChunkGeometry, buildImpostorGeometry, buildShadowGeometry } from './chunkGeometry';
+import { buildBlockGeometry, buildPieces, buildShadowGeometry } from './chunkGeometry';
 import type { ChunkPlan } from './plan';
 import { planCity, planCityEdge } from './planCity';
 
@@ -13,16 +15,19 @@ export interface StreamSettings {
   readonly detailExit: number;
   /** Chunks this close are ready before the first frame; the rest follow, the nearest first. */
   readonly primeRange: number;
-  /** Beyond this nothing is drawn (the fog has hidden it; the camera's far plane is 220 m). */
+  /** Beyond this nothing is drawn. */
   readonly drawRange: number;
   /** Detailed chunks built per update: building one takes a few ms, so this caps a frame's hitch. */
   readonly buildsPerUpdate: number;
 }
 
-/** The whole city in detail: far houses are lit windows at night, and a skyline by day (55.6). */
+/**
+ * Two streets around you in full detail. Further off a house keeps its walls, its windows with their
+ * rooms and its roof (55.6, 58.2), and loses only what is smaller than a dot on the screen.
+ */
 export const DEFAULT_STREAM: StreamSettings = {
-  detailRange: 1000,
-  detailExit: 1000,
+  detailRange: 110,
+  detailExit: 130,
   primeRange: 90,
   drawRange: 1400,
   buildsPerUpdate: 1,
@@ -39,6 +44,13 @@ export interface StreamStats {
   readonly drawCalls: number;
 }
 
+/** What the city is made of: the kit's planters and markings, and the surfaces of its houses. */
+export interface CityParts {
+  readonly kit: CityKit;
+  readonly skins: Skins;
+  readonly material: MeshStandardNodeMaterial;
+}
+
 /** Distance (m) from (x, z) to the nearest point of a rect; 0 inside it. */
 export function distanceToRect(r: Rect, x: number, z: number): number {
   const dx = Math.max(r.minX - x, 0, x - r.maxX);
@@ -51,23 +63,36 @@ const SHADOW_BLOCK_MATERIAL = new MeshBasicMaterial({ side: DoubleSide });
 
 class StreamedChunk {
   readonly group = new Group();
-  detail: Group | undefined;
+  detail: Mesh | undefined;
+  /** The block as it looks from afar, with a tenth of the triangles. */
   readonly impostor: Mesh;
+  /** Meshes of kit pieces: planters, and paint on the road. */
+  pieces = 0;
   /** The buildings as plain boxes, seen only by the sun's shadow maps. */
   readonly shadow: Mesh;
   showingDetail = false;
 
   constructor(
     readonly plan: ChunkPlan,
-    kit: CityKit,
+    { kit, skins, material }: CityParts,
   ) {
     this.group.name = plan.id;
     this.group.userData.bounds = plan.bounds;
-    // Far away a chunk neither casts nor needs sharp shadows: the shadow map only covers ~45 m anyway.
-    this.impostor = new Mesh(buildImpostorGeometry(kit, plan).opaque, kit.materials.opaque);
+    this.impostor = new Mesh(buildBlockGeometry(skins, plan, false), material);
     this.impostor.name = `${plan.id}-impostor`;
     this.impostor.receiveShadow = true;
     this.group.add(this.impostor);
+    const { opaque, decal } = buildPieces(kit, plan);
+    for (const [geometry, look] of [
+      [opaque, kit.materials.opaque],
+      [decal, kit.materials.decal],
+    ] as const) {
+      if (!geometry) continue;
+      const pieces = new Mesh(geometry, look);
+      pieces.receiveShadow = true;
+      this.group.add(pieces);
+      this.pieces++;
+    }
     // Buildings cast from boxes, not from their facades: the shadow pass would otherwise draw
     // every detailed chunk a second time.
     this.shadow = new Mesh(buildShadowGeometry(plan), SHADOW_BLOCK_MATERIAL);
@@ -77,18 +102,10 @@ class StreamedChunk {
     this.group.add(this.shadow);
   }
 
-  build(kit: CityKit): void {
-    const geometry = buildChunkGeometry(kit, this.plan);
-    const detail = new Group();
+  build({ skins, material }: CityParts): void {
+    const detail = new Mesh(buildBlockGeometry(skins, this.plan, true), material);
     detail.name = `${this.plan.id}-detail`;
-    const body = new Mesh(geometry.opaque, kit.materials.opaque);
-    body.receiveShadow = true;
-    detail.add(body);
-    if (geometry.decal) {
-      const marks = new Mesh(geometry.decal, kit.materials.decal);
-      marks.receiveShadow = true;
-      detail.add(marks);
-    }
+    detail.receiveShadow = true;
     detail.visible = false;
     this.detail = detail;
     this.group.add(detail);
@@ -96,24 +113,24 @@ class StreamedChunk {
 }
 
 /**
- * Draws the city around the camera: near chunks in full kit detail, those not
- * built yet as cheap boxes. Detail is built on demand, a
- * chunk at a time, so walking across the city never stalls a frame for long.
+ * Draws the city around the camera: near chunks in full detail, the rest as stand-ins that look the
+ * same from there. Detail is built on demand, a chunk at a time, so walking across the city never
+ * stalls a frame for long.
  * Pattern: Proxy (the impostor stands in for a chunk's real geometry until it
- * is needed and built) — Why: the whole city in detail is ~0.9M triangles:
- * the game starts with the streets around you and builds the rest while you play.
+ * is needed and built) — Why: the whole city in detail is several million triangles, most of them
+ * smaller than a dot on the screen.
  */
 export class CityStreamer {
   readonly root = new Group();
   private readonly chunks: StreamedChunk[];
 
   constructor(
-    private readonly kit: CityKit,
+    private readonly parts: CityParts,
     plans: readonly ChunkPlan[],
     private readonly settings: StreamSettings = DEFAULT_STREAM,
   ) {
     this.root.name = 'city-art';
-    this.chunks = plans.map((p) => new StreamedChunk(p, kit));
+    this.chunks = plans.map((p) => new StreamedChunk(p, parts));
     for (const c of this.chunks) this.root.add(c.group);
   }
 
@@ -121,7 +138,7 @@ export class CityStreamer {
   prime(x: number, z: number): void {
     for (const c of this.chunks)
       if (!c.detail && distanceToRect(c.plan.bounds, x, z) < this.settings.primeRange)
-        c.build(this.kit);
+        c.build(this.parts);
     this.update(x, z);
   }
 
@@ -140,7 +157,7 @@ export class CityStreamer {
       c.impostor.visible = !c.showingDetail;
     }
     queue.sort((a, b) => a.d - b.d);
-    for (const { chunk } of queue.slice(0, this.settings.buildsPerUpdate)) chunk.build(this.kit);
+    for (const { chunk } of queue.slice(0, this.settings.buildsPerUpdate)) chunk.build(this.parts);
   }
 
   get stats(): StreamStats {
@@ -154,10 +171,10 @@ export class CityStreamer {
       if (!c.group.visible) hidden++;
       else if (c.showingDetail) {
         detailed++;
-        drawCalls += c.detail?.children.length ?? 0;
+        drawCalls += 1 + c.pieces;
       } else {
         impostors++;
-        drawCalls++;
+        drawCalls += 1 + c.pieces;
       }
     }
     return { chunks: this.chunks.length, detailed, impostors, hidden, built, drawCalls };
@@ -166,10 +183,10 @@ export class CityStreamer {
 
 /** The streamed art for a city: its blocks plus the ring of buildings outside the wall. */
 export function createCityArt(
-  kit: CityKit,
+  parts: CityParts,
   city: CityLayout,
   bankLayouts: ReadonlyMap<number, BankLayout>,
   settings: StreamSettings = DEFAULT_STREAM,
 ): CityStreamer {
-  return new CityStreamer(kit, [...planCity(city, bankLayouts), ...planCityEdge(city)], settings);
+  return new CityStreamer(parts, [...planCity(city, bankLayouts), ...planCityEdge(city)], settings);
 }

@@ -9,9 +9,10 @@ import {
   Vector3,
 } from 'three';
 import { CityKit, piecesFromScene } from './CityKit';
+import { testSkins } from './building/testSkins';
 import {
-  buildChunkGeometry,
-  buildImpostorGeometry,
+  buildBlockGeometry,
+  buildPieces,
   buildShadowGeometry,
   SHADOW_INSET,
 } from './chunkGeometry';
@@ -55,7 +56,7 @@ const plan = (over: Partial<ChunkPlan>): ChunkPlan => ({
   placements: [],
   ground: [],
   walls: [],
-  masses: [],
+  houses: [],
   casters: [],
   ...over,
 });
@@ -74,14 +75,12 @@ function faceNormal(g: BufferGeometry, t: number): Vector3 {
   return b.sub(a).cross(c.sub(a)).normalize();
 }
 
-describe('buildChunkGeometry', () => {
+describe('buildPieces', () => {
   const kit = tinyKit();
 
   it('moves and turns pieces into place, normals with them', () => {
-    const g = buildChunkGeometry(
-      kit,
-      plan({ placements: [{ piece: 'P', x: 5, y: 3, z: 2, turn: 1 }] }),
-    );
+    const g = buildPieces(kit, plan({ placements: [{ piece: 'P', x: 5, y: 3, z: 2, turn: 1 }] }));
+    if (!g.opaque) throw new Error('nothing built');
     // Turn 1 faces the piece east: its local +x runs north (−z), its normal points +x.
     expect(vec(g.opaque, 'position', 1).toArray()).toEqual([5, 3, 1]);
     expect(
@@ -89,79 +88,34 @@ describe('buildChunkGeometry', () => {
         .toArray()
         .map((v) => Math.round(v)),
     ).toEqual([1, 0, 0]);
-    expect(g.triangles).toBe(2); // the piece's triangle and its decal's
     expect(g.decal).toBeDefined();
   });
 
-  it('swaps the window’s fake interior for the one the plan chose, and nothing else', () => {
-    const g = buildChunkGeometry(
-      kit,
-      plan({ placements: [{ piece: 'P', x: 0, y: 0, z: 0, turn: 0, interior: 'interior2' }] }),
-    );
-    expect(Array.from(g.opaque.getAttribute('_layer').array)).toEqual([2, 2, 0]);
+  it('builds nothing for a chunk without pieces', () => {
+    expect(buildPieces(kit, plan({}))).toEqual({});
   });
+});
 
-  it('builds ground facing up and walls facing their normal, with world-space UVs', () => {
-    const g = buildChunkGeometry(
-      kit,
+describe('buildBlockGeometry', () => {
+  it('builds ground facing up and kerbs facing their normal, with world-space UVs', () => {
+    const skins = testSkins();
+    const g = buildBlockGeometry(
+      skins,
       plan({
-        ground: [
-          { rect: { minX: 0, maxX: 6, minZ: 0, maxZ: 3 }, y: 0.15, layer: 'concrete', tile: 3 },
-        ],
+        ground: [{ rect: { minX: 0, maxX: 6, minZ: 0, maxZ: 3 }, y: 0.15, surface: 'paving' }],
         walls: [
-          {
-            from: { x: 0, z: 0 },
-            to: { x: 4, z: 0 },
-            bottom: 0,
-            top: 0.15,
-            layer: 'concrete',
-            tile: 3,
-          },
+          { from: { x: 0, z: 0 }, to: { x: 4, z: 0 }, bottom: 0, top: 0.15, surface: 'paving' },
         ],
       }),
-    ).opaque;
+      false,
+    );
     expect(faceNormal(g, 0).y).toBeCloseTo(1);
     expect(faceNormal(g, 1).y).toBeCloseTo(1);
     expect(faceNormal(g, 2).z).toBeCloseTo(1); // walking east, the kerb faces south
     expect(vec(g, 'normal', 4).z).toBeCloseTo(1);
-    expect(vec(g, 'uv', 2).x).toBeCloseTo(2); // 6 m over 3 m tiles
-    expect(Array.from(g.getAttribute('_layer').array).every((l) => l === 3)).toBe(true);
-  });
-});
-
-describe('buildImpostorGeometry', () => {
-  const kit = tinyKit();
-
-  it('draws a building as a closed box facing outward, skipping its facades', () => {
-    const g = buildImpostorGeometry(
-      kit,
-      plan({
-        placements: [{ piece: 'P', x: 0, y: 0, z: 0, turn: 0 }],
-        masses: [{ rect: { minX: 0, maxX: 4, minZ: 0, maxZ: 6 }, height: 9, layer: 'concrete' }],
-      }),
-    );
-    expect(g.triangles).toBe(10); // four walls and a roof; the facade piece is not drawn
-    expect(g.decal).toBeUndefined();
-    const centre = new Vector3(2, 4.5, 3);
-    for (let t = 0; t < 10; t++) {
-      const idx = g.opaque.getIndex();
-      const a = vec(g.opaque, 'position', idx?.getX(t * 3) ?? 0);
-      // Every face points away from the box's centre.
-      expect(faceNormal(g.opaque, t).dot(a.sub(centre))).toBeGreaterThan(0);
-    }
-  });
-
-  it('keeps street-level ground and kerbs but drops roofs (the box has its own)', () => {
-    const g = buildImpostorGeometry(
-      kit,
-      plan({
-        ground: [
-          { rect: { minX: 0, maxX: 6, minZ: 0, maxZ: 3 }, y: 0, layer: 'asphalt', tile: 3 },
-          { rect: { minX: 0, maxX: 6, minZ: 0, maxZ: 3 }, y: 12, layer: 'asphalt', tile: 3 },
-        ],
-      }),
-    );
-    expect(g.triangles).toBe(2);
+    const { layer, tile } = skins.skin('paving');
+    expect(vec(g, 'uv', 2).x).toBeCloseTo(6 / tile);
+    expect(Array.from(g.getAttribute('_layer').array).every((l) => l === layer)).toBe(true);
   });
 });
 

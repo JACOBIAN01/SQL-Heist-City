@@ -192,8 +192,7 @@ import { buildBankShells, insideDressedBank } from './world/bank/BankShellArt';
 import { createBankMaterials } from './world/bank/bankMaterials';
 import { VaultArt } from './world/bank/VaultArt';
 import { loadInteriorKit, type InteriorKit } from './world/bank/InteriorKit';
-import { loadCityKit, type CityKit } from './world/city/CityKit';
-import { setNightGlow } from './world/city/kitMaterials';
+import { loadCity, type LoadedCity } from './world/city/loadCity';
 import { skyAt } from './render/dayNight';
 import { Outskirts } from './world/outskirts/Outskirts';
 import { createCityArt, type CityStreamer } from './world/city/CityRenderer';
@@ -349,10 +348,10 @@ window.addEventListener('resize', resize);
 
 const spawn = MAP.spawns[0] ?? { x: 0, z: 0, yaw: 0 };
 const player = new LocalPlayer(MAP, DEFAULT_MOVEMENT_SETTINGS, spawn);
-// A generated city is drawn with kit pieces once they arrive (near blocks in detail, the rest as
-// impostors); until then, or if they fail to load, as boxes.
+// A generated city is drawn once its surfaces arrive (near blocks in detail, the rest as
+// stand-ins); until then, or if they fail to load, as boxes.
 let cityArt: CityStreamer | undefined;
-let cityKit: CityKit | undefined;
+let cityParts: LoadedCity | undefined;
 const city = MAP.city;
 /** The country round the city: hills, the highway, the sea (Phase 47). */
 const outskirts = city?.outskirts && new Outskirts(city, city.outskirts);
@@ -361,14 +360,14 @@ if (outskirts) {
   scene.add(outskirts.root);
 }
 if (city)
-  loadCityKit()
-    .then((kit) => {
-      cityKit = kit;
-      cityArt = createCityArt(kit, city, BANK_LAYOUTS);
+  loadCity()
+    .then((parts) => {
+      cityParts = parts;
+      cityArt = createCityArt(parts, city, BANK_LAYOUTS);
       cityArt.prime(player.body.x, player.body.z);
       scene.add(cityArt.root);
       hideKitCovered(mapObject);
-      setNightGlow(kit.materials, lighting.state.night, lighting.state.hour);
+      parts.setNight(lighting.state.night, lighting.state.hour);
     })
     .catch((error: unknown) => console.warn('city kit unavailable, drawing boxes', error));
 // Bank furniture, drawn with the interior kit once it arrives (solid pieces collide either way;
@@ -1579,7 +1578,7 @@ renderer.setAnimationLoop((now) => {
   if (Math.abs(hour - lighting.state.hour) > SKY_STEP_HOURS) {
     lighting.apply(skyAt(hour));
     postFx.setNight(lighting.state.night);
-    if (cityKit) setNightGlow(cityKit.materials, lighting.state.night, hour);
+    cityParts?.setNight(lighting.state.night, hour);
     streetLife?.props.setNight(lighting.state.night, lighting.state.hour);
     outskirts?.setNight(lighting.state.night);
     if (interiorKit) interiorKit.nightGlow.value = lighting.state.night;

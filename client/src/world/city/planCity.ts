@@ -9,20 +9,17 @@ import {
   type Rect,
   type Rng,
 } from '@heist/shared';
-import {
-  CORNICE_HEIGHT,
-  FACADE_STYLES,
-  placeFacade,
-  STYLE_IDS,
-  type FacadeBuilding,
-  type FacadeSide,
-} from './facades';
+import { PARAPET, houseTop, type HousePlan, type HouseSide } from './building/house';
+import { drawnStoreys, isTower, pickStyle, type StyleId } from './building/styles';
+import { tiersOf } from './building/towerFront';
+import { sideOf } from './building/Face';
+import { planStreet, type Shopfront } from '../street/planStreet';
 import {
   subtractRects,
+  turnAlong,
+  type Caster,
   type ChunkPlan,
   type GroundQuad,
-  type Caster,
-  type Mass,
   type Placement,
   type Turn,
   type WallQuad,
@@ -37,19 +34,20 @@ const CROSSWALK_DEPTH = 4.67;
 const CENTRE_LINE = 'Decal_DoubleYellow_Straight';
 const CENTRE_LINE_LENGTH = 6;
 
-/** Ground textures: layer and metres per repeat. */
-const ASPHALT = { layer: 'asphalt', tile: 6 };
-const PAVING = { layer: 'concrete', tile: 3 };
-const PLAZA = { layer: 'marble', tile: 4 };
-const ROOF = { layer: 'asphalt', tile: 4 };
+/** What the ground is made of. */
+const ASPHALT = { surface: 'asphaltFine' } as const;
+const PAVING = { surface: 'paving' } as const;
+const PLAZA = { surface: 'pavers' } as const;
+const KERB = { surface: 'granite' } as const;
 
 interface ArtBuilding {
   readonly rect: Rect;
   readonly storeys: number;
   /** Bank 1 and the like: a real interior whose collider walls stick out of the footprint. */
   readonly outset?: number;
-  readonly door?: { readonly from: number; readonly to: number };
-  readonly style?: keyof typeof FACADE_STYLES;
+  readonly door?: HouseSide['gap'];
+  readonly style?: StyleId;
+  readonly landmark?: string;
   /** False when something else draws the roof (a bank's collider roof slab). */
   readonly roof: boolean;
 }
@@ -64,8 +62,9 @@ export function planCity(
   bankLayouts: ReadonlyMap<number, BankLayout>,
 ): ChunkPlan[] {
   const rng = new SeededRng(`city-art:${city.settings.seed}`);
+  const { shops } = planStreet(city);
   return city.blocks.map((block) =>
-    planChunk(city, block, bankLayouts, rng.fork(`${block.ix},${block.iz}`)),
+    planChunk(city, block, bankLayouts, rng.fork(`${block.ix},${block.iz}`), shops),
   );
 }
 
@@ -74,6 +73,8 @@ export function planChunk(
   block: CityBlock,
   bankLayouts: ReadonlyMap<number, BankLayout>,
   rng: Rng,
+  /** The shop fronts of the city: no doors or windows are built behind them. */
+  shops: readonly Shopfront[] = [],
 ): ChunkPlan {
   const s = city.settings;
   const n = s.blocks;
@@ -89,8 +90,7 @@ export function planChunk(
   const placements: Placement[] = [];
   const ground: GroundQuad[] = [];
   const walls: WallQuad[] = [];
-  const masses: Mass[] = [];
-  const casters: Caster[] = [];
+  const houses: HousePlan[] = [];
 
   // Asphalt around the block, the sidewalk ring (top and kerb faces), paving or plaza inside.
   for (const r of subtractRects(bounds, [block.outer])) ground.push({ rect: r, y: 0, ...ASPHALT });
@@ -136,41 +136,39 @@ export function planChunk(
             door: {
               from: site.width / 2 + layout.entrance.x - layout.entrance.width / 2,
               to: site.width / 2 + layout.entrance.x + layout.entrance.width / 2,
+              height: layout.entrance.height,
             },
-            style: 'trim',
+            style: 'bank',
             roof: false,
           }
-        : { rect, storeys: CLOSED_BANK_STOREYS, style: 'trim', roof: true },
+        : { rect, storeys: CLOSED_BANK_STOREYS, style: 'bank', roof: true },
     );
   }
 
-  for (const b of buildings) {
-    // A district favours some families of facade; the draw is taken either way, so the rest of the plan does not shift.
-    const families = city.districts.find((d) => d.id === block.district)?.facades;
-    const drawn = rng.pick(STYLE_IDS) as keyof typeof FACADE_STYLES;
-    const picked =
-      families && families.length > 0
-        ? (families[STYLE_IDS.indexOf(drawn) % families.length] as keyof typeof FACADE_STYLES)
-        : drawn;
-    const style = FACADE_STYLES[b.style ?? picked];
-    const facade: FacadeBuilding = {
+  // How high each is drawn comes first: a wall is left out where a neighbour hides it.
+  const middle = (n - 1) / 2;
+  const fromMiddle = Math.hypot(block.ix - middle, block.iz - middle);
+  const drawn = buildings.map((b, i) => {
+    const dice = rng.fork(`height-${i}`);
+    const low = b.style !== undefined || inHospital(city, b.rect);
+    const storeys = low
+      ? b.storeys
+      : drawnStoreys(b.storeys, block.district, fromMiddle, b.landmark !== undefined, dice);
+    return { ...b, storeys };
+  });
+  drawn.forEach((b, i) => {
+    houses.push({
       rect: b.rect,
       storeys: b.storeys,
       storeyHeight: s.storeyHeight,
-      style,
+      style: b.style ?? pickStyle(block.district, b.storeys, rng.fork(`style-${i}`)),
+      seed: `${s.seed}:${block.ix},${block.iz}:${i}`,
+      sides: ([0, 1, 2, 3] as Turn[]).map((turn) => sideFor(b, turn, block, drawn, shops)),
+      roof: b.roof,
       ...(b.outset ? { outset: b.outset } : {}),
-      sides: ([0, 1, 2, 3] as Turn[]).map((turn) => sideFor(b, turn, block, buildings)),
-    };
-    placements.push(...placeFacade(facade, rng));
-    casters.push({ rect: b.rect, height: b.storeys * s.storeyHeight + CORNICE_HEIGHT });
-    if (b.roof) {
-      const top = b.storeys * s.storeyHeight;
-      ground.push({ rect: b.rect, y: top, ...ROOF });
-      placements.push(...roofClutter(b.rect, top, rng));
-      // A bank with a real interior keeps its collider boxes on screen, so it needs no mass.
-      masses.push({ rect: b.rect, height: top, layer: style.massLayer });
-    }
-  }
+      ...(b.landmark ? { landmark: b.landmark } : {}),
+    });
+  });
 
   // A few planters on plazas, keeping the middle clear.
   for (const lot of block.lots.filter((l) => l.use === 'plaza'))
@@ -184,10 +182,24 @@ export function planChunk(
     placements,
     ground,
     walls,
-    masses,
-    casters,
+    houses,
+    casters: houses.flatMap(castersOf),
   };
 }
+
+/** The sun sees a house as a box, and a tower as the blocks it is made of. */
+function castersOf(house: HousePlan): Caster[] {
+  if (!isTower(house.style)) return [{ rect: house.rect, height: houseTop(house) + PARAPET }];
+  return tiersOf(house).map((t) => ({
+    rect: t.rect,
+    height: t.to * house.storeyHeight + PARAPET,
+  }));
+}
+
+const inHospital = (city: CityLayout, r: Rect): boolean => {
+  const h = city.hospital.building;
+  return r.minX === h.minX && r.minZ === h.minZ;
+};
 
 /** How deep the ring of buildings outside the city wall is, m. */
 export const EDGE_DEPTH = 20;
@@ -218,40 +230,30 @@ export function planCityEdge(city: CityLayout): ChunkPlan[] {
     const end = side.name === 'n' || side.name === 's' ? h + d : h;
     for (let from = start; from < end; from += s.blockPitch) {
       const to = Math.min(end, from + s.blockPitch);
-      const placements: Placement[] = [];
-      const ground: GroundQuad[] = [];
-      const masses: Mass[] = [];
+      const houses: HousePlan[] = [];
       for (let a = from; a < to;) {
         const width = Math.min(to - a, 2 * rng.int(5, 12));
         const depth = 2 * rng.int(7, d / 2);
         const storeys = rng.int(3, s.maxStoreys + 2);
-        const rect = side.rect(a, a + width, depth);
-        const style = FACADE_STYLES[rng.pick(STYLE_IDS)];
-        placements.push(
-          ...placeFacade(
-            {
-              rect,
-              storeys,
-              storeyHeight: s.storeyHeight,
-              style,
-              sides: [{ turn: side.turn, street: true, hiddenStoreys: 0 }],
-            },
-            rng,
-          ),
-        );
-        const top = storeys * s.storeyHeight;
-        ground.push({ rect, y: top, ...ROOF });
-        masses.push({ rect, height: top, layer: style.massLayer });
+        houses.push({
+          rect: side.rect(a, a + width, depth),
+          storeys,
+          storeyHeight: s.storeyHeight,
+          style: pickStyle('old-town', Math.min(storeys, 8), rng),
+          seed: `${s.seed}:edge:${side.name}:${a}`,
+          sides: [{ turn: side.turn, street: true, hiddenStoreys: 0, shops: [] }],
+          roof: true,
+        });
         a += width;
       }
       plans.push({
         id: `outskirts-${side.name}-${Math.round(from)}`,
         bounds: side.rect(from, to, d),
-        placements,
-        ground,
+        placements: [],
+        ground: [],
         walls: [],
-        masses,
-        casters: masses.map(({ rect, height }) => ({ rect, height: height + CORNICE_HEIGHT })),
+        houses,
+        casters: houses.flatMap(castersOf),
       });
     }
   }
@@ -264,7 +266,8 @@ function sideFor(
   turn: Turn,
   block: CityBlock,
   all: readonly ArtBuilding[],
-): FacadeSide {
+  shops: readonly Shopfront[],
+): HouseSide {
   const r = b.rect;
   const i = block.inner;
   const street =
@@ -286,8 +289,22 @@ function sideFor(
     turn,
     street,
     hiddenStoreys: hidden,
+    shops: street ? shopsOn(r, turn, shops) : [],
     ...(turn === 0 && b.door ? { gap: b.door } : {}),
   };
+}
+
+/** The stretches of one side of a house that shop fronts stand before. */
+function shopsOn(r: Rect, turn: Turn, shops: readonly Shopfront[]): HouseSide['shops'] {
+  const { x, z, length } = sideOf(r, turn);
+  const along = turnAlong(turn);
+  return shops.flatMap((shop) => {
+    const [dx, dz] = [shop.x - x, shop.z - z];
+    const at = dx * along.x + dz * along.z;
+    const off = Math.abs(dx * along.z - dz * along.x);
+    if (off > 0.01 || at < 0 || at > length) return [];
+    return [{ from: at - shop.width / 2, to: at + shop.width / 2 }];
+  });
 }
 
 /** Kerb faces around a rect: facing out toward the street, or in toward the lots. */
@@ -302,7 +319,7 @@ function ringFaces(r: Rect, facing: 'out' | 'in'): WallQuad[] {
   return corners.map((from, k) => {
     const to = corners[(k + 1) % 4] as { x: number; z: number };
     const [a, b] = facing === 'out' ? [to, from] : [from, to];
-    return { from: a, to: b, bottom: 0, top: KERB_HEIGHT, ...PAVING };
+    return { from: a, to: b, bottom: 0, top: KERB_HEIGHT, ...KERB };
   });
 }
 
@@ -347,18 +364,6 @@ function centreLine(
     ...at(start + k * CENTRE_LINE_LENGTH),
     y,
     turn,
-  }));
-}
-
-/** An air-conditioning unit or two on a roof, away from the edges. */
-function roofClutter(r: Rect, top: number, rng: Rng): Placement[] {
-  const count = rng.int(0, 2);
-  return Array.from({ length: count }, () => ({
-    piece: 'Prop_ACUnit',
-    x: r.minX + 2 + rng.next() * Math.max(0, r.maxX - r.minX - 4),
-    y: top,
-    z: r.minZ + 2 + rng.next() * Math.max(0, r.maxZ - r.minZ - 4),
-    turn: rng.int(0, 3) as Turn,
   }));
 }
 

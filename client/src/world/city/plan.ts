@@ -1,4 +1,6 @@
 import type { Rect } from '@heist/shared';
+import type { HousePlan } from './building/house';
+import type { Surface } from './building/surfaces';
 
 /**
  * What a chunk of city art is made of, before any geometry exists. Pure data,
@@ -14,17 +16,13 @@ export interface Placement {
   readonly y: number;
   readonly z: number;
   readonly turn: Turn;
-  /** Texture layer replacing the window's default fake interior. */
-  readonly interior?: string;
 }
 
-/** A horizontal surface facing up (road, sidewalk top, lot paving, roof). UVs are world-space. */
+/** A horizontal surface facing up (road, sidewalk top, lot paving). UVs are world-space. */
 export interface GroundQuad {
   readonly rect: Rect;
   readonly y: number;
-  readonly layer: string;
-  /** Metres per texture repeat. */
-  readonly tile: number;
+  readonly surface: Surface;
 }
 
 /** A vertical quad from `from` to `to`; it faces to the right of that direction (see wallNormal). */
@@ -33,22 +31,13 @@ export interface WallQuad {
   readonly to: { readonly x: number; readonly z: number };
   readonly bottom: number;
   readonly top: number;
-  readonly layer: string;
-  readonly tile: number;
+  readonly surface: Surface;
 }
 
-/** A building as a plain textured box: what a far chunk (impostor) draws instead of its facades. */
-export interface Mass {
-  readonly rect: Rect;
-  readonly height: number;
-  /** Wall texture; the roof uses the roof layer. */
-  readonly layer: string;
-}
-
-/** A building's outline for the sun's shadow map: every building, including banks drawn without a mass. */
+/** The outline of a building, or of one block of a tower, for the sun's shadow map. */
 export interface Caster {
   readonly rect: Rect;
-  /** Up to the top of the cornice. */
+  /** Up to the top of its parapet. */
   readonly height: number;
 }
 
@@ -59,7 +48,7 @@ export interface ChunkPlan {
   readonly placements: readonly Placement[];
   readonly ground: readonly GroundQuad[];
   readonly walls: readonly WallQuad[];
-  readonly masses: readonly Mass[];
+  readonly houses: readonly HousePlan[];
   readonly casters: readonly Caster[];
 }
 

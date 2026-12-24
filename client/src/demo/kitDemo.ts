@@ -4,10 +4,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { visibility } from '../render/haze';
 import { addLighting } from '../render/lighting';
 import { skyAt } from '../render/dayNight';
-import { setNightGlow } from '../world/city/kitMaterials';
 import { computeViewport } from '../render/viewport';
 import { BANK_LAYOUTS, mapById } from '@heist/shared';
-import { loadCityKit } from '../world/city/CityKit';
+import { loadCity } from '../world/city/loadCity';
 import { createCityArt, DEFAULT_STREAM } from '../world/city/CityRenderer';
 import { layoutPreview } from '../world/city/kitPreview';
 import { loadInteriorKit } from '../world/bank/InteriorKit';
@@ -29,10 +28,11 @@ lighting.apply(skyAt(Number(params.get('hour') ?? 11)));
 // ?set=interior shows the bank furniture instead (?piece=Name for one of them).
 const interiorSet = params.get('set') === 'interior';
 const furniture = interiorSet ? await loadInteriorKit() : undefined;
-const kit = await loadCityKit().catch((error: unknown) => {
+const parts = await loadCity().catch((error: unknown) => {
   if (info) info.textContent = `Kit failed to load: ${String(error)}`;
   throw error;
 });
+const { kit } = parts;
 const only = params.get('piece');
 const ids = only ? [only] : kit.pieceIds;
 const block = params.get('block');
@@ -44,9 +44,11 @@ let root;
 if (cityLayout) {
   // ?lod shows the city as the game streams it from the centre; otherwise everything in detail.
   const lod = params.has('lod');
-  const art = createCityArt(kit, cityLayout, BANK_LAYOUTS, {
+  const art = createCityArt(parts, cityLayout, BANK_LAYOUTS, {
     ...DEFAULT_STREAM,
-    ...(lod ? {} : { detailRange: Infinity, detailExit: Infinity, drawRange: Infinity }),
+    ...(lod
+      ? {}
+      : { detailRange: Infinity, detailExit: Infinity, primeRange: Infinity, drawRange: Infinity }),
   });
   art.prime(0, 0);
   root = art.root;
@@ -70,7 +72,7 @@ if (cityLayout) {
   summary = `${ids.length} pieces · ${ids.reduce((sum, id) => sum + kit.info(id).tris, 0)} triangles`;
 }
 scene.add(root);
-setNightGlow(kit.materials, lighting.state.night, lighting.state.hour);
+parts.setNight(lighting.state.night, lighting.state.hour);
 // An overview is framed from hundreds of metres away: through the game's haze it would look pale.
 if (cityLayout && !block) visibility.value = 1e6;
 

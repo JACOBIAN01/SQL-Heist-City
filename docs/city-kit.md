@@ -1,5 +1,7 @@
 # City kit (Quaternius Downtown City MegaKit)
 
+> Since Phase 58 houses, roofs and roads are built from photographed surfaces (frontend.md, "Buildings"). Of this kit the game still uses the road markings and the planters.
+
 The city, banks and streets are built from the free **Downtown City MegaKit [Standard]** by Quaternius (CC0, itch.io: `quaternius.itch.io/downtown-city-megakit`). This page records what the kit contains, what it does *not* contain, and the design rules that follow, so Phases 6–9 are planned around it. Facts below were measured on the downloaded kit (153 glTF pieces).
 
 ## What is in the kit
