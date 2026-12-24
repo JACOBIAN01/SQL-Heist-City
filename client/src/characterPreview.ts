@@ -21,8 +21,8 @@ import {
 } from './entities/characterAssets';
 import { thresholdsFor, type MotionState } from './entities/animation';
 import { createGun } from './entities/GunModel';
-import { motorbikeTemplate } from './vehicles/motorbike';
-import { ON_THE_BAR, ON_THE_DRIVER } from './vehicles/RemoteVehicles';
+import { loadCarAssets } from './vehicles/carAssets';
+import { DRIVER_BACK, SEAT_HEIGHT, ON_THE_BAR, ON_THE_DRIVER } from './vehicles/RemoteVehicles';
 
 // Development page: everybody you can be, seen from the front, wearing the look in the address.
 // ?pose=strafe|back|run|lean|dead|punch|down shows how they move; &gun puts a rifle up.
@@ -125,19 +125,17 @@ const pose = params.get('pose') ?? '';
 const still: MotionState = POSES[pose] ?? { ...ground, speed: 0 };
 const gunUp = params.has('gun');
 if (gunUp) for (const rig of rigs) rig.holdItem(createGun('rifle'));
-if (pose === 'ride')
+if (pose === 'ride') {
+  const cars = await loadCarAssets();
   for (const rig of rigs) {
     // As RemoteVehicles.riders seats them: a little behind the middle of the bike, feet off the road.
-    const bike = motorbikeTemplate();
-    bike.position.set(0, -0.28, -0.2);
-    // The game paints it; here the colours baked into it will do.
-    bike.traverse((n) => {
-      if ((n as Mesh).isMesh) (n as Mesh).material = new MeshBasicMaterial({ vertexColors: true });
-    });
+    const bike = cars.create('Motorbike').object;
+    bike.position.set(0, -SEAT_HEIGHT, -DRIVER_BACK);
     rig.object.add(bike);
-    rig.object.position.y = 0.28;
+    rig.object.position.y = SEAT_HEIGHT;
     rig.ride?.(params.has('behind') ? ON_THE_DRIVER : ON_THE_BAR);
   }
+}
 if (pose === 'dead') for (const rig of rigs) rig.collapse?.();
 if (pose === 'punch' && !params.has('at'))
   setInterval(() => rigs.forEach((rig) => rig.punch?.()), 600);

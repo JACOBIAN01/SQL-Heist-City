@@ -147,7 +147,7 @@ import {
 } from './tutorial/TutorialGuide';
 import { feedText } from './heist/feedText';
 import { MinimapView } from './ui/minimap/MinimapView';
-import { loadCarAssets, type CarAssets } from './vehicles/carAssets';
+import { loadCarAssets } from './vehicles/carAssets';
 import { CarEffects } from './vehicles/CarEffects';
 import { CHASE_RIG, ChaseCamera } from './vehicles/ChaseCamera';
 import { OwnCar } from './vehicles/OwnCar';
@@ -450,8 +450,8 @@ const createRig: CharacterFactory = players
 const remotes = new RemotePlayers(scene, createRig);
 // Cars: the server owns them; this draws them, and predicts the one you drive.
 const liveWorld = new LiveWorld();
-const carLights = new CarLights(liveWorld.vehicles);
 const vehicles = new RemoteVehicles(scene, liveWorld.vehicles);
+const carLights = new CarLights(liveWorld.vehicles, (id) => vehicles.braking(id));
 player.cars = vehicles.footprints();
 const myCar = new OwnCar(
   vehicles,
@@ -460,22 +460,14 @@ const myCar = new OwnCar(
   () => client.playerId,
   (lost) => cameraFeel.jolt(lost / CRASH_JOLT),
 );
-let carAssets: CarAssets | undefined;
 // A driver's car wears their paint, for everyone to see.
-vehicles.paintOf = (driver) => {
-  const paint = (driver === client.playerId ? looksTable[String(driver)] : remotes.lookOf(driver))
-    ?.paint;
-  return paint === undefined ? undefined : carAssets?.painted(paint);
-};
+vehicles.paintOf = (driver) =>
+  (driver === client.playerId ? looksTable[String(driver)] : remotes.lookOf(driver))?.paint;
 const driverIds = new Set<number>();
 const riders = new Map<number, RiderPose>();
 if (MAP.parkedCars?.length)
   loadCarAssets()
-    .then((cars) => {
-      carAssets = cars;
-      cars.nightGlow.value = lighting.state.night;
-      vehicles.setAssets(cars);
-    })
+    .then((cars) => vehicles.setAssets(cars))
     .catch((error: unknown) => console.warn('car models unavailable', error));
 const serverClock = new SnapshotClock();
 const hud = new Hud(
@@ -513,6 +505,7 @@ const police = new PoliceScene(scene, i18n, {
   rotor: (at) => audio.rotor(at),
 });
 document.body.append(police.stars.root, police.arrest.root);
+vehicles.leftLit = (id) => police.lights.leftLit(id);
 const collectionView = new CollectionView(i18n);
 document.body.append(collectionView.panel);
 const actsView = new ActsView(i18n);
@@ -1584,7 +1577,6 @@ renderer.setAnimationLoop((now) => {
     lighting.apply(skyAt(hour));
     postFx.setNight(lighting.state.night);
     if (cityKit) setNightGlow(cityKit.materials, lighting.state.night, hour);
-    if (carAssets) carAssets.nightGlow.value = lighting.state.night;
     streetLife?.props.setNight(lighting.state.night, lighting.state.hour);
     outskirts?.setNight(lighting.state.night);
     if (interiorKit) interiorKit.nightGlow.value = lighting.state.night;
@@ -1676,12 +1668,13 @@ renderer.setAnimationLoop((now) => {
     if (fullMap.isOpen) fullMap.draw(here, hospital ? [...markers, hospital] : markers, now / 1000);
   }
   streetLife?.update(drawPos, frameMs / 1000);
+  vehicles.dress(lighting.state.night, camera.position, frameMs / 1000);
   outskirts?.update(frameMs / 1000);
   if (lightGrid) {
     lightGrid.begin(camera.position.x, camera.position.z);
     const { night } = lighting.state;
     streetLife?.props.shine(lightGrid);
-    carLights.shine(lightGrid, vehicles.drawn(), camera.position, night, frameMs / 1000);
+    carLights.shine(lightGrid, vehicles.drawn(), camera.position, night);
     police.shine(lightGrid, night);
     lightGrid.end();
     airGlow?.update();

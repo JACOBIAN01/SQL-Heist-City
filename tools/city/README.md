@@ -23,13 +23,15 @@ Preview every piece: `npm run dev:client`, then open `http://localhost:5173/kit.
 
 ## Cars
 ```
-node build-cars.mjs inbox/cars/OBJ ../../client/public/vehicles/cars.glb
+node build-real-cars.mjs inbox/mint-cars ../../client/public/vehicles
+ONLY=Taxi,Van node build-real-cars.mjs …   # just these two
 ```
-Input: the **OBJ** folder of Quaternius' free *Cars* pack (CC0, hand-downloaded into `inbox/cars/`). Output: `cars.glb` (seven cars, 379 KB) and `cars.json` (sizes, wheel positions).
-- **Colours and lamps:** the `.mtl` colours are baked into the vertices, so every car shares one material. Lamp materials (head/tail/police lights) get a `_GLOW` vertex flag.
-- **No normals:** the cars are flat-shaded, so no normals are stored; the game uses `flatShading`, and the corners weld into shared vertices, about a fifth of the size.
-- **Orientation:** cars are turned to face −z.
-- **Parts:** each car node holds `<id>_body`, `<id>_wheel_fl`, `<id>_wheel_fr` and `<id>_wheels_back`. The wheel origins are their axles. Part names carry the id because loaders rename duplicate node names.
+Input: the models named in `docs/credits.md`, one `<name>.glb` each, from `https://mint.gg/free-3d-models/download/<name>` (CC0). They come as one closed skin with a colour, roughness and metal picture each; which part is what is worked out here. Output per car, about 420 KB:
+- **`<id>.glb`:** `body`, `wheel_fl`, `wheel_fr` and `wheels_back` with their origins at the axles, and the whole car twice more, simpler, for further away (`middle`, `far`). It faces −z and stands on y = 0.
+- **`<id>.webp`:** the colour (1024 px; paint is stored as grey, so the game can give it any colour), and below it two pictures of 512 px: roughness, metal and paint, then the normal (x, y) and the lamps. Glass is what is smoother than 0.09.
+- **`cars.json`:** size, factory colour, wheel radius, the room behind the windows, triangles.
+
+Wheels are found by their round outline. Windows are what is dark or very smooth above the belt line, evened out over both sides of the car. Lamps are outlined by hand in the `CARS` table at the top of the script: in the pictures many are missing or smeared.
 
 ## Interior furniture
 ```

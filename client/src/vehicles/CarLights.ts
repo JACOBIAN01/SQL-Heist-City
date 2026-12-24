@@ -7,17 +7,6 @@ const RANGE = 170;
 const HEAD = { reach: 38, r: 420, g: 440, b: 470, dip: -0.12, edge: 0.84, core: 0.985 } as const;
 /** The red behind a car, driving and braking. */
 const TAIL = { reach: 6, driving: 9, braking: 34 } as const;
-/** Slowing down faster than this (m/s²) is braking. */
-const BRAKES_AT = 1.5;
-/** The brake lights stay on this long after (s), so they do not flicker with every small change. */
-const HOLD = 0.25;
-const MANY = 400;
-
-interface Seen {
-  speed: number;
-  /** Seconds the brake lights stay on. */
-  braking: number;
-}
 
 const light = (): StreetLight => ({
   ...ALL_ROUND,
@@ -31,16 +20,22 @@ const light = (): StreetLight => ({
   mains: false,
 });
 
+/** Whether somebody is at the wheel: only then are a car's lights on. */
+export const inUse = (car: VehicleWire): boolean =>
+  !(car.flags & VehicleFlag.Wreck) && (car.driver !== 0 || (car.flags & VehicleFlag.Traffic) !== 0);
+
 /**
  * What cars throw on the street at night (55.2): a beam ahead, red behind, more of it when they
  * brake. Only cars with somebody at the wheel have their lights on.
  */
 export class CarLights {
-  private readonly seen = new Map<number, Seen>();
   private readonly head = light();
   private readonly tail = light();
 
-  constructor(private readonly settings: VehicleSettings) {}
+  constructor(
+    private readonly settings: VehicleSettings,
+    private readonly braking: (id: number) => boolean,
+  ) {}
 
   /** `dark`: 0 by day … 1 at night. */
   shine(
@@ -48,28 +43,12 @@ export class CarLights {
     cars: Iterable<VehicleWire>,
     viewer: { readonly x: number; readonly z: number },
     dark: number,
-    dtSeconds: number,
   ): void {
     if (dark < 0.05) return;
-    // Cars that left the match are not worth keeping track of.
-    if (this.seen.size > MANY) this.seen.clear();
     for (const car of cars) {
       if (Math.abs(car.x - viewer.x) > RANGE || Math.abs(car.z - viewer.z) > RANGE) continue;
-      if (!car.driver && !(car.flags & VehicleFlag.Traffic)) continue;
-      if (car.flags & VehicleFlag.Wreck) continue;
-      this.one(into, car, dark, this.brakes(car, dtSeconds));
+      if (inUse(car)) this.one(into, car, dark, this.braking(car.id));
     }
-  }
-
-  /** Whether a car's brake lights are on. */
-  private brakes(car: VehicleWire, dt: number): boolean {
-    let seen = this.seen.get(car.id);
-    if (!seen) this.seen.set(car.id, (seen = { speed: car.speed, braking: 0 }));
-    const slowing = Math.abs(seen.speed) - Math.abs(car.speed);
-    seen.braking = slowing > BRAKES_AT * dt ? HOLD : Math.max(0, seen.braking - dt);
-    seen.speed = car.speed;
-    // Standing in traffic, the foot is on the brake.
-    return seen.braking > 0 || Math.abs(car.speed) < 0.2;
   }
 
   private one(into: LightGrid, car: VehicleWire, dark: number, braking: boolean): void {

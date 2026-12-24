@@ -1,6 +1,6 @@
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BufferAttribute, BufferGeometry, Group, Mesh, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Group, Mesh, Vector3, type Object3D } from 'three';
 import {
   groundAt,
   inTheAir,
@@ -8,24 +8,24 @@ import {
   type VehicleSpec,
   type VehicleState,
 } from '@heist/shared';
-import { createBakedColourMaterial, type NightGlow } from '../render/bakedColourMaterial';
+import { newLook, wear, type CarLook } from './carMaterial';
 
-/** Wheel nodes in the car file are `<car>_<part>` (tools/city/build-cars.mjs); their origins are the axles. */
+/** Wheels are parts of their own in a car's file (tools/city/build-real-cars.mjs); their origins are the axles. */
 const FRONT = ['wheel_fl', 'wheel_fr'] as const;
 const WHEELS = [...FRONT, 'wheels_back'] as const;
 
-/** The windows' colour in the car file. */
-const GLASS = 0.028;
-
-/** One material for every car (see createBakedColourMaterial). */
-export function createCarMaterial(nightGlow: NightGlow): MeshStandardNodeMaterial {
-  return createBakedColourMaterial({
-    name: 'car',
-    nightGlow,
-    roughness: 0.28,
-    metalness: 0.1,
-    glass: GLASS,
-  });
+/** One kind of car, as it was loaded: what every car of that kind shares. */
+export interface CarArt {
+  readonly id: string;
+  /** Its layer in the textures. */
+  readonly layer: number;
+  /** `body`, the wheels, and the whole car twice more for further away: `middle` and `far`. */
+  readonly parts: ReadonlyMap<string, { readonly geometry: BufferGeometry; readonly at: Object3D }>;
+  /** Wheel radius (m), for how fast they spin. */
+  readonly radius: number;
+  readonly cabin: readonly number[];
+  /** The colours it leaves the factory in; none for a car with a livery. */
+  readonly paints: readonly number[];
 }
 
 /**
@@ -92,83 +92,192 @@ export function leanOf(
   };
 }
 
-/** One merged geometry per car model (body and wheels together), shared by every parked copy. */
-const stillGeometry = new WeakMap<Object3D, BufferGeometry>();
+/** One merged geometry per kind of car (body and wheels together), shared by every parked copy. */
+const stillGeometry = new WeakMap<CarArt, BufferGeometry>();
 
-function mergedGeometry(template: Object3D): BufferGeometry {
-  let merged = stillGeometry.get(template);
+function mergedGeometry(art: CarArt): BufferGeometry {
+  let merged = stillGeometry.get(art);
   if (merged) return merged;
-  template.updateMatrixWorld(true);
-  const inverse = template.matrixWorld.clone().invert();
-  const parts: BufferGeometry[] = [];
-  template.traverse((n) => {
-    const mesh = n as Mesh;
-    if (!mesh.isMesh) return;
-    parts.push(mesh.geometry.clone().applyMatrix4(inverse.clone().multiply(mesh.matrixWorld)));
+  const whole = ['body', ...WHEELS].flatMap((name) => {
+    const part = art.parts.get(name);
+    const p = part?.at.position;
+    return part && p ? [part.geometry.clone().translate(p.x, p.y, p.z)] : [];
   });
-  merged = mergeGeometries(parts) ?? new BufferGeometry();
-  stillGeometry.set(template, merged);
+  merged = mergeGeometries(whole) ?? new BufferGeometry();
+  stillGeometry.set(art, merged);
   return merged;
 }
 
+/** Something that comes off a car, turned about its own middle; `at`: where that is on the car. */
+export interface LoosePart {
+  readonly geometry: BufferGeometry;
+  readonly at: Vector3;
+  readonly wheel: boolean;
+}
+
+const bonnets = new WeakMap<CarArt, LoosePart | undefined>();
+
+function bonnetOf(art: CarArt): LoosePart | undefined {
+  if (!bonnets.has(art)) bonnets.set(art, cutBonnet(art));
+  return bonnets.get(art);
+}
+
 /**
- * A drawn car: placed from a VehicleState, front wheels turned by the
- * steering, all wheels rolling with the speed. A car standing still is drawn
- * as one merged mesh (one draw call instead of four), so a street of parked
- * cars stays cheap; it switches to the jointed version as soon as it moves.
+ * The bonnet as a sheet of its own, seen from both sides: what faces up ahead of the windscreen.
+ * Why cut out here: a car only loses it when it blows up, so no download carries it twice.
+ */
+function cutBonnet(art: CarArt): LoosePart | undefined {
+  const from = art.parts.get('body')?.geometry;
+  const [belt = 0, , front = 0] = art.cabin;
+  if (!from?.index || belt === 0) return undefined;
+  const { position, normal } = from.attributes;
+  if (!position || !normal) return undefined;
+  const corners: number[] = [];
+  for (let i = 0; i < from.index.count; i += 3) {
+    const t = [0, 1, 2].map((k) => from.index?.getX(i + k) ?? 0);
+    const up = t.every((v) => normal.getY(v) > 0.6 && position.getY(v) > belt * 0.6);
+    if (up && t.every((v) => position.getZ(v) < front && Math.abs(position.getX(v)) < 0.7))
+      corners.push(...t);
+  }
+  if (corners.length === 0) return undefined;
+  const geometry = new BufferGeometry();
+  for (const [name, a] of Object.entries(from.attributes)) geometry.setAttribute(name, a.clone());
+  const under = corners.flatMap((v, i) =>
+    i % 3 === 0 ? [v, corners[i + 2] ?? v, corners[i + 1] ?? v] : [],
+  );
+  geometry.setIndex([...corners, ...under]);
+  const packed = geometry.toNonIndexed();
+  geometry.dispose();
+  packed.computeBoundingBox();
+  const at = packed.boundingBox?.getCenter(new Vector3()) ?? new Vector3();
+  packed.translate(-at.x, -at.y, -at.z);
+  return { geometry: packed, at, wheel: false };
+}
+
+/** From this far away (m) a car is drawn simpler, and from that far simpler still. */
+const MIDDLE_FROM = 32;
+const FAR_FROM = 95;
+/** A car changes back this much (m) nearer, so that it does not flicker between two of them. */
+const SLACK = 3;
+
+/** The lights on a police car's roof: only one side is lit at a time. */
+export const ROOF = { left: -1, right: -4 } as const;
+
+/** How far a wreck that lost its front wheels tips forward (rad). */
+const NOSE_DOWN = -0.07;
+
+/** What a car shows of the state it is in. */
+export interface CarState {
+  /** 0 off … 1 on. */
+  readonly lamps: number;
+  readonly brakes: number;
+  /** 0 as new … 1 about to blow up. */
+  readonly damage: number;
+  readonly burnt: boolean;
+  /** 0 nobody, 1 a driver, 2 somebody next to them as well. */
+  readonly people: number;
+  /** The light on the roof, 0 … 1, or one of {@link ROOF}. */
+  readonly roof: number;
+}
+
+/**
+ * A drawn car: placed from a VehicleState, front wheels turned by the steering, all wheels rolling
+ * with the speed. Close by, a car standing still is drawn as one merged mesh (one draw call instead
+ * of four), so a street of parked cars stays cheap; it switches to the jointed version as soon as it
+ * moves. Further away it is one simpler mesh either way: nobody sees those wheels turn.
  */
 export class CarModel {
   readonly object = new Group();
   private readonly wheels: Object3D[] = [];
   private readonly front: Object3D[] = [];
-  /** Wheel radius (m), for how fast they spin. */
-  private readonly radius: number;
-  private readonly jointed: Object3D;
+  private readonly jointed = new Group();
   private readonly still: Mesh;
-  private readonly body: Mesh[] = [];
-  private readonly base: MeshStandardNodeMaterial;
-  private painted: MeshStandardNodeMaterial | undefined;
+  private readonly middle: Mesh;
+  private readonly far: Mesh;
+  readonly look: CarLook;
+  private readonly factory: Color;
   private pitch = 0;
   private tilt = 0;
+  private moving = false;
+  private wrecked = false;
+  private detail = 0;
 
-  constructor(template: Object3D, material: MeshStandardNodeMaterial, wheelRadius = 0.27) {
-    const car = template.clone();
-    car.position.set(0, 0, 0);
-    car.traverse((n) => {
-      const mesh = n as Mesh;
-      if (mesh.isMesh) {
-        this.body.push(mesh);
-        mesh.material = material;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-      }
-    });
+  constructor(
+    private readonly art: CarArt,
+    readonly material: MeshStandardNodeMaterial,
+    /** Tells cars of a kind apart: their colour, and where their dents are. */
+    id = 0,
+  ) {
+    this.look = newLook(art.layer, id, art.cabin);
+    this.factory = new Color(art.paints[(id * 7) % Math.max(1, art.paints.length)] ?? 0xffffff);
+    this.look.paint.copy(this.factory);
+    const mesh = (name: string, geometry: BufferGeometry | undefined) => {
+      const m = new Mesh(geometry ?? new BufferGeometry(), material);
+      m.name = `${art.id}_${name}`;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      wear(m, this.look);
+      return m;
+    };
+    this.jointed.add(mesh('body', art.parts.get('body')?.geometry));
     for (const name of WHEELS) {
-      const wheel = car.getObjectByName(`${template.name}_${name}`);
-      if (!wheel) continue;
+      const part = art.parts.get(name);
+      if (!part) continue;
+      const wheel = mesh(name, part.geometry);
+      wheel.position.copy(part.at.position);
       // Steer about y first, then roll about the wheel's own axle (x).
       wheel.rotation.order = 'YXZ';
+      this.jointed.add(wheel);
       this.wheels.push(wheel);
       if ((FRONT as readonly string[]).includes(name)) this.front.push(wheel);
     }
-    this.radius = wheelRadius;
-    this.jointed = car;
-    this.still = new Mesh(mergedGeometry(template), material);
-    this.still.castShadow = true;
-    this.still.receiveShadow = true;
-    this.still.name = `${template.name}_still`;
-    this.body.push(this.still);
-    this.base = material;
-    car.visible = false;
-    this.object.add(car, this.still);
-    this.object.name = `car-${template.name}`;
+    this.still = mesh('still', mergedGeometry(art));
+    this.middle = mesh('middle', art.parts.get('middle')?.geometry);
+    this.far = mesh('far', art.parts.get('far')?.geometry);
+    this.object.add(this.jointed, this.still, this.middle, this.far);
+    this.object.name = `car-${art.id}`;
+    this.show();
   }
 
-  /** Paints the car (the colour is a tint over the baked colours); undefined gives back the factory colours. */
-  setPaint(material: MeshStandardNodeMaterial | undefined): void {
-    if (this.painted === material) return;
-    this.painted = material;
-    for (const mesh of this.body) mesh.material = material ?? this.base;
+  /** What comes off when it blows up: its front wheels and its bonnet. */
+  get loose(): readonly LoosePart[] {
+    const parts = FRONT.flatMap((name) => {
+      const part = this.art.parts.get(name);
+      return part ? [{ geometry: part.geometry, at: part.at.position, wheel: true }] : [];
+    });
+    const bonnet = bonnetOf(this.art);
+    return bonnet ? [...parts, bonnet] : parts;
+  }
+
+  get id(): string {
+    return this.art.id;
+  }
+
+  /** Paints the car; undefined gives back its factory colour. A taxi or a police car stays what it is. */
+  setPaint(colour: number | undefined): void {
+    if (colour === undefined) this.look.paint.copy(this.factory);
+    else this.look.paint.setHex(colour);
+  }
+
+  /** Lamps, dents, who sits in it. */
+  setState(s: CarState): void {
+    const { state, more } = this.look;
+    state.set(state.x, s.lamps, s.brakes, s.damage);
+    more.set(more.x, s.roof, s.people, s.burnt ? 1 : 0);
+    if (s.burnt === this.wrecked) return;
+    this.wrecked = s.burnt;
+    for (const wheel of this.front) wheel.visible = !s.burnt;
+    this.show();
+  }
+
+  /** How far away it is looked at from (m). */
+  seenFrom(distance: number): void {
+    const at = this.detail;
+    const slack = (level: number) => (at > level ? SLACK : 0);
+    const detail = distance > FAR_FROM - slack(1) ? 2 : distance > MIDDLE_FROM - slack(0) ? 1 : 0;
+    if (detail === at) return;
+    this.detail = detail;
+    this.show();
   }
 
   /** Places the car and its wheels; `distance` is how far it moved since the last pose (m, signed). */
@@ -184,17 +293,30 @@ export class CarModel {
     this.tilt += (lean.roll - this.tilt) * SPRING;
     this.object.position.set(state.x, state.y, state.z);
     this.object.rotation.set(this.pitch, state.yaw, roll + this.tilt, 'YXZ');
-    this.jointed.visible = moving;
-    this.still.visible = !moving;
+    if (moving !== this.moving) {
+      this.moving = moving;
+      this.show();
+    }
     if (!moving) return;
     for (const w of this.front) w.rotation.y = state.steer;
     // Rolling forward (−z) turns the wheel's top toward −z: negative about x.
-    for (const w of this.wheels) w.rotation.x -= distance / this.radius;
+    for (const w of this.wheels) w.rotation.x -= distance / this.art.radius;
   }
 
-  /** True while the jointed (moving) version is drawn. For tests. */
+  private show(): void {
+    const inParts = this.moving || this.wrecked;
+    this.jointed.visible = this.detail === 0 && inParts;
+    this.still.visible = this.detail === 0 && !inParts;
+    // Without its front wheels it lies on its nose.
+    this.jointed.rotation.x = this.wrecked ? NOSE_DOWN : 0;
+    this.jointed.position.y = this.wrecked ? -this.art.radius * 0.35 : 0;
+    this.middle.visible = this.detail === 1;
+    this.far.visible = this.detail === 2;
+  }
+
+  /** True while the car is on the move. For tests. */
   get isMoving(): boolean {
-    return this.jointed.visible;
+    return this.moving;
   }
 
   /** For tests. */

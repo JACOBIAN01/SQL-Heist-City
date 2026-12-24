@@ -35,7 +35,7 @@ Modified: simplified to ~5k triangles, body split into recolourable skin/shirt/t
 [Downtown City MegaKit [Standard]](https://quaternius.itch.io/downtown-city-megakit) by Quaternius, CC0 1.0. Modified: 66 pieces kept, textures merged into a texture array, AO baked in. Design notes: `city-kit.md`; build steps: `tools/city/README.md`.
 
 ## Cars
-**Cars** pack (Cop, NormalCar1/2, SUV, SportsCar, SportsCar2, Taxi) by [Quaternius](https://quaternius.com), CC0 1.0. Modified: colours baked into vertices, normals dropped (flat shading), wheels split out. Build steps: `tools/city/README.md`.
+Twenty models from [Mint](https://mint.gg/free-3d-models), CC0 1.0 (public domain; credit not required but given gladly): `silver-sedan-car`, `blue-hatchback-car`, `yellow-taxi-cab`, `black-and-white-police-car`, `red-sedan-car`, `gray-station-wagon`, `1990s-family-sedan`, `green-sedan-car`, `red-sports-car`, `yellow-sports-car`, `green-sports-car`, `1960s-fastback-coupe`, `orange-coupe-car`, `black-suv`, `red-suv`, `white-luxury-suv`, `blue-pickup-truck`, `white-delivery-van`, `orange-minivan`, `naked-street-motorcycle`. Modified: resized, simplified to about 19k triangles (and to 6k and 1.3k for further away), wheels split off, paint made recolourable, glass and lamps marked, textures shrunk to WebP. Build steps: `tools/city/README.md`.
 
 ## Interior furniture
 **Ultimate House Interior** pack by [Quaternius](https://quaternius.com), CC0 1.0. Used for bank interiors (Phase 11). Modified: 64 pieces kept, halved to life size, colours baked into vertices, normals dropped. Build steps: `tools/city/README.md`.

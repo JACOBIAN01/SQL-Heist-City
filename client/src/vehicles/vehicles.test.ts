@@ -1,120 +1,156 @@
-import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BufferAttribute, BufferGeometry, type Mesh, type Object3D } from 'three';
-import { plain } from './CarModel';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { CAR_KIND, carAssetsFrom, type CarAssets } from './carAssets';
+import { DEFAULT_VEHICLE_SETTINGS } from '@heist/shared';
+import { plain, type CarModel, type CarState } from './CarModel';
+import { CAR_KIND, type CarAssets } from './carAssets';
+import { CAR_FILES, carList, testCars } from './testCars';
+import { MODELS_FOR } from './RemoteVehicles';
 import { followAngle } from './PredictedVehicle';
 
 let cars: CarAssets;
-const dir = join(__dirname, '../../public/vehicles/');
-
 beforeAll(async () => {
-  const file = readFileSync(`${dir}cars.glb`);
-  const data = new ArrayBuffer(file.byteLength);
-  new Uint8Array(data).set(file);
-  cars = carAssetsFrom((await new GLTFLoader().parseAsync(data, '')).scene);
+  cars = await testCars();
 });
 
-describe('the car file', () => {
-  it('holds every car the game maps to a driving spec, under 0.5 MB', () => {
-    expect([...cars.templates.keys()].sort()).toEqual(Object.keys(CAR_KIND).sort());
-    const manifest = JSON.parse(readFileSync(`${dir}cars.json`, 'utf8')) as {
-      cars: { id: string; tris: number }[];
-    };
-    expect(manifest.cars.every((c) => c.tris < 4000)).toBe(true);
-    expect(readFileSync(`${dir}cars.glb`).byteLength).toBeLessThan(512 * 1024);
+const meshes = (car: CarModel, visible = false): Mesh[] => {
+  const out: Mesh[] = [];
+  const add = (n: Object3D) => void ((n as Mesh).isMesh && out.push(n as Mesh));
+  if (visible) car.object.traverseVisible(add);
+  else car.object.traverse(add);
+  return out;
+};
+const triangles = (g: BufferGeometry | undefined) => (g?.index?.count ?? 0) / 3;
+
+describe('the car files', () => {
+  it('hold every car the game maps to a driving spec, in under 10 MB', () => {
+    expect([...cars.art.keys()].sort()).toEqual(Object.keys(CAR_KIND).sort());
+    for (const [kind, models] of Object.entries(MODELS_FOR))
+      for (const model of models) expect(CAR_KIND[model], model).toBe(kind);
+    const bytes = readdirSync(CAR_FILES).map((f) => statSync(`${CAR_FILES}${f}`).size);
+    expect(bytes.reduce((a, b) => a + b, 0)).toBeLessThan(10e6);
   });
 
-  it('has only data every graphics chip reads', () => {
-    // WebGPU has no single bytes: cars that moved were not drawn at all.
-    for (const car of cars.templates.values())
-      car.traverse((n) => {
-        const mesh = n as Mesh;
-        if (!mesh.isMesh) return;
-        for (const a of Object.values(mesh.geometry.attributes))
-          expect(a.array).toBeInstanceOf(Float32Array);
-      });
-  });
-
-  it('has a body and three wheels per car, wheels pivoting at their axles', () => {
-    for (const template of cars.templates.values()) {
-      if (template.name === 'Motorbike') continue; // not from the file, and it has two
-      for (const name of ['body', 'wheel_fl', 'wheel_fr', 'wheels_back'])
-        expect(template.getObjectByName(`${template.name}_${name}`), name).toBeDefined();
-      const fl = template.getObjectByName(`${template.name}_wheel_fl`) as Object3D;
-      // Front wheels are toward −z (the car faces −z) and on the left (−x).
-      expect(fl.position.z).toBeLessThan(0);
-      expect(fl.position.x).toBeLessThan(0);
-      expect(fl.position.y).toBeGreaterThan(0.2);
+  it('have a picture that belongs to them', () => {
+    for (const model of cars.art.keys()) {
+      const head = readFileSync(`${CAR_FILES}${model}.webp`).subarray(0, 12).toString('latin1');
+      expect(head.slice(8), model).toBe('WEBP');
     }
   });
 
-  it('marks the lamps so they can glow, and stores colours, not normals', () => {
-    const body = cars.templates.get('Taxi')?.getObjectByName('Taxi_body') as Mesh;
-    const g = body.geometry;
-    expect(g.getAttribute('color')).toBeDefined();
-    expect(g.getAttribute('normal')).toBeUndefined();
-    const glow = Array.from(g.getAttribute('_glow').array as ArrayLike<number>);
-    expect(glow.some((v) => v === 1)).toBe(true);
-    expect(glow.some((v) => v === 0)).toBe(true);
+  it('are about as big as the box the server drives', () => {
+    const { kinds } = DEFAULT_VEHICLE_SETTINGS;
+    for (const [model, about] of Object.entries(carList())) {
+      const spec = kinds[CAR_KIND[model] ?? 'sedan'];
+      const [, , length] = (about as unknown as { size: number[] }).size;
+      expect(Math.abs((length ?? 0) - spec.length), model).toBeLessThan(0.55);
+    }
+  });
+
+  it('have only data every graphics chip reads', () => {
+    // WebGPU has no single bytes: cars that moved were not drawn at all.
+    for (const { parts } of cars.art.values())
+      for (const { geometry } of parts.values())
+        for (const a of Object.values(geometry.attributes))
+          expect(a.array).toBeInstanceOf(Float32Array);
+  });
+
+  it('have a body and wheels that pivot at their axles, and simpler copies for further away', () => {
+    for (const { id, parts, radius } of cars.art.values()) {
+      const wheels =
+        id === 'Motorbike' ? ['wheel_fl', 'wheels_back'] : ['wheel_fl', 'wheel_fr', 'wheels_back'];
+      for (const name of ['body', 'middle', 'far', ...wheels])
+        expect(parts.get(name), `${id} ${name}`).toBeDefined();
+      const fl = parts.get('wheel_fl')?.at.position;
+      // Front wheels are toward −z (the car faces −z) and on the left (−x).
+      expect(fl?.z).toBeLessThan(0);
+      if (id !== 'Motorbike') expect(fl?.x).toBeLessThan(0);
+      expect(fl?.y).toBeCloseTo(radius, 1);
+      const whole = triangles(parts.get('body')?.geometry);
+      expect(triangles(parts.get('middle')?.geometry)).toBeLessThan(whole * 0.6);
+      expect(triangles(parts.get('far')?.geometry)).toBeLessThan(2000);
+    }
   });
 });
 
-/** Whether what the material gives off is worked out from this uniform. */
-function glowsWith(material: MeshStandardNodeMaterial, uniform: Node): boolean {
-  let found = false;
-  material.emissiveNode?.traverse((n) => (found ||= n === uniform));
-  return found;
-}
-
 describe('car paint', () => {
-  it('paints a car with a shared per-colour material that keeps the night glow, and unpaints it', () => {
-    const car = cars.create('Taxi');
-    const red = cars.painted(0xc0392b);
-    expect(cars.painted(0xc0392b)).toBe(red); // one material per colour
-    expect(red.color.getHex()).toBe(0xc0392b);
-    expect(red).not.toBe(cars.material);
-    const materials = () => {
-      const set = new Set<unknown>();
-      car.object.traverse((n) => (n as Mesh).isMesh && set.add((n as Mesh).material));
-      return set;
-    };
-    car.setPaint(red);
-    expect([...materials()]).toEqual([red]);
+  it('paints one car and not the next, all with one material, and gives the factory colour back', () => {
+    const car = cars.create('Sedan', 3);
+    const other = cars.create('Sedan', 3);
+    const factory = car.look.paint.getHex();
+    car.setPaint(0xc0392b);
+    expect(car.look.paint.getHex()).toBe(0xc0392b);
+    expect(other.look.paint.getHex()).toBe(factory);
+    for (const mesh of [...meshes(car), ...meshes(other)])
+      expect(mesh.material).toBe(cars.material);
     car.setPaint(undefined);
-    expect([...materials()]).toEqual([cars.material]);
-    // Its lamps glow with the factory material's.
-    expect(glowsWith(red, cars.nightGlow)).toBe(true);
+    expect(car.look.paint.getHex()).toBe(factory);
+  });
+
+  it('gives cars of a kind different colours', () => {
+    const seen = new Set(
+      Array.from({ length: 12 }, (_, id) => cars.create('Sedan', id).look.paint.getHex()),
+    );
+    expect(seen.size).toBeGreaterThan(6);
   });
 });
 
 describe('CarModel', () => {
-  it('shares one flat-shaded material whose lamps glow with the night', () => {
-    const a = cars.create('Taxi');
-    const b = cars.create('SUV');
-    const mats = new Set<unknown>();
-    for (const car of [a, b])
-      car.object.traverse((n) => (n as Mesh).isMesh && mats.add((n as Mesh).material));
-    expect(mats.size).toBe(1);
-    expect(cars.material.flatShading).toBe(true);
-    expect(glowsWith(cars.material, cars.nightGlow)).toBe(true);
-  });
-
   it('places the car, steers the front wheels and rolls all of them', () => {
-    const car = cars.create('NormalCar1');
+    const car = cars.create('Sedan');
     expect(car.wheelCount).toBe(3);
     car.pose({ y: 0, x: 5, z: -3, yaw: 1, steer: 0.4 }, 0.5);
     expect(car.isMoving).toBe(true);
     expect(car.object.position.toArray()).toEqual([5, 0, -3]);
     expect(car.object.rotation.y).toBe(1);
-    const fl = car.object.getObjectByName('NormalCar1_wheel_fl') as Object3D;
-    const back = car.object.getObjectByName('NormalCar1_wheels_back') as Object3D;
+    const fl = car.object.getObjectByName('Sedan_wheel_fl') as Object3D;
+    const back = car.object.getObjectByName('Sedan_wheels_back') as Object3D;
     expect(fl.rotation.y).toBe(0.4);
     expect(back.rotation.y).toBe(0);
     expect(back.rotation.x).toBeLessThan(0); // rolled forward
+  });
+
+  it('is one mesh while parked, and in parts once it moves', () => {
+    const car = cars.create('Taxi');
+    car.pose({ y: 0, x: 0, z: 0, yaw: 0, steer: 0 }, 0, false);
+    const [still, ...more] = meshes(car, true);
+    expect(more).toHaveLength(0);
+    // The merged mesh has every part: as many triangles as body and wheels together.
+    const parts = ['body', 'wheel_fl', 'wheel_fr', 'wheels_back'].map((name) =>
+      triangles(cars.art.get('Taxi')?.parts.get(name)?.geometry),
+    );
+    expect(triangles(still?.geometry)).toBe(parts.reduce((a, b) => a + b, 0));
+    car.pose({ y: 0, x: 0, z: -1, yaw: 0, steer: 0 }, 1);
+    expect(meshes(car, true)).toHaveLength(4);
+  });
+
+  it('is drawn simpler from further away, without flickering at the edge', () => {
+    const car = cars.create('Van');
+    const names = (d: number) => {
+      car.seenFrom(d);
+      return meshes(car, true).map((m) => m.name);
+    };
+    expect(names(10)).toEqual(['Van_still']);
+    expect(names(33)).toEqual(['Van_middle']);
+    expect(names(31)).toEqual(['Van_middle']);
+    expect(names(25)).toEqual(['Van_still']);
+    expect(names(150)).toEqual(['Van_far']);
+  });
+
+  it('shows what state it is in on every part, wherever it is seen from', () => {
+    const car = cars.create('Cop', 7);
+    const state: CarState = {
+      lamps: 0.5,
+      brakes: 1,
+      damage: 0.3,
+      burnt: true,
+      people: 2,
+      roof: -1,
+    };
+    car.setState(state);
+    expect(car.look.state.toArray()).toEqual([car.look.state.x, 0.5, 1, 0.3]);
+    expect(car.look.more.toArray()).toEqual([7, -1, 2, 1]);
+    for (const mesh of meshes(car)) expect(Object.values(mesh.userData)).toContain(car.look);
   });
 
   it('refuses a model that is not in the file', () => {
@@ -128,27 +164,6 @@ describe('followAngle', () => {
     expect(followAngle(0, 1, 1 / 60, 5)).toBeLessThan(0.1);
     const across = followAngle(3.1, -3.1, 1, 50);
     expect(Math.abs(Math.atan2(Math.sin(across + 3.1), Math.cos(across + 3.1)))).toBeLessThan(0.01);
-  });
-});
-
-describe('a parked car', () => {
-  it('is one merged mesh, and switches to the jointed car once it moves', () => {
-    const car = cars.create('Taxi');
-    car.pose({ y: 0, x: 0, z: 0, yaw: 0, steer: 0 }, 0, false);
-    expect(car.isMoving).toBe(false);
-    const visibleMeshes: Mesh[] = [];
-    car.object.traverseVisible((n) => (n as Mesh).isMesh && visibleMeshes.push(n as Mesh));
-    expect(visibleMeshes).toHaveLength(1);
-    // The merged mesh has every part: as many triangles as body and wheels together.
-    const parts = cars.templates.get('Taxi');
-    let tris = 0;
-    parts?.traverse((n) => {
-      const g = (n as Mesh).geometry;
-      if ((n as Mesh).isMesh) tris += (g.index?.count ?? 0) / 3;
-    });
-    expect((visibleMeshes[0]?.geometry.index?.count ?? 0) / 3).toBe(tris);
-    car.pose({ y: 0, x: 0, z: -1, yaw: 0, steer: 0 }, 1);
-    expect(car.isMoving).toBe(true);
   });
 });
 

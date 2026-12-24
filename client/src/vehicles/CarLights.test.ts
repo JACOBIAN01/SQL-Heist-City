@@ -25,12 +25,12 @@ describe('CarLights', () => {
   const shine = (lights: CarLights, cars: VehicleWire[], dark = 1): StreetLight[] => {
     const out: StreetLight[] = [];
     const grid = { add: (l: StreetLight) => out.push({ ...l }) } as unknown as LightGrid;
-    lights.shine(grid, cars, { x: 0, z: 0 }, dark, 0.016);
+    lights.shine(grid, cars, { x: 0, z: 0 }, dark);
     return out;
   };
 
   it('shines ahead of a car and red behind it', () => {
-    const [head, tail] = shine(new CarLights(DEFAULT_VEHICLE_SETTINGS), [car()]);
+    const [head, tail] = shine(new CarLights(DEFAULT_VEHICLE_SETTINGS, () => false), [car()]);
     // Yaw 0 drives toward −z.
     expect(head?.z).toBeLessThan(20 - 1.5);
     expect(head?.dz).toBeLessThan(-0.9);
@@ -39,15 +39,13 @@ describe('CarLights', () => {
   });
 
   it('is brighter behind while braking', () => {
-    const lights = new CarLights(DEFAULT_VEHICLE_SETTINGS);
+    const lights = new CarLights(DEFAULT_VEHICLE_SETTINGS, (id) => id === 2);
     const before = shine(lights, [car()])[1]?.r ?? 0;
-    expect(shine(lights, [car({ speed: 9 })])[1]?.r).toBeGreaterThan(before * 2);
-    for (let i = 0; i < 30; i++) shine(lights, [car({ speed: 9 })]);
-    expect(shine(lights, [car({ speed: 9 })])[1]?.r).toBe(before);
+    expect(shine(lights, [car({ id: 2 })])[1]?.r).toBeGreaterThan(before * 2);
   });
 
   it('leaves parked cars, wrecks and the day dark', () => {
-    const lights = new CarLights(DEFAULT_VEHICLE_SETTINGS);
+    const lights = new CarLights(DEFAULT_VEHICLE_SETTINGS, () => false);
     expect(shine(lights, [car({ driver: 0 })])).toHaveLength(0);
     expect(shine(lights, [car({ driver: 0, flags: VehicleFlag.Traffic })])).toHaveLength(2);
     expect(shine(lights, [car({ flags: VehicleFlag.Wreck })])).toHaveLength(0);

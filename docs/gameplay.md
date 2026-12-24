@@ -114,7 +114,7 @@ Tier 1 ≈ 30–60 s, tier 5 ≈ 4–6 min. Admin analytics show real medians; t
 | suv | 17 m/s | 6 | 14 | 0.6 | 4.2 × 2.1 |
 | motorbike | 29 m/s | 12 | 20 | 0.6 | 2.1 × 0.8 |
 
-**Models:** Quaternius *Cars* (CC0): NormalCar1/2, Taxi and Cop are sedans; SportsCar and SportsCar2 are sports; SUV is an SUV (`CAR_KIND`, client). The pack has no motorbike, so it is built from simple shapes in code (`motorbike.ts`); about one parking space in seven holds one.
+**Models (Phase 57):** eight sedans (a taxi and a police car among them), five sports cars, six SUVs, vans and pickups, and a motorbike (`MODELS_FOR`, client; sources in credits.md). A car's variant picks its model and its number its colour. About one parking space in seven holds a motorbike.
 
 **Getting in and out (8.8):** every car belongs to the server.
 - **Parked cars:** the city parks about 50 cars along the kerbs (`parkedCarChance` per slot, facing the traffic on that side, clear of the lane spawns). They are back in their spots at the start of each round.

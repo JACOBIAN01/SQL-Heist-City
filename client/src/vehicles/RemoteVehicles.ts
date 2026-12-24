@@ -1,4 +1,3 @@
-import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import type { Scene } from 'three';
 import {
   VehicleFlag,
@@ -11,30 +10,33 @@ import {
   type VehicleWire,
 } from '@heist/shared';
 import type { CarAssets } from './carAssets';
-import { leanOf, rollOf, type CarModel } from './CarModel';
-import { HANDLEBAR } from './motorbike';
+import { BrakeLights } from './BrakeLights';
+import { inUse } from './CarLights';
+import { leanOf, ROOF, rollOf, type CarModel } from './CarModel';
 import type { Grip } from '../entities/RidingReach';
 
 /** Which model draws each kind; a car's variant picks among them. */
 export const MODELS_FOR: Readonly<Record<VehicleKind, readonly string[]>> = {
-  sedan: ['NormalCar1', 'NormalCar2', 'Taxi', 'Cop'],
-  sports: ['SportsCar', 'SportsCar2'],
-  suv: ['SUV'],
+  sedan: ['Sedan', 'Hatchback', 'Taxi', 'Cop', 'Saloon', 'Estate', 'Family', 'Limousine'],
+  sports: ['Supercar', 'Muscle', 'Coupe', 'Racer', 'Hypercar'],
+  suv: ['SUV', 'LuxurySUV', 'Pickup', 'Van', 'Minivan', 'Offroader'],
   motorbike: ['Motorbike'],
 };
 
 export function modelFor(kind: VehicleKind, variant: number): string {
   const models = MODELS_FOR[kind];
-  return models[variant % models.length] ?? models[0] ?? 'NormalCar1';
+  return models[variant % models.length] ?? models[0] ?? 'Sedan';
 }
 
 /** Cars further than this from the camera are not drawn (the fog has mostly hidden them). */
 const DRAW_DISTANCE = 220;
 const MAX_SAMPLES = 8;
+/** The motorbike's handlebar: how high, how far ahead of the middle, and from there to its ends (m). */
+const HANDLEBAR = { y: 1.1, z: -0.4, half: 0.4 } as const;
 /** Where a rider's feet would be (m above the road) when they sit on a motorbike. */
-const SEAT_HEIGHT = 0.28;
+export const SEAT_HEIGHT = 0.28;
 /** How far behind the middle of the bike its driver and who rides along sit (m). */
-const DRIVER_BACK = 0.2;
+export const DRIVER_BACK = 0.27;
 const PASSENGER_BACK = 0.65;
 /** Wrists a little behind and above the bar, so that the fists close round it. */
 export const ON_THE_BAR: Grip = {
@@ -75,7 +77,14 @@ interface Tracked {
   model: CarModel | undefined;
   /** As last drawn (the samples blended, or your prediction). */
   drawn: VehicleWire;
+  readonly brakes: BrakeLights;
+  braking: boolean;
+  /** It was not a wreck when last seen. */
+  whole: boolean;
 }
+
+/** Daytime running lights, as a share of the headlights. */
+const BY_DAY = 0.06;
 
 const lerpAngle = (a: number, b: number, t: number) =>
   a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
@@ -117,7 +126,15 @@ export class RemoteVehicles {
     for (const car of vehicles) {
       let tracked = this.cars.get(car.id);
       if (!tracked) {
-        tracked = { latest: car, samples: [], model: undefined, drawn: car };
+        tracked = {
+          latest: car,
+          samples: [],
+          model: undefined,
+          drawn: car,
+          brakes: new BrakeLights(),
+          braking: false,
+          whole: false,
+        };
         this.cars.set(car.id, tracked);
         this.ensureModel(tracked);
       }
@@ -140,7 +157,10 @@ export class RemoteVehicles {
   }
 
   /** Which paint a driver's car wears (their cosmetic); undefined for none. */
-  paintOf: ((driver: number) => MeshStandardNodeMaterial | undefined) | undefined;
+  paintOf: ((driver: number) => number | undefined) | undefined;
+
+  /** Whether the left one of a flashing police car's two lamps is lit now, or the right one. */
+  leftLit: (id: number) => boolean = () => true;
 
   modelOf(id: number): CarModel | undefined {
     return this.cars.get(id)?.model;
@@ -247,13 +267,7 @@ export class RemoteVehicles {
     for (const [id, tracked] of this.cars) {
       const model = tracked.model;
       if (!model) continue;
-      model.setPaint(
-        tracked.latest.flags & VehicleFlag.Wreck
-          ? this.assets?.burnt
-          : tracked.latest.driver
-            ? this.paintOf?.(tracked.latest.driver)
-            : undefined,
-      );
+      model.setPaint(tracked.latest.driver ? this.paintOf?.(tracked.latest.driver) : undefined);
       if (id === this.ownId) continue; // drawn by prediction
       const pose = sample(tracked.samples, at) ?? tracked.latest;
       model.object.visible = Math.hypot(pose.x - viewer.x, pose.z - viewer.z) < DRAW_DISTANCE;
@@ -266,9 +280,46 @@ export class RemoteVehicles {
     }
   }
 
+  /**
+   * Shows the state every car is in: lamps, dents, who sits in it, how much of it is worth drawing.
+   * Once a frame, after the cars were placed. `dark`: 0 by day … 1 at night.
+   */
+  dress(dark: number, viewer: { x: number; y: number; z: number }, dtSeconds: number): void {
+    for (const tracked of this.cars.values()) {
+      const { model, drawn: car } = tracked;
+      tracked.braking = tracked.brakes.update(car, dtSeconds) && inUse(car);
+      if (!model?.object.visible) continue;
+      model.seenFrom(Math.hypot(car.x - viewer.x, car.y - viewer.y, car.z - viewer.z));
+      const used = inUse(car);
+      const burnt = (car.flags & VehicleFlag.Wreck) !== 0;
+      if (burnt && tracked.whole) this.onWreck?.(car, model);
+      tracked.whole = !burnt;
+      model.setState({
+        lamps: used ? Math.max(BY_DAY, dark) : 0,
+        brakes: tracked.braking ? 1 : 0,
+        damage: Math.min(1, Math.max(0, 1 - car.hp / 100)),
+        burnt,
+        people: used ? 1 + Math.sign(car.passengers?.find((id) => id !== 0) ?? 0) : 0,
+        // A police car's lamps take turns; a taxi's sign is lit when it is for hire.
+        roof:
+          car.flags & VehicleFlag.Siren ? (this.leftLit(car.id) ? ROOF.left : ROOF.right) : dark,
+      });
+    }
+  }
+
+  braking(id: number): boolean {
+    return this.cars.get(id)?.braking ?? false;
+  }
+
+  /** Hears of every car that blows up while you can see it. */
+  onWreck: ((car: VehicleWire, model: CarModel) => void) | undefined;
+
   private ensureModel(tracked: Tracked): void {
     if (tracked.model || !this.assets) return;
-    tracked.model = this.assets.create(modelFor(tracked.latest.kind, tracked.latest.variant));
+    tracked.model = this.assets.create(
+      modelFor(tracked.latest.kind, tracked.latest.variant),
+      tracked.latest.id,
+    );
     tracked.model.pose(tracked.latest, 0, false);
     this.scene.add(tracked.model.object);
   }

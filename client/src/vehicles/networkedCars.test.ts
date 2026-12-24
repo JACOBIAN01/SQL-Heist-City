@@ -1,14 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Scene } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   DEFAULT_MOVEMENT_SETTINGS,
   DEFAULT_VEHICLE_SETTINGS,
   idleCommand,
   SIM_DT,
   VEHICLE_KINDS,
+  VehicleFlag,
   createVehicle,
   quantiseVehicleState,
   stepVehicle,
@@ -18,17 +16,16 @@ import {
   type VehicleWire,
 } from '@heist/shared';
 import { LocalPlayer } from '../game/LocalPlayer';
-import { carAssetsFrom, type CarAssets } from './carAssets';
+import type { CarAssets } from './carAssets';
+import { ROOF } from './CarModel';
 import { PredictedVehicle } from './PredictedVehicle';
 import { MODELS_FOR, modelFor, RemoteVehicles } from './RemoteVehicles';
+import { testCars } from './testCars';
 import { VehicleControls } from './VehicleControls';
 
 let cars: CarAssets;
 beforeAll(async () => {
-  const file = readFileSync(join(__dirname, '../../public/vehicles/cars.glb'));
-  const data = new ArrayBuffer(file.byteLength);
-  new Uint8Array(data).set(file);
-  cars = carAssetsFrom((await new GLTFLoader().parseAsync(data, '')).scene);
+  cars = await testCars(['Taxi', 'Cop']);
 });
 
 const wire = (over: Partial<VehicleWire> = {}): VehicleWire => ({
@@ -121,6 +118,38 @@ describe('RemoteVehicles', () => {
   });
 });
 
+describe('RemoteVehicles.dress', () => {
+  const dressed = (over: Partial<VehicleWire>, dark = 1) => {
+    const v = new RemoteVehicles(new Scene(), DEFAULT_VEHICLE_SETTINGS);
+    v.setAssets(cars);
+    v.leftLit = () => false;
+    v.onSnapshot(0, [wire(over)], []);
+    v.update(100, 100, { x: 0, z: 0 });
+    v.dress(dark, { x: 0, y: 2, z: 10 }, 0.016);
+    const look = v.modelOf(1)?.look;
+    const [, lamps, brakes, damage] = look?.state.toArray() ?? [];
+    const [, roof, people, burnt] = look?.more.toArray() ?? [];
+    return { lamps, brakes, damage, roof, people, burnt, braking: v.braking(1) };
+  };
+
+  it('lights the lamps of a car with somebody in it, and shows who is there', () => {
+    expect(dressed({ driver: 0 })).toMatchObject({ lamps: 0, brakes: 0, people: 0 });
+    expect(dressed({ driver: 4, speed: 9 })).toMatchObject({ lamps: 1, brakes: 0, people: 1 });
+    expect(dressed({ driver: 4, passengers: [0, 8, 0] })).toMatchObject({ brakes: 1, people: 2 });
+    expect(dressed({ driver: 4 }, 0).lamps).toBeLessThan(0.2);
+  });
+
+  it('shows damage, a burnt-out wreck, and a siren', () => {
+    expect(dressed({ hp: 25 }).damage).toBeCloseTo(0.75);
+    expect(dressed({ hp: 0, driver: 4, flags: VehicleFlag.Wreck })).toMatchObject({
+      burnt: 1,
+      lamps: 0,
+      braking: false,
+    });
+    expect(dressed({ variant: 3, flags: VehicleFlag.Siren }).roof).toBe(ROOF.right);
+  });
+});
+
 describe('PredictedVehicle', () => {
   const spec = DEFAULT_VEHICLE_SETTINGS.kinds.sedan;
   const cmd = (seq: number): InputCommand => ({
@@ -197,5 +226,28 @@ describe('VehicleControls', () => {
     expect(view.setPrompt).not.toHaveBeenCalled();
     controls.update(1.5, 0, false, true, false);
     expect(view.setPrompt).toHaveBeenLastCalledWith('get in');
+  });
+});
+
+describe('a car that blows up', () => {
+  it('is reported once, and not when it was a wreck already', () => {
+    const v = new RemoteVehicles(new Scene(), DEFAULT_VEHICLE_SETTINGS);
+    v.setAssets(cars);
+    const seen = vi.fn();
+    v.onWreck = (car) => seen(car.id);
+    const show = (...list: VehicleWire[]) => {
+      v.onSnapshot(0, list, []);
+      v.update(100, 100, { x: 0, z: 0 });
+      v.dress(0, { x: 0, y: 2, z: 0 }, 0.016);
+    };
+    const wreck = { hp: 0, flags: VehicleFlag.Wreck };
+    show(wire(), wire({ id: 2, ...wreck }));
+    expect(seen).not.toHaveBeenCalled();
+    v.onSnapshot(50, [wire(wreck)], []);
+    for (let i = 0; i < 3; i++) {
+      v.update(200, 100, { x: 0, z: 0 });
+      v.dress(0, { x: 0, y: 2, z: 0 }, 0.016);
+    }
+    expect(seen.mock.calls).toEqual([[1]]);
   });
 });
