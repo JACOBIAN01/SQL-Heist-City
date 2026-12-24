@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* global window */
 // Photographs and times the views the look of the game is judged by (Phase 53.2).
-//   npm run look -- --out <folder> [--url http://localhost:5173] [--views street,night] [--query fx=high]
+//   npm run look -- --out <folder> [--url http://localhost:5173] [--views street,night] [--query sharp=2]
 // Needs the client running (`npm run dev:client`); no game server. Draws on this computer's own
 // graphics chip, so compare runs from one machine only.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ const { values } = parseArgs({
       type: 'string',
       default: 'street,junction,golden,night,storm,wetnight,lobby,hill,pier',
     },
-    query: { type: 'string', default: 'fx=high' },
+    query: { type: 'string', default: '' },
     frames: { type: 'string', default: '60' },
     settle: { type: 'string', default: '1500' },
     scale: { type: 'string', default: '2' },

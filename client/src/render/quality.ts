@@ -1,3 +1,5 @@
+import { MAX_PIXEL_RATIO } from './viewport';
+
 /**
  * How many pixels are drawn per CSS pixel and side, sharpest first. The effects never change
  * (docs/rules.md: one look for everybody); the upscaler hides most of what is left out.
@@ -10,9 +12,6 @@ export const QUALITY_PRESETS: Readonly<Record<'low' | 'medium' | 'high', number>
   medium: 1,
   high: 2,
 };
-
-/** No screen is drawn at more than this many pixels per CSS pixel. */
-export const MAX_PIXEL_RATIO = 2;
 
 /** The share of the screen's pixels to draw, per side, for a sharpness on this screen. */
 export function renderScale(sharpness: number, devicePixelRatio: number): number {

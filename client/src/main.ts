@@ -155,13 +155,7 @@ import { StreetEffects } from './render/StreetEffects';
 import { VehicleControls } from './vehicles/VehicleControls';
 import { createRenderer, graphicsDone, nextFrame } from './render/createRenderer';
 import { PostFx } from './render/PostFx';
-import {
-  MAX_PIXEL_RATIO,
-  QUALITY_PRESETS,
-  renderScale,
-  SHARPNESS,
-  SharpnessControl,
-} from './render/quality';
+import { QUALITY_PRESETS, renderScale, SHARPNESS, SharpnessControl } from './render/quality';
 import { addLighting } from './render/lighting';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { computeViewport } from './render/viewport';
@@ -303,12 +297,7 @@ const sharpness = new SharpnessControl();
 let pinnedSharpness: number | undefined;
 const sharpParam = spot ? (params.get('sharp') ?? SHARPNESS[0]) : params.get('sharp');
 const resize = (): void => {
-  const v = computeViewport(
-    window.innerWidth,
-    window.innerHeight,
-    window.devicePixelRatio,
-    MAX_PIXEL_RATIO,
-  );
+  const v = computeViewport(window.innerWidth, window.innerHeight, window.devicePixelRatio);
   const wanted = sharpParam ? Number(sharpParam) : (pinnedSharpness ?? sharpness.sharpness);
   // Without the effects there is no upscaler: the browser stretches a smaller picture instead.
   renderer.setPixelRatio(effects ? v.pixelRatio : Math.min(v.pixelRatio, wanted));
