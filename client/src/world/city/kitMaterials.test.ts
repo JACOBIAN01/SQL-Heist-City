@@ -41,11 +41,13 @@ describe('night glow', () => {
   const layers = layersTexture(new Uint8Array(4 * 4 * 4), 4, 1);
 
   it('follows the hour, between day and night', () => {
-    const kit = createKitMaterials(layers, new Texture(), [13, 14]);
+    const kit = createKitMaterials(layers, new Texture(), { lit: [13, 14], dark: 15 });
     expect(kit.opaque.emissiveNode).not.toBeNull();
-    setNightGlow(kit, 0.7);
+    setNightGlow(kit, 0.7, 19);
     expect(kit.nightGlow.value).toBe(0.7);
-    setNightGlow(kit, 3);
+    const evening = kit.awake.value;
+    setNightGlow(kit, 3, 3);
+    expect(kit.awake.value).toBeLessThan(evening / 3);
     expect(kit.nightGlow.value).toBe(1);
   });
 });

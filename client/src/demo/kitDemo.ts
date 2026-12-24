@@ -70,7 +70,7 @@ if (cityLayout) {
   summary = `${ids.length} pieces · ${ids.reduce((sum, id) => sum + kit.info(id).tris, 0)} triangles`;
 }
 scene.add(root);
-setNightGlow(kit.materials, lighting.state.night);
+setNightGlow(kit.materials, lighting.state.night, lighting.state.hour);
 // An overview is framed from hundreds of metres away: through the game's haze it would look pale.
 if (cityLayout && !block) visibility.value = 1e6;
 

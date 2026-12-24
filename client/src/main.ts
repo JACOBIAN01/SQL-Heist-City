@@ -350,7 +350,7 @@ if (city)
       cityArt.prime(player.body.x, player.body.z);
       scene.add(cityArt.root);
       hideKitCovered(mapObject);
-      setNightGlow(kit.materials, lighting.state.night);
+      setNightGlow(kit.materials, lighting.state.night, lighting.state.hour);
     })
     .catch((error: unknown) => console.warn('city kit unavailable, drawing boxes', error));
 // Bank furniture, drawn with the interior kit once it arrives (solid pieces collide either way;
@@ -1566,7 +1566,7 @@ renderer.setAnimationLoop((now) => {
   if (Math.abs(hour - lighting.state.hour) > SKY_STEP_HOURS) {
     lighting.apply(skyAt(hour));
     postFx.setNight(lighting.state.night);
-    if (cityKit) setNightGlow(cityKit.materials, lighting.state.night);
+    if (cityKit) setNightGlow(cityKit.materials, lighting.state.night, hour);
     if (carAssets) carAssets.nightGlow.value = lighting.state.night;
     streetLife?.props.setNight(lighting.state.night);
     outskirts?.setNight(lighting.state.night);

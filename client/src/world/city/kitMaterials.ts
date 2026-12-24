@@ -8,21 +8,28 @@ import {
 } from 'three';
 import { MeshStandardNodeMaterial, type Node, type UniformNode } from 'three/webgpu';
 import {
+  Fn,
+  If,
   attribute,
   bool,
-  float,
+  dFdx,
+  dFdy,
   texture as sample,
   uniform,
   uniformArray,
   uv,
   varying,
+  vec4,
 } from 'three/tsl';
+import { roomsAwake, windowRoom, type RoomLayers } from './windowRooms';
 
 export interface KitMaterials {
   /** Every opaque piece: one texture array, the layer chosen per vertex. */
   readonly opaque: MeshStandardNodeMaterial;
   /** How strongly lit windows glow: 0 by day, 1 at night (see setNightGlow). */
   readonly nightGlow: UniformNode<'float', number>;
+  /** Share of the rooms with a light on (see roomsAwake). */
+  readonly awake: UniformNode<'float', number>;
   /** Road markings: see-through between the paint, drawn just above the asphalt. */
   readonly decal: MeshStandardNodeMaterial;
 }
@@ -38,6 +45,8 @@ const ROUGHNESS: Readonly<Record<string, number>> = {
   trimGreen: 0.5,
 };
 const ROUGH = 0.85;
+/** How strongly a lit room shines at night. */
+const ROOM_LIGHT = 1.15;
 
 /** The roughness of each layer, by its name in the kit's file. */
 export const layerRoughness = (layers: readonly string[]): number[] =>
@@ -77,12 +86,13 @@ export function layersTexture(
 export function createKitMaterials(
   layers: DataArrayTexture,
   decals: Texture,
-  litLayers: readonly number[] = [],
+  rooms?: RoomLayers,
   roughness: readonly number[] = [],
 ): KitMaterials {
   const opaque = new MeshStandardNodeMaterial({ name: 'kit', roughness: ROUGH, metalness: 0 });
   const nightGlow = uniform(0);
-  applyLayerSampling(opaque, layers, litLayers, nightGlow, roughness);
+  const awake = uniform(0.5);
+  applyLayerSampling(opaque, layers, rooms, { nightGlow, awake }, roughness);
   obeyBlackout(opaque);
   decals.colorSpace = SRGBColorSpace;
   decals.flipY = false; // glTF UV convention
@@ -100,31 +110,47 @@ export function createKitMaterials(
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
-  return { opaque, decal, nightGlow };
+  return { opaque, decal, nightGlow, awake };
 }
 
-/** Lit windows glow at night: 0 (day) to 1 (night), from the sky state. */
-export function setNightGlow(materials: KitMaterials, night: number): void {
+/** Lit windows glow at night: 0 (day) to 1 (night); how many are lit goes by the hour. */
+export function setNightGlow(materials: KitMaterials, night: number, hour: number): void {
+  materials.awake.value = roomsAwake(hour);
   materials.nightGlow.value = Math.min(1, Math.max(0, night));
 }
 
 /**
- * Samples the texture array at (uv, layer) instead of a plain map, and lets the lit-interior layers
- * glow by `nightGlow`.
+ * Samples the texture array at (uv, layer) instead of a plain map. Where that is a window, it
+ * shows a room (see windowRoom) that glows by `nightGlow`.
  */
 function applyLayerSampling(
   material: MeshStandardNodeMaterial,
   layers: DataArrayTexture,
-  litLayers: readonly number[],
-  nightGlow: UniformNode<'float', number>,
+  rooms: RoomLayers | undefined,
+  { nightGlow, awake }: Pick<KitMaterials, 'nightGlow' | 'awake'>,
   roughness: readonly number[],
 ): void {
   // Every vertex of a triangle has the same layer; rounding guards against interpolation noise.
   const layer = varying(attribute<'float'>('_layer', 'float')).add(0.5).floor();
   const colour = sample(layers, uv()).depth(layer.toInt());
-  const lit = litLayers.reduce<Node<'bool'>>((any, l) => any.or(layer.equal(l)), bool(false));
   material.colorNode = colour;
   if (roughness.length)
     material.roughnessNode = uniformArray<'float'>([...roughness], 'float').element(layer.toInt());
-  material.emissiveNode = colour.rgb.mul(float(lit)).mul(nightGlow);
+  if (!rooms) return;
+  const window = [...rooms.lit, rooms.dark].reduce<Node<'bool'>>(
+    (any, l) => any.or(layer.equal(l)),
+    bool(false),
+  );
+  const seen = Fn(() => {
+    const steps = { x: dFdx(uv()).toVar(), y: dFdy(uv()).toVar() };
+    const out = vec4(0).toVar();
+    // Few pixels are windows: the walls do not pay for the rooms.
+    If(window, () => {
+      out.assign(windowRoom(layers, rooms, awake, steps));
+    });
+    return out;
+  })().toVar();
+  // By day a room is dim beside the street, and the glass mirrors the sky over it.
+  material.colorNode = window.select(vec4(seen.rgb.mul(0.3), 1), colour);
+  material.emissiveNode = seen.rgb.mul(seen.w).mul(nightGlow.mul(ROOM_LIGHT).add(0.05));
 }

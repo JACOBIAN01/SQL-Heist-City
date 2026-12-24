@@ -153,13 +153,15 @@ export async function loadCityKit(baseUrl = '/city/'): Promise<CityKit> {
     new TextureLoader().loadAsync(baseUrl + manifest.files.decals),
   ]);
   const layers = layersTexture(strip.data, manifest.layerSize, manifest.layers.length);
-  // Lit offices glow at night; the dark-office interior stays dark.
-  const lit = manifest.interiorLayers
-    .filter((id) => !/dark/i.test(id))
-    .map((id) => manifest.layers.indexOf(id));
+  const { interiorLayers } = manifest;
+  const at = (dark: boolean) =>
+    interiorLayers
+      .filter((id) => /dark/i.test(id) === dark)
+      .map((id) => manifest.layers.indexOf(id));
+  const rooms = { lit: at(false), dark: at(true)[0] ?? 0 };
   return new CityKit(
     manifest,
     piecesFromScene(gltf.scene),
-    createKitMaterials(layers, decals, lit, layerRoughness(manifest.layers)),
+    createKitMaterials(layers, decals, rooms, layerRoughness(manifest.layers)),
   );
 }
