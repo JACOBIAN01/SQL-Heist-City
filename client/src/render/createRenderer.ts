@@ -1,4 +1,5 @@
 import { WebGPURenderer } from 'three/webgpu';
+import { shareShaders } from './sharedShaders';
 
 export interface GameRenderer {
   readonly renderer: WebGPURenderer;
@@ -40,6 +41,7 @@ export async function createRenderer({
     forceWebGL: !webGpu,
   });
   await renderer.init();
+  shareShaders(renderer);
   return { renderer, effects };
 }
 
