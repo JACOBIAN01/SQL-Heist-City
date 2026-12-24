@@ -1,6 +1,12 @@
-import type { Camera, Scene } from 'three';
-import { RenderPipeline, type PassNode, type WebGPURenderer } from 'three/webgpu';
-import { mrt, output, pass, velocity } from 'three/tsl';
+import { NormalBlending, type Camera, type Scene } from 'three';
+import {
+  BlendMode,
+  RenderPipeline,
+  type Node,
+  type PassNode,
+  type WebGPURenderer,
+} from 'three/webgpu';
+import { mrt, output, pass, vec4, velocity } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { taau } from 'three/examples/jsm/tsl/display/TAAUNode.js';
 
@@ -40,7 +46,13 @@ export class PostFx {
   ) {
     if (!effects) return;
     this.scenePass = pass(scene, camera, { samples: 0 });
-    this.scenePass.setMRT(mrt({ output, velocity }));
+    // What is see-through covers the motion behind it only as far as it covers the picture.
+    const motion = mrt({
+      output,
+      velocity: vec4(velocity as unknown as Node<'vec2'>, 0, output.a),
+    });
+    motion.setBlendMode('velocity', new BlendMode(NormalBlending));
+    this.scenePass.setMRT(motion);
     const sharp = taau(
       this.scenePass.getTextureNode('output'),
       this.scenePass.getTextureNode('depth'),

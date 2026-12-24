@@ -22,7 +22,7 @@ import {
   Vector3,
 } from 'three';
 import { SpriteNodeMaterial } from 'three/webgpu';
-import { float, instancedDynamicBufferAttribute } from 'three/tsl';
+import { float, instancedDynamicBufferAttribute, mrt, vec4 } from 'three/tsl';
 import {
   BANK_LAYOUTS,
   FITTING_HEIGHT,
@@ -389,6 +389,7 @@ class Particles {
     material.positionNode = instancedDynamicBufferAttribute<'vec3'>(at, 'vec3');
     material.scaleNode = float(0.07);
     material.colorNode = instancedDynamicBufferAttribute<'vec3'>(colour, 'vec3').toVarying();
+    material.mrtNode = mrt({ velocity: vec4(0) }); // see render/Particles.ts
     this.points = new Sprite(material);
     this.points.count = count;
     this.points.frustumCulled = false;
