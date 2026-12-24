@@ -1,6 +1,7 @@
 import { Mesh, PlaneGeometry } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
+  cameraPosition,
   cameraViewMatrix,
   color,
   mix,
@@ -12,9 +13,10 @@ import {
   vec4,
 } from 'three/tsl';
 import type { OutskirtsLayout } from '@heist/shared';
+import { ACROSS } from './FarShore';
 
-/** How far out the water goes (m): well past the haze. */
-const OUT = 260;
+/** The water reaches the far shore, and far to both sides (m). */
+const OUT = ACROSS + 10;
 /** The surface lies this little below the beach. */
 const LEVEL = -0.2;
 
@@ -27,7 +29,7 @@ export class Sea {
   private readonly time = uniform(0);
 
   constructor(o: OutskirtsLayout) {
-    const wide = 2 * (o.halfSize + OUT);
+    const wide = 2 * (o.halfSize + 900);
     const material = new MeshStandardNodeMaterial({
       roughness: 0.22,
       metalness: 0.15,
@@ -56,7 +58,12 @@ export class Sea {
         .sub(t.mul(1.3))
         .sin()
         .add(z.mul(1.6).add(x.mul(0.7)).add(t.mul(2.3)).sin().mul(0.6)),
-    ).mul(0.07);
+    )
+      .mul(0.07)
+      // Far off a wave is smaller than a dot: there it would only flicker.
+      .mul(
+        smoothstep(60, 420, positionWorld.distance(cameraPosition)).oneMinus().mul(0.85).add(0.15),
+      );
     material.normalNode = normalViewGeometry
       .add(cameraViewMatrix.mul(vec4(swell, 0)).xyz)
       .normalize();

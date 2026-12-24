@@ -969,7 +969,7 @@ The same game, sharper and steadier, ready for the light that follows.
 | 58.4 | Iron and roofs | fire escapes, balconies, water tanks, stair houses, coolers, aerials | ✅ |
 | 58.5 | Skyscrapers | glass and stone towers downtown, up to 52 storeys, without the server knowing | ✅ |
 | 58.6 | On the walls | shadows under cornices and balconies, billboards, painted adverts; helicopters keep clear of towers | ✅ adverts on roofs and painted on walls |
-| 58.7 | A skyline far off | another city across the water, lit at night | |
+| 58.7 | A skyline far off | another city across the water, lit at night | ✅ with a suspension bridge |
 | 58.8 | Final check | before and after, timed; end-to-end tests | |
 
 ## Phases 59–65

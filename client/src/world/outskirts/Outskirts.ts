@@ -2,6 +2,7 @@ import { uniform } from 'three/tsl';
 import { Color, Group, InstancedMesh, Mesh, Object3D, type BufferGeometry } from 'three';
 import { SeededRng, type CityLayout, type OutskirtsLayout } from '@heist/shared';
 import { createBakedColourMaterial } from '../../render/bakedColourMaterial';
+import { FarShore } from './FarShore';
 import { onTheWay } from './onTheWay';
 import { Sea } from './sea';
 import { fenceShape, markings, parasolShape, pierShape, rampShape } from './shapes';
@@ -22,6 +23,7 @@ export class Outskirts {
   readonly root = new Group();
   readonly nightGlow = uniform(0);
   private readonly sea: Sea;
+  private readonly farShore: FarShore;
   private readonly material = createBakedColourMaterial({
     name: 'outskirts',
     nightGlow: this.nightGlow,
@@ -43,7 +45,8 @@ export class Outskirts {
       this.root.add(mesh);
     }
     this.sea = new Sea(o);
-    this.root.add(this.sea.mesh);
+    this.farShore = new FarShore(o);
+    this.root.add(this.sea.mesh, this.farShore.mesh);
     this.add('road-lines', markings(city, o), false);
     this.add('pier', pierShape(o), true);
     this.ramps(o);
@@ -58,8 +61,9 @@ export class Outskirts {
     return surface === 'land' || surface === 'sand';
   }
 
-  setNight(night: number): void {
+  setNight(night: number, hour: number): void {
     this.nightGlow.value = night;
+    this.farShore.setNight(night, hour);
   }
 
   update(dtSeconds: number): void {

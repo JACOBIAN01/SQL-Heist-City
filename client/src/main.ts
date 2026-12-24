@@ -302,7 +302,7 @@ const chipBeacons = new CacheBeacons(scene, 'chip');
 
 /** Field of view (deg) when not aiming; aiming narrows it by the gun's zoom. */
 const BASE_FOV = settings.current.look.fov;
-const camera = new PerspectiveCamera(BASE_FOV, 1, 0.1, 1200);
+const camera = new PerspectiveCamera(BASE_FOV, 1, 0.1, 2500);
 // With a question open the street is centred in what is left of the window (45.2).
 const viewAside = new ViewAside(camera, document.documentElement);
 const aimView = new AimView(BASE_FOV);
@@ -359,7 +359,7 @@ const city = MAP.city;
 /** The country round the city: hills, the highway, the sea (Phase 47). */
 const outskirts = city?.outskirts && new Outskirts(city, city.outskirts);
 if (outskirts) {
-  outskirts.setNight(lighting.state.night);
+  outskirts.setNight(lighting.state.night, lighting.state.hour);
   scene.add(outskirts.root);
 }
 if (city)
@@ -1585,7 +1585,7 @@ renderer.setAnimationLoop((now) => {
     cityParts?.setNight(lighting.state.night, hour);
     cityArt?.adverts.setNight(lighting.state.night);
     streetLife?.props.setNight(lighting.state.night, lighting.state.hour);
-    outskirts?.setNight(lighting.state.night);
+    outskirts?.setNight(lighting.state.night, hour);
     if (interiorKit) interiorKit.nightGlow.value = lighting.state.night;
     facades?.setNight(lighting.state.night);
     decor?.setNight(lighting.state.night);
