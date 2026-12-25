@@ -93,6 +93,36 @@ export function deskThings(m: BankMaterials, w: number, d: number, seed: string)
     s.box(m.moulding, 0.008, 0.05, 0.008, x + 0.056, 0.02, z);
     for (const y of [0.018, 0.064]) s.box(m.moulding, 0.024, 0.008, 0.008, x + 0.047, y, z);
   }
+  // A cup of pens.
+  if (rng.next() < 0.7) {
+    const [x, z] = [w / 2 - 0.12, d / 2 - 0.12];
+    s.turned(
+      m.plastic,
+      [
+        [0.036, 0],
+        [0.04, 0.1],
+        [0.037, 0.1],
+        [0.034, 0.02],
+      ],
+      x,
+      0,
+      z,
+      18,
+    );
+    for (const [i, ink] of [m.plastic, m.brass, m.moulding, m.plastic].entries()) {
+      const a = i * 1.7 + rng.next();
+      const pen = s.rod(
+        ink,
+        0.0035,
+        0.15,
+        x + Math.cos(a) * 0.02,
+        0.085,
+        z + Math.sin(a) * 0.02,
+        6,
+      );
+      pen.rotation.set(Math.sin(a) * 0.2, 0, -Math.cos(a) * 0.2);
+    }
+  }
   // Whose desk it is, for visitors.
   s.box(m.walnut, 0.24, 0.012, 0.05, w * 0.18, 0, d / 2 - 0.06);
   s.box(m.brass, 0.22, 0.04, 0.006, w * 0.18, 0.012, d / 2 - 0.05).rotation.x = -0.25;

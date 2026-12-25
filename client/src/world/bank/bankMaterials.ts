@@ -286,7 +286,7 @@ export function createBankMaterials(pictures = new BankPictures()): BankMaterial
     color: 0x0d5a38,
     roughness: 0.12,
   });
-  out.shade.emissiveNode = lampGlow().mul(vec3(0.004, 0.075, 0.028));
+  out.shade.emissiveNode = lampGlow().mul(vec3(0.002, 0.03, 0.011));
   out.cash = printed('cash', printNotes(), 0x93a884, 0.85);
   out.books = printed('books', printBooks(), 0x4a3a2c, 0.6);
   out.papers = printed('papers', printPapers(), 0xe8e6de, 0.8);

@@ -25,7 +25,6 @@ export const SCANS = [
   'tallClock',
   'camera',
   'binder',
-  'pens',
   'paintingWide',
   'paintingTall',
   'photograph',

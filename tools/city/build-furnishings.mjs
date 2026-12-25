@@ -37,7 +37,6 @@ const MODELS = {
   tallClock: { from: 'vintage_grandfather_clock_01', keep: 0.6, size: 1024 },
   camera: { from: 'security_camera_01', keep: 0.25, size: 512 },
   binder: { from: 'binder_notebook', keep: 0.2, size: 1024 },
-  pens: { from: 'stationery_supplies', keep: 0.2, size: 512 },
   paintingWide: { from: 'fancy_picture_frame_01', keep: 1, size: 1024 },
   paintingTall: { from: 'fancy_picture_frame_02', keep: 0.18, size: 1024 },
   photograph: { from: 'hanging_picture_frame_02', keep: 1, size: 1024 },

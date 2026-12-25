@@ -98,21 +98,15 @@ export function buildBankFurniture(materials: BankMaterials, map: GameMap): Grou
   });
 }
 
-/** A cup of pens on one desk, an open notebook on the next: where no paper lies (deskThings.ts). */
-function penAndNotebook(set: ScanSet, p: PlacedFurniture, i: number): void {
+/** An open notebook on every other desk, where no paper lies (deskThings.ts). */
+function notebook(set: ScanSet, p: PlacedFurniture): void {
   if (!isFurniturePiece(p.piece)) return;
   const { min, max } = FURNITURE_PIECES[p.piece];
-  const wide = (max[0] - min[0]) * p.scale;
-  const [scan, x, z] = i % 2 ? (['binder', 0.36, 0.06] as const) : (['pens', 0.4, 0.2] as const);
+  const x = (max[0] - min[0]) * p.scale * 0.3;
+  const z = 0.06;
   const [c, s] = [Math.cos(p.yaw), Math.sin(p.yaw)];
-  const [dx, dz] = [x * wide, z];
-  set.add(
-    scan,
-    p.x + dx * c + dz * s,
-    p.y + max[1] * p.scale,
-    p.z - dx * s + dz * c,
-    p.yaw + Math.PI,
-  );
+  const y = p.y + max[1] * p.scale;
+  set.add('binder', p.x + x * c + z * s, y, p.z - x * s + z * c, p.yaw + Math.PI);
 }
 
 /** The furniture that was scanned, and all that hangs on the walls, once it has arrived. */
@@ -133,7 +127,7 @@ export function buildBankFurnishings(furnishings: Furnishings, map: GameMap): Gr
     'bank-walls',
     (storey, placed, { layout, site }) => {
       const set = wallThings(layout, site, storey);
-      placed.filter((p) => p.desk).forEach((p, i) => penAndNotebook(set, p, i));
+      placed.filter((p) => p.desk).forEach((p, i) => i % 2 && notebook(set, p));
       return set.build(furnishings);
     },
     true,
