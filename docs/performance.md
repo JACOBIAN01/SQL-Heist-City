@@ -247,3 +247,21 @@ At the sharpness this laptop settles on by itself (1.08×): street 13.7, shops 1
 | Worst freeze before that | 1.8 s | 1.6 s |
 | Worst freeze in the game | 0.1 s | 0.1 s |
 | Last shader ready after | 14.9 s | 8.5 s |
+
+## Phase 58 — buildings
+Same laptop and method, sharpness 1.6× pinned.
+
+| View | Phase 56 (p50 ms) | Phase 58 (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 21.7 | 23.2 / 23.7 | 254 | 587 |
+| junction | 21.2 | 24.8 / 25.3 | 253 | 512 |
+| golden | 21.5 | 23.5 / 24.2 | 254 | 588 |
+| traffic | 34.9 | 39.1 / 42.7 | 275 | 665 |
+| shops | 29.3 | 31.1 / 32 | 66 | 283 |
+| night | 26.9 | 32.1 / 33.9 | 210 | 449 |
+| storm | 24 | 25.8 / 26.4 | 289 | 521 |
+| wetnight | 31.2 | 34.5 / 35.5 | 290 | 515 |
+| hill | 19.5 | 19.7 / 20.1 | 334 | 311 |
+| pier | 19.2 | 19.6 / 20.3 | 350 | 317 |
+
+The traffic view also has the car models of Phase 57 in it. A first visit opens after 11.3 s, a later one after 5.2 s.

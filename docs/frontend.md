@@ -127,6 +127,12 @@ Everything is in `world/city/building/`.
 
 A trap in the shader: three.js works a value out where it is first used. If that is inside one branch of a `select`, the other branches read zero. The material therefore adds up weighted parts.
 
+## Streets (Phase 59)
+- **What lies on the ground** (`world/street/paint/`): `paintSheet.ts` draws thirty small pictures once (arrows, lids, drains, cracks, tar, oil, tags) with a height map beside them; `planPaint.ts` lays them out for the whole city from its seed, as pure data; `StreetPaint.ts` makes one mesh of it. The order in the plan is the order they lie in: a patch, its cracks, the paint, a lid. Paint wears off where wheels roll.
+- **Traffic lights** (`world/street/signs/`): the server lets cars go by `signalAt` in shared, a rule of the match clock alone. `phaseOf` turns that rule into one number per signal, and the shader lights the right lamp from it and the clock, so no signal needs a message. While a junction clears, the side that just had green shows amber. `STOP_LINE` in shared says where the line is; the client paints it and the server's cars stop at it.
+- **Overhead** (`world/street/overhead/`): poles and power lines in the old town, the docks and the heights, strings of lamps over the market's streets. A cable is thinner than a dot on the screen a few metres away, so the shader never lets it get thinner than half a dot, or it would flicker. Each string is one light in the light grid.
+- **Names and signs** are cells of one sheet (`signSheet.ts`); each post carries the cell it shows.
+
 ## Streaming and LOD (Phase 8.4)
 `CityStreamer` (`CityRenderer.ts`, Proxy) draws only what the camera needs:
 - **Detail range:** 110 m in full detail; `primeRange` (90 m) is what must be ready before the first frame.

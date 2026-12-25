@@ -960,7 +960,7 @@ The same game, sharper and steadier, ready for the light that follows.
 | 57.4 | Damage | dents, scratches, cracked glass and dead lamps as health drops; wheels and bonnet fly off when it blows up | ✅ |
 | 57.5 | Final check | before and after, timed; riding the new motorbike looks right; end-to-end tests | ✅ all nine end-to-end tests pass; traffic costs 0.4 ms more than before |
 
-## Phase 58 — Buildings  🟦
+## Phase 58 — Buildings  ✅
 | # | Subphase | Done when | Status |
 |---|---|---|---|
 | 58.1 | Surfaces | walls, roofs and pavements are photographed brick, stone, plaster, iron and paving with their relief | ✅ twenty surfaces, 5.7 MB |
@@ -970,14 +970,23 @@ The same game, sharper and steadier, ready for the light that follows.
 | 58.5 | Skyscrapers | glass and stone towers downtown, up to 52 storeys, without the server knowing | ✅ |
 | 58.6 | On the walls | shadows under cornices and balconies, billboards, painted adverts; helicopters keep clear of towers | ✅ adverts on roofs and painted on walls |
 | 58.7 | A skyline far off | another city across the water, lit at night | ✅ with a suspension bridge |
-| 58.8 | Final check | before and after, timed; end-to-end tests | |
+| 58.8 | Final check | before and after, timed; end-to-end tests | ✅ all nine end-to-end tests pass; most views cost 1 to 4 ms more, the street from 0.6 to 1.1 million triangles less |
 
-## Phases 59–65
+## Phase 59 — Streets  🟦
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 59.1 | Paint and wear | stop lines, arrows, crossings, parking bays; cracks, patches, tar, oil, lids and drains; tags on walls | ✅ one draw call |
+| 59.2 | Traffic lights | signals at every junction show the rule the server's cars follow; cars wait behind the line; street names and signs | ✅ |
+| 59.3 | Overhead | power lines on poles, strings of lamps over the market | ✅ three draw calls |
+| 59.4 | In the air | steam from the lids, litter and leaves in the wind | |
+| 59.5 | On the pavement | better lamps, benches, bins, hydrants, stalls; bus stops, meters, mail boxes, skips; shops sell what their sign says | |
+| 59.6 | Final check | before and after, timed; end-to-end tests | |
+
+## Phases 60–65
 Their subphases are written when each one starts.
 
 | Phase | What you will see |
 |---|---|
-| 59 Streets | worn roads, full markings, traffic lights that show the rule the cars follow, signs, cables, steam, litter |
 | 60 Nature and coast | leafy trees in the wind, grass, real waves, wet sand, hills |
 | 61 People | more characters, motion-captured walking, bodies that fall properly, a crowd with things to do |
 | 62 Action | lit smoke and fire, breaking glass, debris, marks that fit the surface |
