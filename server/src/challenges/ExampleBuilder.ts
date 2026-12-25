@@ -19,6 +19,20 @@ export interface ExampleOptions {
   readonly tries: number;
 }
 
+/** A plain name, as written after AS or taken from a table: safe to show. */
+const PLAIN_NAME = /^[\p{L}_][\p{L}\p{N}_]*$/u;
+
+/**
+ * The output's column headings as a student may see them. A database names an unnamed column after
+ * its expression, so `SELECT COUNT(t.id)` would print a piece of the reference query above the
+ * example; those become "column 2". Where names are graded the student has to know them, so they stay.
+ */
+export function shownColumns(columns: readonly string[], namesGraded: boolean): string[] {
+  return columns.map((name, i) =>
+    namesGraded || PLAIN_NAME.test(name) ? name : `column ${i + 1}`,
+  );
+}
+
 /**
  * Builds the "expected output" example shown with a task, LeetCode style:
  * the player's own question (same parameters) run on separate, small data.

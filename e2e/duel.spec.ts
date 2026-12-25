@@ -11,7 +11,8 @@ const contexts: BrowserContext[] = [];
 test.afterEach(() => Promise.all(contexts.splice(0).map((c) => c.close())));
 
 async function student(browser: Browser, name: string, code: string): Promise<Page> {
-  const context = await browser.newContext();
+  // A small window: fewer pixels for the processor to draw, twice over.
+  const context = await browser.newContext({ viewport: { width: 800, height: 450 } });
   contexts.push(context);
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] pageerror`, e.message));
@@ -33,11 +34,37 @@ async function student(browser: Browser, name: string, code: string): Promise<Pa
   return page;
 }
 
+/**
+ * Has the page write down each thing the duel strip says, and whether the question was open then.
+ * Why: the words between two draws show for two seconds, and without a graphics chip a page can be
+ * busy with one frame for longer. Looking from outside now and then misses them.
+ */
+async function writeDown(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { duelSeen: seen });
+    const look = () => {
+      const strip = document.querySelector('[data-role="duel"]')?.textContent ?? '';
+      const panel = document.querySelector('[role="dialog"][aria-label="SQL challenge"]');
+      const now = `${panel?.getClientRects().length ? 'open' : 'closed'}: ${strip}`;
+      if (seen.at(-1) !== now) seen.push(now);
+    };
+    look();
+    new MutationObserver(look).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['hidden', 'class', 'style'],
+    });
+  });
+  return () => page.evaluate(() => (window as unknown as { duelSeen: string[] }).duelSeen);
+}
+
 test('SQL Quick Draw: two students face the same question and the first correct answer wins the point', async ({
   browser,
   request,
 }, testInfo) => {
-  testInfo.setTimeout(240_000); // two software-rendered game clients load slowly side by side
+  testInfo.setTimeout(300_000); // two software-rendered game clients load slowly side by side
   // A class in the quick-draw mode, with one released question whose answer never changes.
   expect((await request.post(`${ADMIN}/auth/login`, { headers, data: E2E_ADMIN })).ok()).toBe(true);
   const { class: klass } = (await (
@@ -73,11 +100,11 @@ test('SQL Quick Draw: two students face the same question and the first correct 
     [ben, 'Ana Duel'],
   ] as const) {
     await expect(page.locator('[data-role="duel"]')).toContainText(other, {
-      timeout: 90_000, // paired (the short countdown may already be over by now)
+      timeout: 120_000, // paired (the short countdown may already be over by now)
     });
   }
   const panel = (p: Page) => p.getByRole('dialog', { name: 'SQL challenge' });
-  await expect(panel(ana)).toBeVisible({ timeout: 30_000 });
+  await expect(panel(ana)).toBeVisible({ timeout: 60_000 });
   await expect(panel(ben)).toBeVisible();
   await expect(ana.locator('[data-role="duel"]')).toContainText('Draw 1 of 5');
   await expect(panel(ana)).toContainText('Staff Roster');
@@ -86,14 +113,17 @@ test('SQL Quick Draw: two students face the same question and the first correct 
   // Ana answers first.
   await panel(ana).locator('.cm-content').click();
   await ana.keyboard.type('SELECT first_name, last_name FROM employees;');
+  const [anaSaw, benSaw] = [await writeDown(ana), await writeDown(ben)];
   await panel(ana)
     .getByRole('button', { name: /Submit/ })
     .click();
-
-  await expect(ana.locator('[data-role="duel"]')).toContainText('You were faster!');
-  await expect(ben.locator('[data-role="duel"]')).toContainText('Ana Duel was faster.');
+  await expect
+    .poll(async () => (await anaSaw()).join('\n'), { timeout: 45_000 })
+    .toContain('You were faster!');
   // Ben's question is taken away: the draw is over.
-  await expect(panel(ben)).toBeHidden();
+  await expect
+    .poll(async () => (await benSaw()).join('\n'), { timeout: 45_000 })
+    .toMatch(/closed: .*Ana Duel was faster\./);
   // The next draw opens by itself, with the score kept.
   await expect(ana.locator('[data-role="duel"]')).toContainText('Draw 2 of 5 · you 1 – 0', {
     timeout: 30_000,

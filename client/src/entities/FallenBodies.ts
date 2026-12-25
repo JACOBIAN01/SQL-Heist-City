@@ -82,5 +82,6 @@ export class FallenBodies {
   private drop(index: number): void {
     const [body] = this.bodies.splice(index, 1);
     body?.rig.object.removeFromParent();
+    body?.rig.dispose?.();
   }
 }

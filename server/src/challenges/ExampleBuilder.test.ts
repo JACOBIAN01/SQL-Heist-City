@@ -5,7 +5,7 @@ import { Grader } from '../sql/Grader';
 import { InProcessSandboxRunner } from '../sql/SandboxRunner';
 import { builtInDatasets } from '../variants/datasets';
 import { VariantBuilder } from '../variants/VariantBuilder';
-import { ExampleBuilder } from './ExampleBuilder';
+import { ExampleBuilder, shownColumns } from './ExampleBuilder';
 
 const template = questionTemplateSchema.parse(sampleQuestion);
 const variants = new VariantBuilder(builtInDatasets);
@@ -62,5 +62,22 @@ describe('ExampleBuilder', () => {
     }
     expect(found.length).toBeGreaterThan(0);
     expect(Math.max(...found)).toBeGreaterThan(1);
+  });
+});
+
+describe('shownColumns', () => {
+  it('never prints a piece of the reference query as a heading', () => {
+    const raw = [
+      'name',
+      'COUNT(t.id)',
+      'RANK() OVER (ORDER BY total DESC)',
+      'price IS NULL',
+      'größe',
+    ];
+    expect(shownColumns(raw, false)).toEqual(['name', 'column 2', 'column 3', 'column 4', 'größe']);
+  });
+
+  it('keeps the names a question grades', () => {
+    expect(shownColumns(['total', 'COUNT(*)'], true)).toEqual(['total', 'COUNT(*)']);
   });
 });

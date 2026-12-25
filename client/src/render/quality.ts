@@ -53,6 +53,8 @@ const WINDOW_MS = 3000;
 const FAR_OFF_MS = 33;
 /** A frame this long (ms) is a stall, or a page that was out of sight; it says nothing of the picture. */
 const STALL_MS = 250;
+/** This many stalls in a row is a machine that really is that slow, so they count. */
+const STALLS_IN_A_ROW = 5;
 /** Good windows in a row before it tries to be sharper again, and the most it ever waits. */
 const PATIENCE = 4;
 const MOST_PATIENCE = 64;
@@ -69,6 +71,7 @@ export class SharpnessControl {
   private index: number;
   private sum = 0;
   private count = 0;
+  private stalls = 0;
   private good = 0;
   private patience = PATIENCE;
   private trying = false;
@@ -87,7 +90,8 @@ export class SharpnessControl {
 
   /** Feed one frame; true when the sharpness changed. */
   push(frameMs: number): boolean {
-    if (frameMs > STALL_MS) return false;
+    this.stalls = frameMs > STALL_MS ? this.stalls + 1 : 0;
+    if (this.stalls > 0 && this.stalls < STALLS_IN_A_ROW) return false;
     this.sum += frameMs;
     this.count++;
     const mean = this.sum / this.count;

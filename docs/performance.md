@@ -158,7 +158,7 @@ The tool exits 1 on any lost progress or on heap growth above 20 MB, and a short
 How to run it on each device (about 10 minutes):
 
 1. Open the game with `?play` (or a class room) in Chrome, on battery saver off, plugged in.
-2. The overlay at the top shows `fps`, `worst` frame time, draw `calls`, `tris`, and the picture level (`fx … @…×`).
+2. The overlay at the top (on the dev server, or with `?perf` in the address) shows `fps`, `worst` frame time, draw `calls`, `tris`, and the picture level (`fx … @…×`).
 3. Settings → Graphics → **Auto**. Walk the street for one minute, then inside Bank 1 (lobby, upstairs, vault) for one minute, then drive a car for one minute. Note the steady fps, the worst frame, and the level the automatic ladder settled on.
 4. Repeat with **Low**. If Low is under 30 fps anywhere, note where (calls and tris tell which scene is heavy).
 5. Fill in the table and open an issue for anything under the floor.
@@ -168,7 +168,6 @@ Targets: 60 fps where possible, **30 fps floor** on the lowest device, on Low.
 | Device | GPU | Auto: street / bank / car (fps, level) | Low: street / bank / car (fps) | Notes |
 |---|---|---|---|---|
 | _to fill_ | | | | |
-
 
 ## Phase 53 — the picture, before and after WebGPU
 `npm run look -- --out <folder>` photographs and times ten fixed views (nine in Phase 53) (`client/src/render/cameraSpots.ts`) in Chromium at 1440×900 and 2× pixels. Every frame is waited for until the graphics chip is done, so the numbers are the whole cost of a frame and not the screen's rhythm. Compare runs from one machine only, with nothing else busy: with other programs working, the same view read 28 ms instead of 19.
@@ -190,6 +189,8 @@ Machine: MacBook Air M1 (2020), 7-core GPU, 8 GB, on battery. Slower than the mi
 **Shaders.** The city's first frame compiles 71 pipelines, and the last is ready about 3 s after the page opens, in a browser that has seen them before (for a first visit see Phase 54). It was 92 and 3.9 s until meshes of a kind shared theirs (`render/sharedShaders.ts`): Three.js gives every bone and instance buffer a number of its own in the shader's text, so each player who joined would have compiled a new set.
 
 **Without a graphics chip** (CI, very old computers) the game draws through WebGL 2 with no effects and no shadows. In Chromium's SwiftShader on the same machine it answers after 7.4 s in the tutorial and 8.0 s in the city; the WebGL engine took 10.3 s and 11.0 s.
+
+Since Phase 66.6 its shaders are made in turns once you play, two new ones a frame, and all at once behind the loading screen. On GitHub's computers one frame of a match had taken 17 s, and the server took the player for gone.
 
 ## Phase 54 — light, before and after
 Same machine and method as Phase 53, sharpness from 1.6×.
@@ -381,3 +382,6 @@ The same MacBook Air, at 1440 × 780 and two pixels per CSS pixel, mean time bet
 One frame of the street, measured alone: about 14 ms cost the same however few pixels are drawn. From 0.7× to 1.15× adds 3.2 ms, and a finished picture of 1.6 instead of 1 pixel per CSS pixel 2.2 ms. That is why the steps below 1.15× are gone: they made the picture soft and won very little.
 
 In a live match (no bots) it settled at 1.34× and 43–49 fps. The laptop was charging from nearly empty and syncing files all the while.
+
+## QA audit, 2026-12-25 — the real city, not the bench map
+The bandwidth figures above come from `MATCH_MAP=bench`, which has no cars. In the city players play in, each client gets **7.4–7.8 KB/s** at 100 players (budget 4), about 3.3 KB/s of it moving traffic, which is sent at the full 20 Hz to everybody in range. The server tick stays inside its budget (p99 7.2–13.8 ms with 98 socket bots on the same laptop as the server and a browser). Full numbers: [review/qa-audit.md](review/qa-audit.md).

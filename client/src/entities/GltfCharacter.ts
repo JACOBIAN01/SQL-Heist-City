@@ -7,6 +7,7 @@ import {
   Color,
   Group,
   MeshStandardMaterial,
+  SkinnedMesh,
   type AnimationClip,
   type Material,
   type Mesh,
@@ -662,8 +663,15 @@ export class GltfCharacter implements CharacterRig {
     }
   }
 
+  /**
+   * Each body has its own bones, and three.js keeps them in a texture per skeleton that only this
+   * frees. Geometry and materials' programs are shared with everybody else, so they stay.
+   */
   dispose(): void {
     this.mixer.stopAllAction();
+    this.object.traverse((node) => {
+      if (node instanceof SkinnedMesh) node.skeleton.dispose();
+    });
   }
 }
 

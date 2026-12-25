@@ -49,6 +49,12 @@ describe('SharpnessControl', () => {
     for (let i = 0; i < 600; i++) expect(c.push(i % 150 === 0 ? 1200 : 16.6)).toBe(false);
   });
 
+  it('still gives way when every frame takes that long', () => {
+    const c = new SharpnessControl();
+    expect(run(c, 400, 8)).toBeGreaterThan(0);
+    expect(c.sharpness).toBe(1.15);
+  });
+
   it('starts the next visit where the last one ended', () => {
     const items = new Map<string, string>();
     const storage = {

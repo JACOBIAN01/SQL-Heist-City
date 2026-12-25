@@ -28,16 +28,17 @@ function setup(options: Partial<VehicleSettings['traffic']> = {}, map: GameMap =
     ...DEFAULT_VEHICLE_SETTINGS,
     traffic: { ...DEFAULT_VEHICLE_SETTINGS.traffic, ...options },
   };
+  // Game time, one tick at a time as in play, so a busy machine changes nothing. The players here
+  // never send a word; removed as idle, they would leave the traffic standing still behind them.
+  let clock = 0;
   const match = new Match({
     map,
-    settings: { ...DEFAULT_MATCH_SETTINGS, maxPlayers: 20 },
+    settings: { ...DEFAULT_MATCH_SETTINGS, maxPlayers: 20, idleTimeoutMs: 3_600_000 },
     combat: DEFAULT_COMBAT_SETTINGS,
     heist: DEFAULT_HEIST_SETTINGS,
     vehicles,
     seed: 'traffic-test',
-    // Nobody sends input here: on a slow computer the idle timer would throw the player out, and
-    // cars nobody watches stand still.
-    now: () => 0,
+    now: () => clock,
   });
   const join = (at?: { x: number; z: number }) => {
     const r = match.join(PROTOCOL_VERSION, 'P', new FakeConnection());
@@ -46,7 +47,10 @@ function setup(options: Partial<VehicleSettings['traffic']> = {}, map: GameMap =
     return r.player;
   };
   const seconds = (n: number) => {
-    for (let i = 0; i < n * match.tickRate; i++) match.step();
+    for (let i = 0; i < n * match.tickRate; i++) {
+      clock += 1000 / match.tickRate;
+      match.step();
+    }
   };
   const traffic = () => [...match.vehicles.all()].filter((c) => c.traffic);
   return { match, join, seconds, traffic };
@@ -198,7 +202,7 @@ describe('traffic (29.2)', () => {
     }
     expect(entries).toBeGreaterThan(5); // traffic flows through junctions
     expect(waiting).toBeGreaterThan(5); // and waits at them
-  });
+  }, 20_000);
 
   it('waits behind the line, not on the crossing', () => {
     const { join, seconds, traffic } = setup({ count: 40 });

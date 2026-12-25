@@ -46,7 +46,7 @@ src/
 - Characters: ~3k tri rigged student, palette swap; shared skeleton and clips (idle, walk, run, crouch, aim, shoot, reload, hit, death, drive).
 
 ## Camera & controls
-Third-person over-the-shoulder; pointer lock; WASD, Shift sprint, Ctrl crouch, Space jump, LMB shoot, RMB aim, R reload, F interact/enter vehicle, **Tab quick menu**, M map. Local player is predicted; remote players interpolated (100 ms buffer).
+Third-person over-the-shoulder; pointer lock; WASD, Shift sprint, C crouch (Ctrl too, but on Windows Ctrl+W closes a tab, so the game asks first), Space jump, LMB shoot, RMB aim, R reload, F interact/enter vehicle, **Tab quick menu**, M map. Local player is predicted; remote players interpolated (100 ms buffer).
 
 - **What the body feels** (`render/CameraFeel.ts`, Phase 64.4): the view sways a centimetre with your steps, breathes when you stand, dips when you land, leans into bends and sidesteps, trembles near a car's top speed, and is pushed back by your own shots. It shows only; it never moves where you aim, and with "less motion" on 15% of it is left. The rig follows a crouch and a stair smoothly instead of jumping.
 - **Out cold** (`render/DownView.ts`): after the kill-cam the camera rises slowly over where you lie and turns round you until you are back.

@@ -79,6 +79,11 @@ export class InputSampler {
     this.invertY = invertY;
   }
 
+  /** Ctrl is down in play: the page closing now is Ctrl+W, pressed by somebody crouching and walking. */
+  get closingByMistake(): boolean {
+    return this.looking && (this.down.has('ControlLeft') || this.down.has('ControlRight'));
+  }
+
   /** Switches to another set of key choices (the settings panel changed them). */
   setBindings(bindings: Bindings): void {
     this.bindings = bindings;
@@ -197,9 +202,10 @@ export class InputSampler {
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (isTyping(event.target)) return;
     this.down.add(event.code);
-    // Stop a key the page would scroll or move focus with (Space, the arrows) while it is a game key.
+    // Stop a key the page would scroll or move focus with (Space, the arrows) while it is a game key,
+    // and the browser's own Ctrl+S, Ctrl+D or Ctrl+F while someone crouches with Ctrl and walks.
     if (
-      SCROLL_KEYS.has(event.code) &&
+      (SCROLL_KEYS.has(event.code) || (event.ctrlKey && this.looking)) &&
       ACTIONS.some((a) => this.bindings.keys(a).includes(event.code))
     )
       event.preventDefault();

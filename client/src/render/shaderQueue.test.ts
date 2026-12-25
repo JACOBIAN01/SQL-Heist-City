@@ -1,6 +1,6 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { FOR_LATER, makeShadersAside } from './shaderQueue';
+import { FOR_LATER, makeShadersAside, makeShadersInTurns } from './shaderQueue';
 
 describe('makeShadersAside', () => {
   it('asks for shaders without waiting and counts those not ready yet', async () => {
@@ -59,5 +59,33 @@ describe('makeShadersAside', () => {
       await new Promise((resolve) => setTimeout(resolve));
     }
     expect(made.slice(6)).toEqual(['picture', 'seen', 'later']);
+  });
+});
+
+describe('makeShadersInTurns', () => {
+  it('makes all at once behind the loading screen, then two of them a frame', () => {
+    let frame = 1;
+    const ready = new Set<unknown>();
+    const drawn: unknown[] = [];
+    const pipelines = {
+      get: (thing: unknown) => (ready.has(thing) ? { pipeline: {} } : {}),
+      updateForRender: (thing: unknown): void => {
+        ready.add(thing);
+        drawn.push(thing);
+      },
+    };
+    const renderer = { _pipelines: pipelines } as unknown as WebGPURenderer;
+    const queue = makeShadersInTurns(renderer, () => frame);
+    const draw = (...things: string[]) => {
+      drawn.length = 0;
+      for (const thing of things) pipelines.updateForRender(thing);
+      frame++;
+      return [drawn.join(' '), queue.inView];
+    };
+    expect(draw('a', 'b', 'c')).toEqual(['a b c', 0]);
+    queue.startPlaying?.();
+    expect(draw('a', 'd', 'e', 'f', 'g', 'h')).toEqual(['a d e', 3]);
+    expect(draw('a', 'd', 'e', 'f', 'g', 'h')).toEqual(['a d e f g', 1]);
+    expect(draw('a', 'd', 'e', 'f', 'g', 'h')).toEqual(['a d e f g h', 0]);
   });
 });

@@ -5,8 +5,8 @@ export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.spec.ts',
   // Without a graphics chip, as in CI, the processor prepares every shader before the city shows:
-  // 10 to 20 s on its own, longer beside other work.
-  timeout: 180_000,
+  // 25 s on a fast laptop, a minute or more in CI. Nobody plays on such a computer.
+  timeout: 240_000,
   expect: { timeout: 45_000 },
   fullyParallel: false,
   workers: 1,

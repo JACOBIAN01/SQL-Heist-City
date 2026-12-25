@@ -2,6 +2,7 @@ import type { WebGPURenderer } from 'three/webgpu';
 
 /** The part of Three.js that turns shaders into something the graphics chip runs. */
 interface Pipelines {
+  get(renderObject: unknown): { pipeline?: unknown };
   updateForRender(renderObject: unknown): void;
   getForRender(renderObject: unknown, promises: Promise<unknown>[] | null): unknown;
 }
@@ -22,6 +23,8 @@ export interface ShaderQueue {
   readonly inView: number;
   /** Those of them that are passes over the whole picture (or over the sky's). */
   readonly passes: number;
+  /** The loading screen is gone: from now on shaders may not hold up the game. */
+  startPlaying?(): void;
 }
 
 /** Shaders the driver works on at once: it has no order of its own, so the rest wait here. */
@@ -103,5 +106,53 @@ function inOrder(device: Device, lineNow: () => number): void {
       lines[lineNow()]?.push(() => make(kept).then(resolve, reject));
       next();
     });
+  };
+}
+
+/**
+ * New shaders a frame. Counted and not timed: the processor does the work, about a third of a second
+ * each, only when the frame is drawn, long after the page was told that the shader is ready.
+ */
+const A_TURN = 2;
+
+/**
+ * Makes shaders a few a frame once you play, and leaves out what still waits for its own. Why: without
+ * a graphics chip the processor makes them, and WebGL there cannot make them beside the game. In one
+ * go the page stands still so long that the server takes the player for gone. Behind the loading
+ * screen nobody is waiting for the page, and all at once is quicker.
+ */
+export function makeShadersInTurns(
+  renderer: WebGPURenderer,
+  /** The same all through one frame. */
+  frameNow: () => unknown = () => document.timeline.currentTime,
+): ShaderQueue {
+  const { _pipelines: pipelines } = renderer as unknown as { _pipelines: Pipelines };
+  const make = pipelines.updateForRender.bind(pipelines);
+  let frame: unknown;
+  let made = 0;
+  let left = 0;
+  let playing = false;
+  pipelines.updateForRender = (renderObject) => {
+    if (frame !== frameNow()) {
+      frame = frameNow();
+      made = left = 0;
+    }
+    if (pipelines.get(renderObject).pipeline) return make(renderObject);
+    if (playing && made >= A_TURN) {
+      left++;
+      return;
+    }
+    made++;
+    make(renderObject);
+  };
+  return {
+    get waiting() {
+      return left;
+    },
+    get inView() {
+      return left;
+    },
+    passes: 0,
+    startPlaying: () => void (playing = true),
   };
 }

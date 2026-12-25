@@ -461,6 +461,10 @@ const pointer = new PointerLock(renderer.domElement, input, (locked) => {
   hint.hidden = locked;
   if (invite) invite.hidden = locked;
 });
+// The browser asks before it closes the tab on Ctrl+W, which no page can refuse outright.
+window.addEventListener('beforeunload', (event) => {
+  if (input.closingByMistake) event.preventDefault();
+});
 const rig = new CameraRig(camera, MAP);
 // Behind and above a car, centred (no shoulder), pulled in by walls like the on-foot camera.
 const carRig = new CameraRig(camera, MAP, CHASE_RIG);
@@ -1014,7 +1018,7 @@ client.subscribe({
     // The server said why (round under way, match full, out of date): show it and stay on screen.
     hint.hidden = false;
     invite?.remove();
-    hint.textContent = `Disconnected: ${reason.replace(/\.$/, '')}. ${
+    hint.textContent = `Disconnected: ${reason.replace(/\.+$/, '')}. ${
       /sign in|ticket/i.test(reason)
         ? 'Open the menu (remove everything after the address) to sign in.'
         : 'Reload the page to try again.'
@@ -1579,7 +1583,9 @@ if (params.has('perf') || spot)
   });
 
 const stats = new FrameStats();
+// The numbers for developers: on the dev server, and with ?perf or ?debug anywhere else.
 const overlay = document.createElement('div');
+overlay.hidden = !(import.meta.env.DEV || params.has('perf') || params.has('debug'));
 overlay.style.cssText =
   'position:fixed;left:8px;top:8px;font:12px ui-monospace,monospace;color:#fff;background:#0008;padding:4px 8px;border-radius:4px;pointer-events:none';
 document.body.appendChild(overlay);
@@ -1610,12 +1616,21 @@ renderer.setAnimationLoop((now) => {
   last = now;
   stats.push(frameMs);
   renderer.info.reset();
-  // A frame that also made a shader says nothing about how fast frames are.
-  if (!warmUp?.left && !sharpestNow && sharpness.push(frameMs) && !pinnedSharpness && !sharpParam)
+  // While you join and the rest of the art arrives, or a shader is being made, frames say nothing
+  // about how fast this machine draws.
+  const settled =
+    client.status !== 'connecting' &&
+    client.status !== 'joining' &&
+    later.pending === 0 &&
+    !warmUp?.left;
+  if (settled && !sharpestNow && sharpness.push(frameMs) && !pinnedSharpness && !sharpParam)
     resize();
   aimAssist.update(frameMs / 1000);
   gamepad.update(frameMs / 1000);
-  input.setViewLag(client.rttMs / 2 + INTERP_DELAY_MS);
+  // Never more than the server rewinds: a slow start would otherwise read as a cheat's claim.
+  input.setViewLag(
+    Math.min(client.rttMs / 2 + INTERP_DELAY_MS, DEFAULT_COMBAT_SETTINGS.maxLagCompMs),
+  );
   loop.advance(frameMs / 1000);
   batcher.flush(now);
   predicted.smooth(frameMs / 1000);
@@ -1949,6 +1964,7 @@ await Promise.race([
 ]);
 sound.prepare();
 covered = false;
+shaders?.startPlaying?.();
 loading.done();
 clearStage?.();
 if (spot) vehicles.onSnapshot(performance.now(), spotCars(spot), []);
