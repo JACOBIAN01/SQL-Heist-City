@@ -45,7 +45,7 @@ test('a student in a class solves a Python question in the pop-up and gets the g
   expect((await request.post(`${ADMIN}/classes/${klass.id}/live/start`, { headers })).ok()).toBe(
     true,
   );
-  await expect(page.getByText(/^playing/)).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText(/^playing/)).toBeVisible({ timeout: 120_000 });
 
   await page.keyboard.press('Tab');
   await page.getByRole('menuitem', { name: 'SMG', exact: true }).click();

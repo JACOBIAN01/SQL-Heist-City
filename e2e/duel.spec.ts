@@ -38,7 +38,7 @@ test('SQL Quick Draw: two students face the same question and the first correct 
   browser,
   request,
 }, testInfo) => {
-  testInfo.setTimeout(240_000); // two software-rendered game clients load slowly side by side
+  testInfo.setTimeout(300_000); // two software-rendered game clients load slowly side by side
   // A class in the quick-draw mode, with one released question whose answer never changes.
   expect((await request.post(`${ADMIN}/auth/login`, { headers, data: E2E_ADMIN })).ok()).toBe(true);
   const { class: klass } = (await (
@@ -74,11 +74,11 @@ test('SQL Quick Draw: two students face the same question and the first correct 
     [ben, 'Ana Duel'],
   ] as const) {
     await expect(page.locator('[data-role="duel"]')).toContainText(other, {
-      timeout: 90_000, // paired (the short countdown may already be over by now)
+      timeout: 120_000, // paired (the short countdown may already be over by now)
     });
   }
   const panel = (p: Page) => p.getByRole('dialog', { name: 'SQL challenge' });
-  await expect(panel(ana)).toBeVisible({ timeout: 30_000 });
+  await expect(panel(ana)).toBeVisible({ timeout: 60_000 });
   await expect(panel(ben)).toBeVisible();
   await expect(ana.locator('[data-role="duel"]')).toContainText('Draw 1 of 5');
   await expect(panel(ana)).toContainText('Staff Roster');

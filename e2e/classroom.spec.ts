@@ -34,6 +34,9 @@ async function setUpClass(request: APIRequestContext) {
   return record;
 }
 
+// A small window: fewer pixels for the processor to draw.
+test.use({ viewport: { width: 800, height: 450 } });
+
 test('a student joins with the code, waits, and is let in when the teacher starts the match', async ({
   page,
   request,
@@ -55,7 +58,7 @@ test('a student joins with the code, waits, and is let in when the teacher start
   // The page moves into the class's match.
   await expect(page).toHaveURL(new RegExp(`class=${klass.id}`));
   // The first page to load the city in a run: the client is still being built and there is no graphics card.
-  await expect(page.getByText(/^playing/)).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText(/^playing/)).toBeVisible({ timeout: 120_000 });
   await expect(page.locator('body')).toContainText('BANKED');
 
   // The tasks the teacher released are the ones on offer.
