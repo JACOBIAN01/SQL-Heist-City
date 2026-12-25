@@ -39,7 +39,7 @@ export interface PoolChanged {
 
 export interface PlayerChanged {
   readonly type: 'player_changed';
-  readonly action: 'rename';
+  readonly action: 'rename' | 'age_reset';
   readonly playerId: number;
   readonly actor: { readonly id: number; readonly email: string };
   readonly detail: Record<string, unknown>;

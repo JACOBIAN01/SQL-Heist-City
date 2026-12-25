@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { NAME_REASONS, checkDisplayName, type NameRules } from '@heist/shared';
 import type { PlayerRepository } from '@heist/server/players/PlayerRepository';
-import { requireLogin, requireUser } from '../auth/middleware';
+import { requireLogin, requireRole, requireUser } from '../auth/middleware';
 import type { AdminEventBus } from '../events/AdminEvents';
 import { HttpError, notFound, parse } from '../http/errors';
 import { idParam } from '../http/params';
@@ -13,7 +13,10 @@ const searchSchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
-/** Staff view of players: find one, and rename them (a teacher fixing a silly or rude name). */
+/**
+ * Staff view of players: find one, rename them (a teacher fixing a silly or rude name), and let one
+ * who gave a wrong birth year answer again (admins only).
+ */
 export function playerStaffRoutes(
   players: PlayerRepository,
   rules: () => Promise<NameRules>,
@@ -47,6 +50,27 @@ export function playerStaffRoutes(
       playerId: id,
       actor: { id: actor.id, email: actor.email },
       detail: { from: before.displayName, to: player.displayName },
+    });
+    res.json({ player: publicPlayer(player) });
+  });
+
+  // Undoes a "too young" verdict made by a wrong birth year. It never lets anyone in: the student is
+  // asked for the year again and the age gate decides. Admins only, since they check the age first.
+  router.post('/players/:id/age/reset', requireRole('admin'), async (req, res) => {
+    const id = idParam(req.params.id);
+    const before = await players.findById(id);
+    if (!before) throw notFound('Player');
+    if (before.ageStatus !== 'too_young')
+      throw new HttpError(409, 'not_too_young', 'This student was not found too young.');
+    const player = await players.setAgeStatus(id, 'unknown');
+    if (!player) throw notFound('Player');
+    const actor = requireUser(res);
+    events.publish({
+      type: 'player_changed',
+      action: 'age_reset',
+      playerId: id,
+      actor: { id: actor.id, email: actor.email },
+      detail: {},
     });
     res.json({ player: publicPlayer(player) });
   });
