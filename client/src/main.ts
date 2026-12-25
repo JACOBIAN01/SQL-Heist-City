@@ -323,7 +323,7 @@ const weatherFx = new WeatherFx(scene, lighting, DEFAULT_ATMOSPHERE_SETTINGS.wea
   thunder: (volume, near) => audio.thunder(volume, near),
   calm: () => reducedMotion(settings.current),
 });
-const clouds = effects ? new Clouds() : undefined;
+const clouds = effects ? new Clouds(() => shaders?.passes ?? 0) : undefined;
 const airGlow = lightGrid ? new AirGlow(lightGrid) : undefined;
 if (airGlow) scene.add(airGlow.mesh);
 /** Fewer pixels while frames run long, more when they do not. */
@@ -1720,7 +1720,7 @@ renderer.setAnimationLoop((now) => {
       // What may come into view later is made ready behind the game.
       const left = shaders?.inView ?? 0;
       loading.preparing(left);
-      if (left === 0 && !cityOnItsWay) cityReady();
+      if (left === 0 && !cityOnItsWay && (clouds?.ready ?? true)) cityReady();
     }
   }
 
