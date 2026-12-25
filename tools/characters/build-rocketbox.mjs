@@ -9,25 +9,29 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { TGALoader } from 'three/examples/jsm/loaders/TGALoader.js';
 import { fitSkeleton, ourBone, readFbx, readSkeleton } from './rocketbox.mjs';
 
-// usage: node build-rocketbox.mjs <folder with the .fbx and .tga files> <name> <skeleton.glb> <out.glb> [--no-strands] [--street]
+// usage: node build-rocketbox.mjs <folder with the .fbx and .tga files> <name> <skeleton.glb> <out.glb> [--no-strands] [--street | --fine]
 // --no-strands leaves out the loose hair: on an afro its cards cut dark lines into a cap that is fine without.
 // --street makes a passer-by: no loose hair, and hands without joints, half closed as hands hang.
+// --fine keeps every triangle and most of the texture: what a player is seen in once play has started.
 const flags = process.argv.slice(2).filter((a) => a.startsWith('--'));
 const [folder, name, skeletonFile, outFile] = process.argv
   .slice(2)
   .filter((a) => !a.startsWith('--'));
 if (!outFile)
   throw new Error(
-    'usage: build-rocketbox.mjs <folder> <name> <skeleton.glb> <out.glb> [--no-strands] [--street]',
+    'usage: build-rocketbox.mjs <folder> <name> <skeleton.glb> <out.glb> [--no-strands] [--street | --fine]',
   );
 const street = flags.includes('--street');
 const noStrands = street || flags.includes('--no-strands');
-const TRIANGLES = street ? 6000 : 5000;
+const fine = flags.includes('--fine');
+const TRIANGLES = fine ? Infinity : street ? 6000 : 5000;
 const FAR_TRIANGLES = 1500;
 /** Texture sides: clothes fill the screen when a player is close, skin shading does not need as much. */
-const COLOUR_SIZE = 1024;
-const HEAD_SIZE = 512;
-const NORMAL_SIZE = 512;
+const COLOUR_SIZE = fine ? 2048 : 1024;
+const HEAD_SIZE = fine ? 1024 : 512;
+const NORMAL_SIZE = fine ? 1024 : 512;
+/** What shines: buckles, lips, leather. The coarse one is there so that the finer finds its place. */
+const SHINE_SIZE = fine ? 512 : 128;
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const reference = readSkeleton(await io.read(skeletonFile));
@@ -164,6 +168,27 @@ const texture = async (file, size, quality, seeThrough = false) => {
       await (seeThrough ? image : image.removeAlpha())
         .resize(size, size, { kernel: 'lanczos3' })
         .webp({ quality, effort: 6, smartSubsample: true })
+        .toBuffer(),
+    );
+};
+/** Rocketbox says how much each spot shines; the game wants how rough it is (in green). */
+const shine = async (material, dull) => {
+  const data = await readTga(join(folder, `${material}_specular.tga`))
+    .removeAlpha()
+    .resize(SHINE_SIZE, SHINE_SIZE, { kernel: 'lanczos3' })
+    .raw()
+    .toBuffer();
+  for (let i = 0; i < data.length; i += 3) {
+    const gloss = Math.max(data[i], data[i + 1], data[i + 2]) / 255;
+    const rough = Math.max(0.22, dull + 0.05 - gloss * 1.5);
+    data.set([0, Math.round(rough * 255), 0], i);
+  }
+  return doc
+    .createTexture(`${material}_rough`)
+    .setMimeType('image/webp')
+    .setImage(
+      await sharp(data, { raw: { width: SHINE_SIZE, height: SHINE_SIZE, channels: 3 } })
+        .webp({ quality: 85, effort: 6 })
         .toBuffer(),
     );
 };
@@ -338,6 +363,8 @@ for (const [m, material] of materials.entries()) {
       look.setNormalTexture(
         await texture(`${material.name}_normal.tga`, Math.min(size, NORMAL_SIZE), 80),
       );
+    if (kind === 'body' || kind === 'head')
+      look.setMetallicRoughnessTexture(await shine(material.name, roughness)).setRoughnessFactor(1);
   }
   const accessor = (type, array) =>
     doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
@@ -389,7 +416,7 @@ for (const { prim, kind } of solid) {
 for (const { prim } of parts) near += count(prim);
 // Beside the skeleton, not under it: a skinned mesh takes its place from its bones alone.
 for (const m of meshes) gltfScene.addChild(doc.createNode(m.getName()).setMesh(m).setSkin(skin));
-await doc.transform(prune({ keepLeaves: true }));
+await doc.transform(prune({ keepLeaves: true, keepSolidTextures: true }));
 await io.write(outFile, doc);
 console.log(
   `${outFile}: ${full} → ${near} triangles, ${distant} far away; built at ${(1 / scale).toFixed(3)}× ` +

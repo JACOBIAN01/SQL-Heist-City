@@ -47,6 +47,8 @@ node build-clips.mjs     dressed-clips.json <folder>                  ../../clie
 
 A new person to play as needs it in `PEOPLE` and an entry in `DEFAULT_COSMETICS` (`shared/src/config/progression.ts`), and a portrait for the wardrobe: add them to `portraits.mjs` and, with `npm run dev:client` running, `node portraits.mjs`.
 
+`--fine` keeps every triangle (6,400–9,000) and four times the texture, 0.9–1.4 MB. The six players come both ways: the small file for the first load, and the fine one of the same name in `dressed/fine/`, which `sharpen` gives everybody once play has started. The law is only built fine, since it streams anyway. Two extra textures say what shines (`*_specular.tga`): buckles, lips, leather.
+
 ### Passers-by
 `--street` makes a passer-by: 6,000 triangles for close by and 1,500 for afar, no strands of hair, hands half closed instead of finger bones, and face and clothes on one sheet (one for colour, one for folds), 390–560 kB each. They go into `client/public/characters/street/`, and their file name into `STREET` (`client/src/entities/characterAssets.ts`); `f-` and `m-` say whose recordings they move by.
 
