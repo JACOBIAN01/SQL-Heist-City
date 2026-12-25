@@ -3,12 +3,15 @@ import { buildHouse } from './building/buildHouse';
 import { CityGeometry } from './building/CityGeometry';
 import { Solids } from './building/Solids';
 import type { Skins } from './building/surfaces';
+import type { HouseRange } from './HouseTarget';
 import { wallNormal, type ChunkPlan, type WallQuad } from './plan';
 
 /** A chunk's own geometry, and what throws shadows from its walls (see CityGeometry.ledges). */
 export interface BlockGeometry {
   readonly geometry: BufferGeometry;
   readonly ledges: readonly number[];
+  /** Which triangles belong to which house. */
+  readonly houses: readonly HouseRange[];
 }
 
 /** How far (m) a shadow block sits inside its building, so recessed windows on a sunlit wall stay lit. */
@@ -69,8 +72,12 @@ export function buildBlockGeometry(skins: Skins, plan: ChunkPlan, fine: boolean)
   const solids = new Solids(out);
   for (const q of plan.ground) solids.flat(skins.skin(q.surface), q.rect, q.y);
   for (const w of plan.walls) appendWall(out, w, skins);
-  for (const house of plan.houses) buildHouse(out, skins, house, fine);
-  return { geometry: out.build(), ledges: out.ledges };
+  const houses = plan.houses.map((house) => {
+    const first = out.indices;
+    buildHouse(out, skins, house, fine);
+    return { rect: house.rect, first, count: out.indices - first };
+  });
+  return { geometry: out.build(), ledges: out.ledges, houses };
 }
 
 /** A vertical rectangle facing wallNormal(w). */

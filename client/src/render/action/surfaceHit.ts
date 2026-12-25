@@ -4,10 +4,15 @@ import {
   type Aabb,
   type CarFootprint,
   type GameMap,
+  type MapBox,
+  type MapBoxKind,
 } from '@heist/shared';
+import type { Stuff } from './stuff';
 
 export interface SurfaceHit {
-  readonly material: 'wall' | 'ground' | 'metal';
+  readonly stuff: Stuff;
+  /** It is a car. */
+  readonly car?: boolean;
   /** Out of the surface, unit length. */
   readonly nx: number;
   readonly ny: number;
@@ -18,7 +23,21 @@ export interface SurfaceHit {
 const TOUCH = 0.12;
 const near: Aabb[] = [];
 
-/** What a bullet that ended at this point ran into; undefined for thin air. */
+/** What the server's boxes stand for. */
+const MADE_OF: Readonly<Record<MapBoxKind, Stuff>> = {
+  wall: 'stone',
+  building: 'stone',
+  shell: 'brick',
+  interior: 'plaster',
+  crate: 'wood',
+  furniture: 'wood',
+  step: 'stone',
+  cover: 'stone',
+  kerb: 'stone',
+  ramp: 'stone',
+};
+
+/** What a bullet that ended at this point ran into, by the server's boxes; undefined for thin air. */
 export function surfaceAt(
   map: GameMap,
   cars: Iterable<CarFootprint>,
@@ -36,9 +55,9 @@ export function surfaceAt(
     const across = Math.abs(dx * -fz + dz * fx) - spec.width / 2;
     if (along > TOUCH || across > TOUCH) continue;
     const d = Math.hypot(dx, dz) || 1;
-    return { material: 'metal', nx: dx / d, ny: 0, nz: dz / d };
+    return { stuff: 'metal', car: true, nx: dx / d, ny: 0, nz: dz / d };
   }
-  if (y < TOUCH / 2) return { material: 'ground', nx: 0, ny: 1, nz: 0 };
+  if (y < TOUCH / 2) return { stuff: 'tar', nx: 0, ny: 1, nz: 0 };
   const n = colliderGridFor(map).query(x - TOUCH, z - TOUCH, x + TOUCH, z + TOUCH, near);
   let best = TOUCH;
   let hit: SurfaceHit | undefined;
@@ -58,7 +77,7 @@ export function surfaceAt(
     for (const [d, nx, ny, nz] of faces)
       if (d < best) {
         best = d;
-        hit = { material: 'wall', nx, ny, nz };
+        hit = { stuff: MADE_OF[(b as MapBox).kind], nx, ny, nz };
       }
   }
   return hit;

@@ -70,7 +70,7 @@ Hitscan, headshot ×2. Guns are earned **per life**.
 
 **Weapon wheel (42.3):** hold E, point, let go. Guns you have not earned are there too, dimmed. The number keys and the mouse wheel still work.
 
-**Where bullets land (42.1):** dust and a hole in walls and roads, sparks off cars, a puff of cloth off people (no blood), brass on the ground. All of it is made by each client from the shots it already hears about (`Gunfire`).
+**Where bullets land (42.1):** dust and a hole in walls and roads, sparks off cars, a puff of cloth off people (no blood), brass on the ground. All of it is made by each client from the shots it already hears about (`Gunfire`). Since Phase 62 the hole fits what was hit, and windows of houses, shops and cars crack and fall out. That is only to look at: a broken window still stops bullets.
 
 **Help with aiming (42.4):** on a controller or a touch screen the view turns at half speed over somebody in sight and, with the gun up, drifts toward them slightly while the stick moves. A mouse never gets any. Settings → Controls switches it off.
 

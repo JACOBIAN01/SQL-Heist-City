@@ -115,7 +115,8 @@ export class StreetProps {
   private readonly awnings: InstancedMesh;
   private readonly pools: InstancedMesh;
   private readonly signs: ShopSigns;
-  private readonly fronts: ShopFronts;
+  /** The ground floors of the shops. */
+  readonly fronts: ShopFronts;
   private readonly props: readonly StreetProp[];
   private readonly shops: readonly Shopfront[];
   private near: StreetProp[] = [];

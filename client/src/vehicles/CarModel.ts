@@ -8,7 +8,7 @@ import {
   type VehicleSpec,
   type VehicleState,
 } from '@heist/shared';
-import { newLook, wear, type CarLook } from './carMaterial';
+import { FACES_ENDS, GLASS_STATE, PILLAR, newLook, wear, type CarLook } from './carMaterial';
 
 /** Wheels are parts of their own in a car's file (tools/city/build-real-cars.mjs); their origins are the axles. */
 const FRONT = ['wheel_fl', 'wheel_fr'] as const;
@@ -154,6 +154,32 @@ function cutBonnet(art: CarArt): LoosePart | undefined {
   return { geometry: packed, at, wheel: false };
 }
 
+/** The windows of a car, seen by its driver. */
+export const WINDOWS = [
+  'front',
+  'back',
+  'leftFront',
+  'leftBack',
+  'rightFront',
+  'rightBack',
+] as const;
+export type CarWindow = (typeof WINDOWS)[number];
+export type GlassState = keyof typeof GLASS_STATE;
+
+/** Which window is at this place on a car (m, in its own directions), if any: as its shader sees it. */
+export function windowAt(
+  { x: belt, y: roof, z: front }: CarLook['cabin'],
+  at: { readonly x: number; readonly y: number; readonly z: number },
+  normal: { readonly y: number; readonly z: number },
+): CarWindow | undefined {
+  if (belt === 0 || at.y < belt + 0.02 || at.y > roof - 0.03 || normal.y > 0.93) return undefined;
+  if (normal.z < -FACES_ENDS) return 'front';
+  if (normal.z > FACES_ENDS) return 'back';
+  const back = at.z > front + PILLAR;
+  if (at.x < 0) return back ? 'leftBack' : 'leftFront';
+  return back ? 'rightBack' : 'rightFront';
+}
+
 /** From this far away (m) a car is drawn simpler, and from that far simpler still. */
 const MIDDLE_FROM = 32;
 const FAR_FROM = 95;
@@ -259,13 +285,39 @@ export class CarModel {
     else this.look.paint.setHex(colour);
   }
 
+  /** Its outside at its finest, for what strikes it. */
+  get shape(): BufferGeometry {
+    return this.still.geometry;
+  }
+
+  private readonly glass = new Map<CarWindow, GlassState>();
+
+  glassOf(window: CarWindow): GlassState {
+    return this.glass.get(window) ?? 'whole';
+  }
+
+  setGlass(window: CarWindow, state: GlassState): void {
+    this.glass.set(window, state);
+    const is = (w: CarWindow) => GLASS_STATE[this.glassOf(w)];
+    this.look.glass.set(
+      is('front'),
+      is('back'),
+      is('leftFront') + 3 * is('leftBack'),
+      is('rightFront') + 3 * is('rightBack'),
+    );
+  }
+
   /** Lamps, dents, who sits in it. */
   setState(s: CarState): void {
     const { state, more } = this.look;
+    // Repaired, or another car by the same number: it has all its windows again.
+    if (s.damage === 0 && state.w > 0)
+      for (const w of [...this.glass.keys()]) this.setGlass(w, 'whole');
     state.set(state.x, s.lamps, s.brakes, s.damage);
     more.set(more.x, s.roof, s.people, s.burnt ? 1 : 0);
     if (s.burnt === this.wrecked) return;
     this.wrecked = s.burnt;
+    if (s.burnt) for (const w of WINDOWS) this.setGlass(w, 'gone');
     for (const wheel of this.front) wheel.visible = !s.burnt;
     this.show();
   }

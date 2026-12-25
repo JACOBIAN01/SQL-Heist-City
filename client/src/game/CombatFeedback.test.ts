@@ -247,8 +247,9 @@ describe('CombatFeedback ammo and weapons', () => {
     const { feedback } = setup({ onImpact });
     const shot = { e: 'shot', endX: 1, endY: 2, endZ: 3 } as const;
     feedback.onEvent({ ...shot, shooter: 1, hit: 'miss', target: 0 });
-    expect(onImpact).toHaveBeenLastCalledWith({ x: 1, y: 2, z: 3 }, false);
+    expect(onImpact).toHaveBeenLastCalledWith({ x: 1, y: 2, z: 3 }, false, undefined, 1);
     feedback.onEvent({ ...shot, shooter: 2, hit: 'body', target: 1 });
-    expect(onImpact).toHaveBeenLastCalledWith({ x: 1, y: 2, z: 3 }, true);
+    expect(onImpact.mock.lastCall?.slice(0, 2)).toEqual([{ x: 1, y: 2, z: 3 }, true]);
+    expect(onImpact.mock.lastCall?.[3]).toBe(2);
   });
 });

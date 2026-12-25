@@ -10,6 +10,7 @@ import { planPaint, tagsOn, type Mark } from '../street/paint/planPaint';
 import { Adverts } from './building/Adverts';
 import { sideOf } from './building/Face';
 import { houseTop } from './building/house';
+import { HouseTarget, type HouseRange } from './HouseTarget';
 import { buildBlockGeometry, buildShadowGeometry } from './chunkGeometry';
 import { turnAlong, turnNormal, type ChunkPlan } from './plan';
 import { planCity, planCityEdge } from './planCity';
@@ -69,6 +70,7 @@ const SHADOW_BLOCK_MATERIAL = new MeshBasicMaterial({ side: DoubleSide });
 class StreamedChunk {
   readonly group = new Group();
   detail: Mesh | undefined;
+  houses: readonly HouseRange[] = [];
   /** The block as it looks from afar, with a tenth of the triangles. */
   readonly impostor: Mesh;
   /** The buildings as plain boxes, seen only by the sun's shadow maps. */
@@ -96,7 +98,9 @@ class StreamedChunk {
   }
 
   build({ skins, material }: CityParts): void {
-    const detail = new Mesh(buildBlockGeometry(skins, this.plan, true).geometry, material);
+    const { geometry, houses } = buildBlockGeometry(skins, this.plan, true);
+    this.houses = houses;
+    const detail = new Mesh(geometry, material);
     detail.name = `${this.plan.id}-detail`;
     detail.receiveShadow = true;
     detail.visible = false;
@@ -116,6 +120,8 @@ class StreamedChunk {
 export class CityStreamer {
   readonly root = new Group();
   readonly adverts: Adverts;
+  /** The houses, for bullets. */
+  readonly target: HouseTarget;
   /** Set by {@link createCityArt}: what hangs over the streets. */
   overhead?: Overhead;
   /** All that lies painted on the streets, also set by it. */
@@ -130,6 +136,7 @@ export class CityStreamer {
     this.root.name = 'city-art';
     this.chunks = plans.map((p) => new StreamedChunk(p, parts));
     for (const c of this.chunks) this.root.add(c.group);
+    this.target = new HouseTarget(this.chunks, parts.skins);
     this.adverts = new Adverts(plans.flatMap((p) => p.houses));
     this.root.add(this.adverts.mesh);
   }

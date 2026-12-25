@@ -95,7 +95,8 @@ export function createCityMaterial({ colour, relief }: SurfaceTextures): CityMat
   })().toVar();
 
   // Mirror glass keeps some of the light for itself: that is what colours a tower.
-  const mirror = layer.greaterThan(SPECIAL.glass).toVar();
+  const open = layer.equal(SPECIAL.open).toVar();
+  const mirror = layer.greaterThan(SPECIAL.glass).and(open.not()).toVar();
   const glass = layer
     .equal(SPECIAL.glassBlue)
     .select(
@@ -128,7 +129,11 @@ export function createCityMaterial({ colour, relief }: SurfaceTextures): CityMat
     1,
   );
   material.metalnessNode = isMirror.mul(0.72).add(isBlind.mul(0.6));
-  material.roughnessNode = mix(float(0.04), detail.b.clamp(0.12, 1), isWall.add(isGlow));
+  material.roughnessNode = mix(
+    open.select(float(1), float(0.04)),
+    detail.b.clamp(0.12, 1),
+    isWall.add(isGlow),
+  );
   material.emissiveNode = seen.rgb
     .mul(seen.w)
     .mul(nightGlow.mul(ROOM_LIGHT).add(0.05))

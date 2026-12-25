@@ -162,6 +162,11 @@ export class RemoteVehicles {
   /** Whether the left one of a flashing police car's two lamps is lit now, or the right one. */
   leftLit: (id: number) => boolean = () => true;
 
+  /** Every car there is a drawing of. */
+  *models(): IterableIterator<readonly [number, CarModel]> {
+    for (const [id, { model }] of this.cars) if (model) yield [id, model];
+  }
+
   modelOf(id: number): CarModel | undefined {
     return this.cars.get(id)?.model;
   }

@@ -26,6 +26,8 @@ export const SPECIAL = {
   glassGreen: 52,
   glassBronze: 53,
   glassSilver: 54,
+  /** A window without its glass: the same room, and nothing that mirrors. */
+  open: 55,
 } as const;
 export type GlassLayer = 50 | 51 | 52 | 53 | 54;
 
@@ -110,6 +112,11 @@ export class CityGeometry {
     const a = this.vertices - 4;
     this.triangle(a, a + 1, a + 2);
     this.triangle(a, a + 2, a + 3);
+  }
+
+  /** How many corners the index has so far. */
+  get indices(): number {
+    return this.corners;
   }
 
   /** The number the next corner will have. */

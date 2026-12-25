@@ -58,11 +58,20 @@ const PLAIN: Tint = [1, 1, 1];
 /** Knows which layer a surface is and how large it is, so that builders only name it. */
 export class Skins {
   private readonly at: ReadonlyMap<Surface, { layer: number; tile: number }>;
+  private readonly names: readonly Surface[];
 
   constructor(manifest: SurfaceManifest) {
+    this.names = manifest.surfaces.map((s) => s.name);
     this.at = new Map(
       manifest.surfaces.map((s, layer) => [s.name, { layer, tile: s.metres }] as const),
     );
+  }
+
+  /** What a layer is a picture of. */
+  surfaceOf(layer: number): Surface {
+    const name = this.names[layer];
+    if (!name) throw new Error(`no surface at ${layer}`);
+    return name;
   }
 
   /** `scale` stretches the picture: 2 shows everything twice as large. */

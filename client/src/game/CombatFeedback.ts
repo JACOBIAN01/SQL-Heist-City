@@ -42,8 +42,11 @@ export interface CombatFeedbackDeps {
   readonly onDryFire?: () => void;
   /** The magazine is being changed (true), or the new one is in (false). */
   readonly onReload?: (changing: boolean) => void;
-  /** A bullet, anybody's, stopped here; `person` when it was somebody that stopped it. */
-  readonly onImpact?: (end: Vec3, person: boolean) => void;
+  /**
+   * A bullet, anybody's, stopped here; `person` when it was somebody that stopped it. `from`: the
+   * barrel it came out of, when that is known.
+   */
+  readonly onImpact?: (end: Vec3, person: boolean, from: Vec3 | undefined, shooter: number) => void;
   readonly myId: () => number;
   readonly myName: () => string;
   readonly nameOf: (id: number) => string;
@@ -183,18 +186,17 @@ export class CombatFeedback {
     const { hud } = this.deps;
     const me = this.deps.myId();
     if (event.e === 'shot') {
-      this.deps.onImpact?.({ x: event.endX, y: event.endY, z: event.endZ }, event.hit !== 'miss');
+      const at = this.deps.positionOf(event.shooter);
+      const from =
+        this.deps.muzzleOf?.(event.shooter) ??
+        (at ? { x: at.x, y: at.y + 1.4, z: at.z } : undefined);
+      const end = { x: event.endX, y: event.endY, z: event.endZ };
+      this.deps.onImpact?.(end, event.hit !== 'miss', from, event.shooter);
       if (event.shooter === me) {
         if (event.hit !== 'miss') hud.showHitMarker(event.hit === 'head');
         return; // own trail was already drawn when the shot was fired
       }
-      const from = this.deps.positionOf(event.shooter);
-      if (from) {
-        this.deps.tracers.add(
-          this.deps.muzzleOf?.(event.shooter) ?? { x: from.x, y: from.y + 1.4, z: from.z },
-          { x: event.endX, y: event.endY, z: event.endZ },
-        );
-      }
+      if (from) this.deps.tracers.add(from, end);
     } else if (event.e === 'punch') {
       if (event.by === me && event.target !== 0) hud.showHitMarker(false);
     } else if (event.e === 'kill') {

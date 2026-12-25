@@ -72,7 +72,8 @@ import { OpeningRun } from './ui/moments/OpeningRun';
 import { bindingsFrom } from './input/Bindings';
 import { GamepadAdapter } from './input/GamepadAdapter';
 import { AimAssist, type AimTarget } from './input/AimAssist';
-import { Gunfire } from './render/Gunfire';
+import { Gunfire, forceOf } from './render/Gunfire';
+import { Impacts } from './render/action/Impacts';
 import { JoinPause } from './render/JoinPause';
 import { WeaponHand } from './game/WeaponHand';
 import { WeaponWheel } from './ui/hud/WeaponWheel';
@@ -175,6 +176,7 @@ import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { judgeComputer, readComputer } from './render/computerCheck';
 import { computeViewport } from './render/viewport';
 import { CarDebris } from './vehicles/CarDebris';
+import { CarTarget } from './vehicles/CarTarget';
 import { CarLights } from './vehicles/CarLights';
 import { Clouds, coverIn } from './render/sky/Clouds';
 import { AirGlow } from './render/AirGlow';
@@ -862,12 +864,15 @@ const hacks = new HackScene({
   me: () => player.body,
   calm: () => reducedMotion(settings.current),
 });
-const gunfire = new Gunfire(
+const gunfire = new Gunfire(scene, street, () => camera.position);
+const carTarget = new CarTarget(() => vehicles.models());
+const impacts = new Impacts(
   scene,
   street,
   MAP,
   () => vehicles.footprints(),
   () => camera.position,
+  () => [carTarget, ...[streetLife?.props.fronts, cityArt?.target].filter((t) => t !== undefined)],
 );
 const gunPlace: GunPlace = { muzzle: new Vector3(), breech: new Vector3(), way: new Vector3() };
 /** Everybody's shots of this frame, from where their guns are now. */
@@ -900,7 +905,10 @@ const feedback = new CombatFeedback({
     audio.reload(changing);
     me.reloading(changing);
   },
-  onImpact: (end, person) => gunfire.impact(end, person),
+  onImpact: (end, person, from, shooter) => {
+    const gun = shooter === client.playerId ? me.held : remotes.weaponOf(shooter);
+    impacts.bullet(end, person, from, forceOf(WEAPON_IDS[gun - 1]));
+  },
   cars: () => vehicles.footprints(),
   myId: () => client.playerId,
   myName: () => playerName,
@@ -960,7 +968,7 @@ client.subscribe({
     blows.onEvent(event, performance.now());
     if (event.e === 'kill') layDown(event);
     if (event.e === 'blast') {
-      street.explosion(event.x, event.y, event.z);
+      impacts.blast(event);
       const away = Math.hypot(event.x - drawPos.x, event.z - drawPos.z);
       cameraFeel.jolt(1 - away / BLAST_FELT);
     }
@@ -1224,7 +1232,7 @@ world.onChange((map, closedDoors) => {
   rig.setMap(map);
   carRig.setMap(map);
   feedback.setMap(map);
-  gunfire.setMap(map);
+  impacts.setMap(map);
   setClosedDoors(mapObject, closedDoors);
 });
 // F uses whatever is in reach (lift, vault console…); the server decides if it works.
@@ -1498,7 +1506,7 @@ if (params.has('perf') || spot)
     },
     __budget: () => sceneBudget(scene, camera),
     __renderer: renderer,
-    __game: { player, input, vehicles, myCar, street, client, streetLife, police },
+    __game: { player, input, vehicles, myCar, street, impacts, client, streetLife, police },
   });
 
 const stats = new FrameStats();
@@ -1815,6 +1823,7 @@ renderer.setAnimationLoop((now) => {
   carDebris.update(frameMs / 1000);
   showShots();
   gunfire.update(frameMs / 1000);
+  impacts.update(frameMs / 1000);
   street.update(frameMs / 1000, camera.position);
   lighting.follow((driven && vehicles.modelOf(myCar.carId)?.object) ?? me.rig.object);
   const joining = client.status === 'connecting' || client.status === 'joining';

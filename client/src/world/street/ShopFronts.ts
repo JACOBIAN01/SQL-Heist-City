@@ -15,6 +15,8 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import type { Vec3 } from '@heist/shared';
+import type { Pane, Struck, Target } from '../../render/action/targets';
 import { obeyBlackout } from '../../render/blackout';
 import { lookIntoRoom } from '../../render/roomBehindGlass';
 import { SOFT_ROUND, type LightGrid, type StreetLight } from '../../render/LightGrid';
@@ -29,10 +31,50 @@ const ROOM_DEPTH = 4.6;
 const RISER = 0.42;
 const FRAME = 0.07;
 const DOOR = 1.05;
+/** The lights over door and windows are this high (m). */
+const TOP_LIGHT = 0.55;
+/** Panes of a front: the door and two windows, and the lights over each of them. */
+const PANES = 6;
 
 /** What falls on the pavement from a lit window, and from the sign above it. */
 const WINDOW_LIGHT = { reach: 9, r: 40, g: 31, b: 19 } as const;
+const doorRight = (s: Shopfront): boolean => chanceOf(s, 10) > 0.5;
+
 const SIGN_LIGHT = { reach: 8, strength: 13 } as const;
+
+/** Whereabouts on a front something is. */
+export interface FrontPart {
+  readonly is: 'frame' | 'glass';
+  /** Which pane, and where its edges are: along the front from its middle, and up (m). */
+  readonly pane: number;
+  readonly left: number;
+  readonly right: number;
+  readonly foot: number;
+  readonly top: number;
+}
+
+/** What is at `x` (m from the middle, to the right) and `y` of a front: the shader's sums again. */
+export function frontPart(width: number, doorRight: boolean, x: number, y: number): FrontPart {
+  const side = doorRight ? 1 : -1;
+  const doorX = width / 2 - x * side;
+  const wide = (width - DOOR) / 2;
+  const window = Math.max(0, Math.min(1, Math.floor((doorX - DOOR) / wide)));
+  const [from, to] = doorX < DOOR ? [0, DOOR] : [DOOR + window * wide, DOOR + (window + 1) * wide];
+  const over = y > FRONT.height - TOP_LIGHT;
+  const foot = over ? FRONT.height - TOP_LIGHT : doorX < DOOR ? 0.22 : RISER;
+  const top = over ? FRONT.height : FRONT.height - TOP_LIGHT;
+  const edge = Math.min(doorX - from, to - doorX, top - y);
+  const inFrame = edge < FRAME || y < foot || (over && y - foot < FRAME);
+  const [a, b] = [(width / 2 - from - FRAME) * side, (width / 2 - to + FRAME) * side];
+  return {
+    is: inFrame ? 'frame' : 'glass',
+    pane: (doorX < DOOR ? 0 : window + 1) + (over ? 3 : 0),
+    left: Math.min(a, b),
+    right: Math.max(a, b),
+    foot: over ? foot + FRAME : foot,
+    top: top - FRAME,
+  };
+}
 
 /** Share of the shops that are open, by the hour. */
 export function shopsOpen(hour: number): number {
@@ -45,16 +87,21 @@ export function shopsOpen(hour: number): number {
  * The ground floor of a shop: a painted frame with a door and glass, and behind it a room with
  * shelves full of things, worked out in the shader. One draw call for all shops.
  */
-export class ShopFronts {
+export class ShopFronts implements Target {
   readonly mesh: InstancedMesh;
   private readonly night = uniform(0);
-  /** Width (m), a number of its own, 1 when open, 1 when the door is on the right. */
+  /**
+   * Width (m), a number of its own, 1 when open, and 1 when the door is on the right plus two for
+   * the first broken pane, four for the second and so on.
+   */
   private readonly what: InstancedBufferAttribute;
   private readonly tint: InstancedBufferAttribute;
   private readonly paint: InstancedBufferAttribute;
   private readonly dummy = new Object3D();
   private readonly lights: StreetLight[] = [];
   private shops: readonly Shopfront[] = [];
+  /** By shop: the sum the shader reads its broken panes from. */
+  private readonly smashed = new Map<Shopfront, number>();
   private open = 1;
 
   constructor(scene: Scene, capacity: number) {
@@ -90,7 +137,7 @@ export class ShopFronts {
     const y = positionGeometry.y.toVar();
 
     // The parts of the front. `doorX` runs from the hinge side of the door.
-    const side = shop.w.mul(2).sub(1);
+    const side = shop.w.add(0.01).mod(2).floor().mul(2).sub(1);
     const doorX = width.div(2).sub(x.mul(side)).toVar();
     const inDoor = doorX.lessThan(DOOR);
     const pane = width.sub(DOOR).div(2);
@@ -102,11 +149,21 @@ export class ShopFronts {
     );
     const fromEdge = frameX
       .min(near(y, FRONT.height))
-      .min(near(y, FRONT.height - 0.55))
+      .min(near(y, FRONT.height - TOP_LIGHT))
       .toVar();
     const wall = inDoor.select(y.lessThan(0.22), y.lessThan(RISER));
     const front = normalGeometry.z.greaterThan(0.5);
     const glass = front.and(fromEdge.greaterThan(FRAME)).and(wall.not());
+    const which = inDoor
+      .select(float(0), doorX.sub(DOOR).div(pane).floor().clamp(0, 1).add(1))
+      .add(y.greaterThan(FRONT.height - TOP_LIGHT).select(3, 0));
+    const broken = shop.w
+      .add(0.01)
+      .div(which.add(1).exp2())
+      .floor()
+      .mod(2)
+      .greaterThan(0.5)
+      .toVar();
     const handle = doorX
       .greaterThan(DOOR - 0.2)
       .and(doorX.lessThan(DOOR - 0.15))
@@ -134,11 +191,15 @@ export class ShopFronts {
       vec3(0.75, 0.68, 0.5),
       glass.select(seen.rgb.mul(0.22), wood.mul(groove)),
     );
-    material.roughnessNode = glass.select(float(0.05), handle.select(0.3, 0.55));
+    material.roughnessNode = glass.select(
+      broken.select(float(1), float(0.05)),
+      handle.select(0.3, 0.55),
+    );
     const light = mix(0.05, 1, shop.z).mul(mix(0.3, 0.36, this.night));
     const open = tint
       .mul(sign.r.mul(1.8).add(sign.g.mul(0.15)))
       .mul(shop.z)
+      .mul(broken.select(float(0), float(1)))
       .mul(this.night.mul(0.7).add(0.3));
     (material as unknown as { emissiveNode: Node }).emissiveNode = glass.select(
       seen.rgb.mul(light).add(open),
@@ -166,7 +227,7 @@ export class ShopFronts {
       this.dummy.updateMatrix();
       this.mesh.setMatrixAt(i, this.dummy.matrix);
       const open = chanceOf(s, 8) < this.open;
-      this.what.setXYZW(i, width, chanceOf(s, 9), open ? 1 : 0, chanceOf(s, 10) > 0.5 ? 1 : 0);
+      this.what.setXYZW(i, width, chanceOf(s, 9), open ? 1 : 0, this.doorAndPanes(s));
       const tint = neonOf(s);
       this.tint.setXYZW(i, tint.r, tint.g, tint.b, goodsOf(SHOP_NAMES[s.name] ?? ''));
       this.paint.setXYZ(
@@ -205,6 +266,90 @@ export class ShopFronts {
     this.mesh.count = shops.length;
     for (const a of [this.mesh.instanceMatrix, this.what, this.tint, this.paint])
       a.needsUpdate = true;
+  }
+
+  private doorAndPanes(s: Shopfront): number {
+    return (doorRight(s) ? 1 : 0) + (this.smashed.get(s) ?? 0) * 2;
+  }
+
+  strike(from: Vec3, way: Vec3, reach: number): Struck | undefined {
+    let best: Struck | undefined;
+    this.shops.forEach((s) => {
+      if (Math.abs(s.x - from.x) + Math.abs(s.z - from.z) > reach + s.width) return;
+      const [nx, nz] = [Math.sin(s.turn), Math.cos(s.turn)];
+      const against = -(way.x * nx + way.z * nz);
+      if (against < 0.01) return;
+      const [rx, rz] = [from.x - s.x, from.z - s.z];
+      const far = (rx * nx + rz * nz - FRONT.thick) / against;
+      if (far < 0 || far > (best?.far ?? reach)) return;
+      const y = from.y + way.y * far;
+      const x = (rx + way.x * far) * nz - (rz + way.z * far) * nx;
+      const width = s.width - FRONT.narrower;
+      if (y < 0 || y > FRONT.height || Math.abs(x) > width / 2) return;
+      const part = frontPart(width, doorRight(s), x, y);
+      best = {
+        far,
+        x: from.x + way.x * far,
+        y,
+        z: from.z + way.z * far,
+        nx,
+        ny: 0,
+        nz,
+        stuff: part.is === 'glass' ? 'glass' : 'wood',
+        ...(part.is === 'glass' ? { pane: this.pane(s, part) } : {}),
+      };
+    });
+    return best;
+  }
+
+  panesNear(at: Vec3, radius: number): Pane[] {
+    const out = new Map<string, Pane>();
+    this.shops.forEach((s) => {
+      if (Math.hypot(s.x - at.x, s.z - at.z) > radius) return;
+      const width = s.width - FRONT.narrower;
+      const wide = (width - DOOR) / 2;
+      for (const from of [DOOR / 2, DOOR + wide / 2, DOOR + wide * 1.5])
+        for (const y of [1.2, FRONT.height - TOP_LIGHT / 2]) {
+          const x = (width / 2 - from) * (doorRight(s) ? 1 : -1);
+          const pane = this.pane(s, frontPart(width, doorRight(s), x, y));
+          if (!pane.broken) out.set(pane.key, pane);
+        }
+    });
+    return [...out.values()];
+  }
+
+  private pane(s: Shopfront, part: FrontPart): Pane {
+    const [nx, nz] = [Math.sin(s.turn), Math.cos(s.turn)];
+    const middle = (part.left + part.right) / 2;
+    const bit = 2 ** (part.pane % PANES);
+    const isBroken = () => Math.floor((this.smashed.get(s) ?? 0) / bit) % 2 === 1;
+    return {
+      key: `shop:${s.x}:${s.z}:${part.pane}`,
+      x: s.x + nx * FRONT.thick + nz * middle,
+      y: (part.foot + part.top) / 2,
+      z: s.z + nz * FRONT.thick - nx * middle,
+      ax: nz,
+      az: -nx,
+      nx,
+      nz,
+      wide: part.right - part.left,
+      tall: part.top - part.foot,
+      colour: 0xcfe2dc,
+      holds: 3,
+      flat: true,
+      get broken() {
+        return isBroken();
+      },
+      setBroken: (broken) => {
+        if (broken === isBroken()) return;
+        this.smashed.set(s, (this.smashed.get(s) ?? 0) + (broken ? bit : -bit));
+        // Only the shops near you are drawn; the others are set when they are placed.
+        const i = this.shops.indexOf(s);
+        if (i < 0) return;
+        this.what.setW(i, this.doorAndPanes(s));
+        this.what.needsUpdate = true;
+      },
+    };
   }
 
   shine(into: LightGrid): void {

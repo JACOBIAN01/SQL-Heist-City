@@ -13,6 +13,7 @@ import {
   mix,
   modelWorldMatrixInverse,
   modelWorldMatrix,
+  normalGeometry,
   normalMap,
   positionLocal,
   positionView,
@@ -36,13 +37,23 @@ export interface CarLook {
   readonly more: Vector4;
   /** The room behind the glass (m): from height to height, and from front to back. */
   readonly cabin: Vector4;
+  /** Its glass: windscreen, rear window, left and right side; see {@link GLASS_STATE}. */
+  readonly glass: Vector4;
 }
+
+/** One window of a car. A side holds two: the front one, and three times the back one. */
+export const GLASS_STATE = { whole: 0, cracked: 1, gone: 2 } as const;
+/** The windows of a side part this far (m) behind the foot of the windscreen. */
+export const PILLAR = 1.35;
+/** A window that faces forward or back more than this is not one of a side. */
+export const FACES_ENDS = 0.35;
 
 export const newLook = (layer: number, id: number, cabin: readonly number[]): CarLook => ({
   paint: new Color(0xffffff),
   state: new Vector4(layer, 0, 0, 0),
   more: new Vector4(id % 997, 0, 0, 0),
   cabin: new Vector4(...cabin),
+  glass: new Vector4(0, 0, 0, 0),
 });
 
 const WORN = 'car';
@@ -76,11 +87,12 @@ export function createCarMaterial(
   details: DataArrayTexture,
 ): MeshStandardNodeMaterial {
   const paint = uniform(new Color()).onObjectUpdate(({ object }) => lookOf(object).paint);
-  const vector = (key: 'state' | 'more' | 'cabin') =>
+  const vector = (key: 'state' | 'more' | 'cabin' | 'glass') =>
     uniform(new Vector4()).onObjectUpdate(({ object }) => lookOf(object)[key]);
   const state = vector('state');
   const more = vector('more');
   const cabin = vector('cabin');
+  const windows = vector('glass');
   const layer = state.x.toInt();
   const damage = state.w;
   const burnt = more.w;
@@ -90,6 +102,15 @@ export function createCarMaterial(
   const shape = sample(details, uv()).depth(layer.mul(2).add(1)).toVar();
   const painted = smoothstep(0.25, 0.75, surface.b).toVar();
   const glass = surface.r.lessThan(GLASS_BELOW).toVar();
+  const pane = windowState(
+    varying(positionLocal.toVec3()),
+    varying(normalGeometry),
+    cabin,
+    windows,
+  );
+  const cracked = glass.select(pane.x, 0).toVar();
+  /** 1 where there is no glass any more. */
+  const gone = glass.select(pane.y, 0).toVar();
   // The picture's compression smears the edges; without this seams glow.
   const lamp = smoothstep(0.45, 0.75, shape.b).toVar();
 
@@ -117,7 +138,10 @@ export function createCarMaterial(
   material.colorNode = mix(glass.select(vec3(0.004), worn), soot, burnt);
   const varnish = mix(surface.r, float(0.14), painted);
   material.roughnessNode = glass
-    .select(float(0.04), mix(varnish, float(0.62), dust.max(scratched.mul(0.7))))
+    .select(
+      mix(float(0.04), float(1), gone),
+      mix(varnish, float(0.62), dust.max(scratched.mul(0.7))),
+    )
     .max(burnt.mul(0.9));
   material.metalnessNode = glass
     .select(float(0), mix(surface.g, float(0.7), scratched))
@@ -144,10 +168,37 @@ export function createCarMaterial(
   const beacon = more.y.lessThan(0).select(turn, more.y.mul(1.6));
   material.emissiveNode = shining
     .add(colour.rgb.mul(roof).mul(beacon))
-    .add(insideOf(place, glass, cabin, more, damage))
+    .add(insideOf(place, glass, cabin, more, damage, cracked, gone))
     .mul(burnt.oneMinus());
   return material;
 }
+
+/**
+ * What is wrong with the window a dot is on: 1 when it is cracked, and 1 where it is gone. Some of a
+ * broken one stays along its foot and its top.
+ */
+const windowState = (
+  place: Node<'vec3'>,
+  facing: Node<'vec3'>,
+  cabin: Node<'vec4'>,
+  windows: Node<'vec4'>,
+): Node<'vec2'> => {
+  const side = place.x.lessThan(0).select(windows.z, windows.w);
+  const back = place.z.greaterThan(cabin.z.add(PILLAR));
+  const ofSide = back.select(side.div(3).add(0.01).floor(), side.add(0.01).mod(3).floor());
+  const state = facing.z
+    .lessThan(-FACES_ENDS)
+    .select(windows.x, facing.z.greaterThan(FACES_ENDS).select(windows.y, ofSide));
+  const lane = place.x.add(place.z).mul(11);
+  const tooth = lane.fract().sub(0.5).abs().mul(2);
+  const long = lane.floor().mul(12.9898).sin().mul(43758.5453).fract().mul(0.1);
+  const stays = place.y
+    .sub(cabin.x)
+    .min(cabin.y.sub(place.y).sub(0.05))
+    .lessThan(tooth.mul(long).add(0.02));
+  const isGone = state.greaterThan(1.5);
+  return vec2(state.greaterThan(0.5).select(1, 0), isGone.and(stays.not()).select(1, 0));
+};
 
 /** Cheap soft noise, 0 … 1. */
 const fbm = Fn(([p]: [Node<'vec3'>]) => {
@@ -211,6 +262,8 @@ function insideOf(
   cabin: Node<'vec4'>,
   more: Node<'vec4'>,
   damage: Node<'float'>,
+  crackedPane: Node<'float'>,
+  gone: Node<'float'>,
 ): Node<'vec3'> {
   return Fn(() => {
     const seen = vec3(0).toVar();
@@ -313,14 +366,16 @@ function insideOf(
         float(0.05),
       );
       // Tinted; and cracked white once the car has taken enough.
-      seen.mulAssign(vec3(0.72, 0.8, 0.78));
+      seen.mulAssign(mix(vec3(0.72, 0.8, 0.78), vec3(1), gone));
       const crack = place.mul(31);
       const web = crack.x
         .add(crack.y.mul(1.7).sin())
         .sin()
         .abs()
         .min(crack.y.add(crack.z.mul(1.3).sin().mul(2)).sin().abs());
-      const cracked = smoothstep(0.06, 0.01, web).mul(smoothstep(0.45, 0.8, damage));
+      const cracked = smoothstep(0.06, 0.01, web)
+        .mul(smoothstep(0.45, 0.8, damage).max(crackedPane))
+        .mul(gone.oneMinus());
       seen.assign(mix(seen, day.mul(0.6), cracked));
     });
     return seen;

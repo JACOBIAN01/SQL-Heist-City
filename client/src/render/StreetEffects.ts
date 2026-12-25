@@ -251,8 +251,8 @@ export class StreetEffects {
   }
 
   /** Dust knocked off a wall or the road. */
-  dust(x: number, y: number, z: number, color = 0xa89f92): void {
-    for (let i = 0; i < 3; i++)
+  dust(x: number, y: number, z: number, color = 0xa89f92, much = 3): void {
+    for (let i = 0; i < much; i++)
       this.puff(x, y, z, color, 0.42, {
         size: 0.16,
         grow: 4.5,
