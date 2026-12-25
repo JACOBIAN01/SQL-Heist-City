@@ -48,6 +48,9 @@ src/
 ## Camera & controls
 Third-person over-the-shoulder; pointer lock; WASD, Shift sprint, Ctrl crouch, Space jump, LMB shoot, RMB aim, R reload, F interact/enter vehicle, **Tab quick menu**, M map. Local player is predicted; remote players interpolated (100 ms buffer).
 
+- **What the body feels** (`render/CameraFeel.ts`, Phase 64.4): the view sways a centimetre with your steps, breathes when you stand, dips when you land, leans into bends and sidesteps, trembles near a car's top speed, and is pushed back by your own shots. It shows only; it never moves where you aim, and with "less motion" on 15% of it is left. The rig follows a crouch and a stair smoothly instead of jumping.
+- **Out cold** (`render/DownView.ts`): after the kill-cam the camera rises slowly over where you lie and turns round you until you are back.
+
 ## SQL pop-up (key feature) — built in Phase 4
 Non-blocking right-side panel (~46% width on desktop, full screen under 760 px); the world keeps rendering and the player stays vulnerable. Code: `client/src/ui/sql/`, demo page `client/sql-demo.html` (spinning cube + real server).
 

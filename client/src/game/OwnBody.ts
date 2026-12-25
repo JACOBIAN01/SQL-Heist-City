@@ -22,6 +22,11 @@ const PUNCH_FACE_SECONDS = 0.45;
 const JOLT_PER_HP = 0.02;
 const KNOCKDOWN_JOLT = 0.8;
 
+/** Going round a bend that pulls this hard (m/s²) leans the view as far as it goes. */
+const FULL_PULL = 14;
+/** A sidestep at walking pace leans it this much of that. */
+const SIDESTEP_LEAN = 0.3;
+
 /** One frame of your own player, as the game knows it. */
 export interface OwnBodyFrame {
   readonly body: BodyState;
@@ -35,8 +40,9 @@ export interface OwnBodyFrame {
   readonly pitch: number;
   /** On a motorbike: where you sit. */
   readonly seat?: RiderPose | undefined;
-  /** In any vehicle: how fast it goes, 0 to 1 of its top speed. */
-  readonly pace?: number | undefined;
+  /** In any vehicle: how fast it goes (m/s, and 0 to 1 of its top speed) and which way it points. */
+  readonly drive?:
+    { readonly speed: number; readonly pace: number; readonly yaw: number } | undefined;
 }
 
 /**
@@ -53,6 +59,7 @@ export class OwnBody {
   private hp = 0;
   private look: LookView = {};
   private carrying = false;
+  private carYaw: number | undefined;
 
   constructor(
     scene: Scene,
@@ -186,9 +193,35 @@ export class OwnBody {
     );
     const { walkSpeed, sprintSpeed } = DEFAULT_MOVEMENT_SETTINGS;
     const running = frame.aiming ? 0 : (speed - walkSpeed) / (sprintSpeed - walkSpeed);
-    // The last stretch to top speed is what widens the view from a car.
-    const pace = frame.pace === undefined ? running : (frame.pace - 0.5) * 2;
-    this.feel.update(pace, dtSeconds);
+    const { drive } = frame;
+    if (drive) {
+      // The last stretch to top speed is what widens the view from a car.
+      const pace = (drive.pace - 0.5) * 2;
+      this.feel.update({ pace, side: this.bend(drive, dtSeconds) }, dtSeconds);
+      return;
+    }
+    this.carYaw = undefined;
+    const sideways = body.vx * Math.cos(frame.yaw) - body.vz * Math.sin(frame.yaw);
+    this.feel.update(
+      {
+        pace: running,
+        walk: speed,
+        onGround: body.onGround,
+        rise: body.vy,
+        side: (sideways / walkSpeed) * SIDESTEP_LEAN,
+        aiming: frame.aiming,
+      },
+      dtSeconds,
+    );
+  }
+
+  /** How hard a car goes round a bend: −1 (to the left) to 1. */
+  private bend(drive: { speed: number; yaw: number }, dtSeconds: number): number {
+    const before = this.carYaw ?? drive.yaw;
+    this.carYaw = drive.yaw;
+    if (dtSeconds <= 0) return 0;
+    const turn = Math.atan2(Math.sin(drive.yaw - before), Math.cos(drive.yaw - before));
+    return (-(turn / dtSeconds) * drive.speed) / FULL_PULL;
   }
 
   private fall(alive: boolean, stepsDown: number): void {

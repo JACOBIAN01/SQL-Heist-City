@@ -13,6 +13,11 @@ export interface CameraRigOptions {
 /** Keeps the camera this far from a wall so it never clips into it. */
 const WALL_MARGIN = 0.25;
 const MIN_DISTANCE = 0.7;
+/** How fast (1/s) the view follows the head down into a crouch, and the feet up a stair. */
+const CROUCH_EASE = 11;
+const STEP_EASE = 18;
+/** A bigger jump than this (m) is a lift or a new life: the view goes there at once. */
+const A_STEP = 0.8;
 
 /**
  * Over-the-shoulder camera. Pattern: Strategy (CameraMode, frontend.md) — Why:
@@ -24,6 +29,8 @@ export class CameraRig {
   private readonly shoulder: number;
   private readonly pivotHeight: number;
   private current: number;
+  private height: number;
+  private feet: number | undefined;
 
   constructor(
     private readonly camera: PerspectiveCamera,
@@ -34,6 +41,7 @@ export class CameraRig {
     this.shoulder = options.shoulder ?? 0.55;
     this.pivotHeight = options.pivotHeight ?? 1.55;
     this.current = this.distance;
+    this.height = this.pivotHeight;
   }
 
   setMap(map: GameMap): void {
@@ -56,6 +64,9 @@ export class CameraRig {
     crouching = false,
   ): void {
     const height = crouching ? this.pivotHeight * 0.65 : this.pivotHeight;
+    this.height += (height - this.height) * (1 - Math.exp(-CROUCH_EASE * dtSeconds));
+    const step = y - (this.feet ?? y);
+    this.feet = Math.abs(step) > A_STEP ? y : y - step * Math.exp(-STEP_EASE * dtSeconds);
     const cosP = Math.cos(pitch);
     // Look direction (yaw 0 faces −z, counter-clockwise positive; + pitch looks up).
     const dx = -Math.sin(yaw) * cosP;
@@ -66,7 +77,7 @@ export class CameraRig {
     const rz = -Math.sin(yaw);
 
     const px = x + rx * this.shoulder;
-    const py = y + height;
+    const py = this.feet + this.height;
     const pz = z + rz * this.shoulder;
 
     // Pull in when something is behind us; ease back out so it does not pop.

@@ -137,6 +137,7 @@ import { Tracers } from './render/Tracers';
 import { Hud } from './ui/hud/Hud';
 import { CameraRig } from './render/CameraRig';
 import { CameraFeel } from './render/CameraFeel';
+import { DownView } from './render/DownView';
 import { reducedMotion } from './settings/accessibility';
 import { FrameStats } from './render/FrameStats';
 import { AimView } from './render/AimView';
@@ -756,6 +757,7 @@ const carEffects = new CarEffects(street, liveWorld.vehicles, {
 const carDebris = new CarDebris(scene, () => MAP);
 vehicles.onWreck = (car, model) => carDebris.burst(car, model);
 const drawPos = { x: 0, y: 0, z: 0 };
+const downView = new DownView(MAP, () => reducedMotion(settings.current));
 const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
 /** ?turn=<radians> turns your body away from the camera, to inspect poses from the side or front. */
 const me = new OwnBody(scene, createRig(0), cameraFeel, spawn.yaw, Number(params.get('turn') ?? 0));
@@ -1652,7 +1654,12 @@ renderer.setAnimationLoop((now) => {
       // Through a scope your own body would fill the view.
       hidden: (myCar.aboard && !seat) || aimView.scoped,
       seat,
-      pace: driven && carSpec && Math.abs(driven.speed) / carSpec.maxSpeed,
+      drive: driven &&
+        carSpec && {
+          speed: driven.speed,
+          pace: Math.abs(driven.speed) / carSpec.maxSpeed,
+          yaw: driven.yaw,
+        },
       aiming,
       yaw: input.currentYaw,
       pitch: input.currentPitch,
@@ -1679,10 +1686,11 @@ renderer.setAnimationLoop((now) => {
   cameraFeel.apply(camera, camera.rotation.y, camera.rotation.x);
   // The kill-cam: a few seconds from where the player who put you down stood.
   killCam.frame(now, feedback.isAlive);
-  if (!feedback.isAlive && killCam.active(now)) {
+  if (feedback.isAlive) downView.stop();
+  else if (killCam.active(now)) {
     const at = killCam.killerId === undefined ? undefined : remotes.positionOf(killCam.killerId);
     if (at) killCam.place(camera, at, drawPos);
-  }
+  } else downView.place(camera, drawPos, input.currentYaw, frameMs / 1000);
   // Time of day from the match clock, so every player shares one sky (?hour=22 pins it).
   const hour =
     fixedHour ??
