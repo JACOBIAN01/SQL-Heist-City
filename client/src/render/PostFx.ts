@@ -86,15 +86,22 @@ export class FrameBudget {
   private sum = 0;
   private count = 0;
   private elapsed = 0;
+  private stalls = 0;
 
   constructor(
     private readonly budgetMs = 18,
     /** How long a stretch to average over, ms. */
     private readonly windowMs = 3000,
+    /** A frame longer than this is a hold-up (a file unpacked, a hidden tab), not drawing speed. */
+    private readonly stallMs = 250,
+    /** This many hold-ups in a row is a machine that really is that slow, so they count. */
+    private readonly stallsInARow = 5,
   ) {}
 
   /** Feed one frame; true when the last window was over budget (then a new window starts). */
   push(frameMs: number): boolean {
+    this.stalls = frameMs > this.stallMs ? this.stalls + 1 : 0;
+    if (this.stalls > 0 && this.stalls < this.stallsInARow) return false;
     this.sum += frameMs;
     this.count++;
     this.elapsed += frameMs;

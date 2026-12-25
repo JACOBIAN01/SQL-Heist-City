@@ -22,4 +22,16 @@ describe('FrameBudget', () => {
     for (let i = 0; i < 300; i++) results.push(budget.push(25)); // 40 fps for 7.5 s
     expect(results.filter(Boolean)).toHaveLength(2); // once per 3 s window
   });
+
+  it('does not blame a slow machine for loading or for a tab that was hidden', () => {
+    const budget = new FrameBudget(18, 3000);
+    for (let i = 0; i < 600; i++)
+      expect(budget.push(i === 100 ? 3500 : i % 150 === 0 ? 400 : 16.6)).toBe(false);
+  });
+
+  it('still steps down when every frame takes that long', () => {
+    const budget = new FrameBudget(18, 3000);
+    const results = Array.from({ length: 20 }, () => budget.push(400));
+    expect(results).toContain(true);
+  });
 });

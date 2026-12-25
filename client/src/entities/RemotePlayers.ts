@@ -109,7 +109,8 @@ export class RemotePlayers {
 
   /** Another body in the same place. What it holds and whether it lies down follows with the next frame. */
   private rebody(id: number, remote: Remote): void {
-    const old = remote.model.object;
+    const before = remote.model;
+    const old = before.object;
     const look = this.looks.get(id) ?? {};
     remote.uniform = this.uniforms.get(id);
     remote.person = look.person;
@@ -119,6 +120,7 @@ export class RemotePlayers {
     object.rotation.copy(old.rotation);
     object.visible = old.visible;
     this.scene.remove(old);
+    before.dispose?.();
     this.scene.add(object);
     remote.model.setLook?.(look);
     remote.weapon = 0;
@@ -285,6 +287,7 @@ export class RemotePlayers {
     const remote = this.remotes.get(id);
     if (!remote) return;
     this.scene.remove(remote.model.object);
+    remote.model.dispose?.();
     this.remotes.delete(id);
   }
 }

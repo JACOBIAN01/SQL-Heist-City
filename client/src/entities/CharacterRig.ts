@@ -44,6 +44,8 @@ export interface CharacterRig {
   /** Back on their feet at once (a respawn). */
   stand?(): void;
   update(motion: MotionState, dtSeconds: number): void;
+  /** Gone for good: frees what only this body holds on the graphics card (rigs without any leave it out). */
+  dispose?(): void;
 }
 
 /** Whose body it is to be, where that is known. */

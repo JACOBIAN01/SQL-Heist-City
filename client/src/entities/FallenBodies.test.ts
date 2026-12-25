@@ -6,12 +6,13 @@ import { FallenBodies } from './FallenBodies';
 function setup() {
   const scene = new Scene();
   const collapse = vi.fn();
+  const dispose = vi.fn();
   const createRig = vi.fn(
     (_seed: number, _wish?: BodyWish) =>
-      ({ object: new Group(), collapse, update: () => {} }) as unknown as CharacterRig,
+      ({ object: new Group(), collapse, dispose, update: () => {} }) as unknown as CharacterRig,
   );
   const bodies = new FallenBodies(scene, createRig);
-  return { scene, bodies, collapse, createRig };
+  return { scene, bodies, collapse, createRig, dispose };
 }
 const at = { x: 1, y: 3, z: 2 };
 
@@ -31,13 +32,14 @@ describe('FallenBodies', () => {
   });
 
   it('clears bodies away after a while', () => {
-    const { scene, bodies } = setup();
+    const { scene, bodies, dispose } = setup();
     bodies.add(1, at, 0);
     bodies.update(19);
     expect(bodies.count).toBe(1);
     bodies.update(2);
     expect(bodies.count).toBe(0);
     expect(scene.children).toHaveLength(0);
+    expect(dispose).toHaveBeenCalledOnce();
   });
 
   it('keeps a fixed number, the oldest going first', () => {

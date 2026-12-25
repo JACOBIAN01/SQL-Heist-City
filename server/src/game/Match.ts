@@ -402,6 +402,15 @@ export class Match implements MatchApi {
     return seat && seat.round === this.roundNumber && !this.heist.roundOver ? seat : undefined;
   }
 
+  /**
+   * Whether this round has nobody left to spoil it for: no player, and no seat kept for one.
+   * A class match is never that: its teacher starts the rounds.
+   */
+  private get abandoned(): boolean {
+    if (this.classConfig || this.humanCount > 0) return false;
+    return ![...this.heldSeats.values()].some((seat) => seat.round === this.roundNumber);
+  }
+
   resetPlayersForRound(): void {
     this.heldSeats.clear();
     // Everyone on foot again and every car back in its spot.
@@ -462,6 +471,7 @@ export class Match implements MatchApi {
       return { ok: false, code: CLOSE_FULL, reason: 'Match is full' };
     }
     const held = accountId === undefined ? undefined : this.heldSeatFor(accountId);
+    if (!this.heist.canJoin() && !held && this.abandoned) this.heist.startAfresh();
     if (!this.heist.canJoin() && !held) {
       return {
         ok: false,

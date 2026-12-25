@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Color } from 'three';
 import {
   AnimationClip,
+  Bone,
   BoxGeometry,
   Group,
   Mesh,
@@ -12,6 +13,8 @@ import {
   NumberKeyframeTrack,
   Quaternion,
   QuaternionKeyframeTrack,
+  Skeleton,
+  SkinnedMesh,
   Texture,
   Vector3,
 } from 'three';
@@ -435,5 +438,27 @@ describe('GltfCharacter: phone', () => {
     for (let i = 0; i < 5; i++) c.update(still, 0.1);
     expect(phone()?.visible).toBe(false);
     expect(c.isAiming).toBe(false);
+  });
+});
+
+describe('dispose', () => {
+  it('frees its own bones and leaves the geometry everybody shares', () => {
+    const { root } = template();
+    const mesh = new SkinnedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial());
+    const bone = new Bone();
+    mesh.add(bone);
+    mesh.bind(new Skeleton([bone]));
+    root.add(mesh);
+    const rig = new GltfCharacter(root, clips, look, thresholds);
+    const own = meshesOf(rig).find((m) => m instanceof SkinnedMesh) as SkinnedMesh;
+    expect(own.skeleton).not.toBe(mesh.skeleton);
+    own.skeleton.computeBoneTexture();
+    const freed = vi.fn();
+    own.skeleton.boneTexture?.addEventListener('dispose', freed);
+    const shared = vi.fn();
+    mesh.geometry.addEventListener('dispose', shared);
+    rig.dispose();
+    expect(freed).toHaveBeenCalledOnce();
+    expect(shared).not.toHaveBeenCalled();
   });
 });

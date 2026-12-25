@@ -27,13 +27,17 @@ function setup(options: Partial<VehicleSettings['traffic']> = {}, map: GameMap =
     ...DEFAULT_VEHICLE_SETTINGS,
     traffic: { ...DEFAULT_VEHICLE_SETTINGS.traffic, ...options },
   };
+  // Game time, one tick at a time as in play, so a busy machine changes nothing. The players here
+  // never send a word; removed as idle, they would leave the traffic standing still behind them.
+  let clock = 0;
   const match = new Match({
     map,
-    settings: { ...DEFAULT_MATCH_SETTINGS, maxPlayers: 20 },
+    settings: { ...DEFAULT_MATCH_SETTINGS, maxPlayers: 20, idleTimeoutMs: 3_600_000 },
     combat: DEFAULT_COMBAT_SETTINGS,
     heist: DEFAULT_HEIST_SETTINGS,
     vehicles,
     seed: 'traffic-test',
+    now: () => clock,
   });
   const join = (at?: { x: number; z: number }) => {
     const r = match.join(PROTOCOL_VERSION, 'P', new FakeConnection());
@@ -42,7 +46,10 @@ function setup(options: Partial<VehicleSettings['traffic']> = {}, map: GameMap =
     return r.player;
   };
   const seconds = (n: number) => {
-    for (let i = 0; i < n * match.tickRate; i++) match.step();
+    for (let i = 0; i < n * match.tickRate; i++) {
+      clock += 1000 / match.tickRate;
+      match.step();
+    }
   };
   const traffic = () => [...match.vehicles.all()].filter((c) => c.traffic);
   return { match, join, seconds, traffic };
@@ -160,7 +167,8 @@ describe('traffic (29.2)', () => {
     const stuck = near.filter((c) => (passed.get(c.id) ?? 0) < 5);
     expect(near.length).toBeGreaterThan(8);
     expect(stuck.length).toBeLessThan(near.length / 4);
-  });
+    // Three and a half minutes of traffic: more than the default 5 s where the whole suite runs at once.
+  }, 20_000);
 
   it('stops for a red light: cars are seen standing still in front of junctions, and rarely run one', () => {
     const { join, seconds, traffic } = setup({ count: 40 });
@@ -189,7 +197,7 @@ describe('traffic (29.2)', () => {
     }
     expect(entries).toBeGreaterThan(5); // traffic flows through junctions
     expect(waiting).toBeGreaterThan(5); // and waits at them
-  });
+  }, 20_000);
 
   it('stands still for a while after being hit, then drives on', () => {
     const { join, seconds, traffic, match } = setup({ count: 20, crashSeconds: 6 });

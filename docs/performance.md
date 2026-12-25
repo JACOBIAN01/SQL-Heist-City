@@ -158,7 +158,7 @@ The tool exits 1 on any lost progress or on heap growth above 20 MB, and a short
 How to run it on each device (about 10 minutes):
 
 1. Open the game with `?play` (or a class room) in Chrome, on battery saver off, plugged in.
-2. The overlay at the top shows `fps`, `worst` frame time, draw `calls`, `tris`, and the picture level (`fx … @…×`).
+2. The overlay at the top (on the dev server, or with `?perf` in the address) shows `fps`, `worst` frame time, draw `calls`, `tris`, and the picture level (`fx … @…×`).
 3. Settings → Graphics → **Auto**. Walk the street for one minute, then inside Bank 1 (lobby, upstairs, vault) for one minute, then drive a car for one minute. Note the steady fps, the worst frame, and the level the automatic ladder settled on.
 4. Repeat with **Low**. If Low is under 30 fps anywhere, note where (calls and tris tell which scene is heavy).
 5. Fill in the table and open an issue for anything under the floor.
@@ -169,3 +169,5 @@ Targets: 60 fps where possible, **30 fps floor** on the lowest device, on Low.
 |---|---|---|---|---|
 | _to fill_ | | | | |
 
+## QA audit, 2026-12-25 — the real city, not the bench map
+The bandwidth figures above come from `MATCH_MAP=bench`, which has no cars. In the city players play in, each client gets **7.4–7.8 KB/s** at 100 players (budget 4), about 3.3 KB/s of it moving traffic, which is sent at the full 20 Hz to everybody in range. The server tick stays inside its budget (p99 7.2–13.8 ms with 98 socket bots on the same laptop as the server and a browser). Full numbers: [review/qa-audit.md](review/qa-audit.md).

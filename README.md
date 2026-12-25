@@ -135,7 +135,7 @@ npm run dev:server        # game server :8080
 npm run dev:client        # game http://localhost:5173
 ```
 
-Open two tabs, or add bots with `npm run bot -w @heist/server -- 3`. Click to capture the mouse; move with WASD, run with Shift, crouch with Ctrl, jump with Space, fire with left-click, and open the quick menu with Tab. To try just the SQL panel, go to http://localhost:5173/sql-demo.html.
+Open two tabs, or add bots with `npm run bot -w @heist/server -- 3`. Click to capture the mouse; move with WASD, run with Shift, crouch with C (or Ctrl), jump with Space, fire with left-click, and open the quick menu with Tab. To try just the SQL panel, go to http://localhost:5173/sql-demo.html.
 
 <details>
 <summary><b>More commands and configuration</b></summary>

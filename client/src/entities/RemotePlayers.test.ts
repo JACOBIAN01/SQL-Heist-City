@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Scene } from 'three';
 import { Flag, flagsWithWeapon, type EntityState } from '@heist/shared';
 import { RemotePlayers } from './RemotePlayers';
@@ -42,6 +42,24 @@ describe('RemotePlayers', () => {
     // 50 ms updates → drawn 75 ms behind; server time 100 renders t = 25, half-way.
     remotes.update(100, 0.016, 0);
     expect(scene.children[0]?.position.x).toBeCloseTo(2);
+  });
+
+  it('frees a body when its player leaves view, leaves the match or becomes somebody else', () => {
+    const dispose = vi.fn();
+    const remotes = new RemotePlayers(new Scene(), () =>
+      Object.assign(
+        new CharacterModel(PALETTES[0] ?? { shirt: 0, trousers: 0, skin: 0 }, thresholdsFor(4, 7)),
+        { dispose },
+      ),
+    );
+    remotes.onSnapshot(0, [entity(2, 0), entity(3, 0), entity(4, 0)]);
+    remotes.onSnapshot(50, [], [2]);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    remotes.onEvent({ e: 'left', id: 3 });
+    expect(dispose).toHaveBeenCalledTimes(2);
+    remotes.onEvent({ e: 'joined', id: 4, name: 'Cy', uniform: 'swat' });
+    expect(dispose).toHaveBeenCalledTimes(3);
+    expect(remotes.count).toBe(1);
   });
 
   it('removes a player on a left event and uses joined names', () => {

@@ -32,6 +32,22 @@ describe('InputSampler', () => {
     expect(input.sample().moveY).toBe(-127);
   });
 
+  it('keeps Ctrl for crouching: no browser shortcut on a game key, and a warning on Ctrl+W', () => {
+    const press = (code: string) => {
+      const event = new KeyboardEvent('keydown', { code, ctrlKey: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press('KeyS')).toBe(false); // the mouse is free: the browser's keys are the browser's
+    input.setLooking(true);
+    press('ControlLeft');
+    expect(press('KeyS')).toBe(true);
+    expect(press('KeyT')).toBe(false); // not a game key
+    expect(input.closingByMistake).toBe(true);
+    key('keyup', 'ControlLeft');
+    expect(input.closingByMistake).toBe(false);
+  });
+
   it('cancels opposite keys', () => {
     key('keydown', 'KeyA');
     key('keydown', 'KeyD');

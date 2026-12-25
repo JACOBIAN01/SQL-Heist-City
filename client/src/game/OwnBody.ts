@@ -77,6 +77,7 @@ export class OwnBody {
     rig.object.rotation.copy(old.rotation);
     old.parent?.add(rig.object);
     old.removeFromParent();
+    this.worn.dispose?.();
     this.worn = rig;
     const { weapon } = this;
     this.weapon = 0;

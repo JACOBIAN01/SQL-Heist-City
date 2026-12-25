@@ -102,7 +102,8 @@ export const DEFAULT_KEYS: Readonly<Record<Action, readonly string[]>> = {
   left: ['KeyA'],
   right: ['KeyD'],
   jump: ['Space'],
-  crouch: ['ControlLeft', 'KeyC'],
+  // C first, so the help names it: on Windows, Ctrl held with W closes the tab.
+  crouch: ['KeyC', 'ControlLeft'],
   sprint: ['ShiftLeft', 'ShiftRight'],
   fire: ['Mouse0', 'KeyK'],
   aim: ['Mouse2'],

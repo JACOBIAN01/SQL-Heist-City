@@ -8,3 +8,5 @@ package-lock.json
 client/public/city/
 client/public/vehicles/
 client/public/interior/
+# Claude Code's settings and its other checkouts of this repository
+.claude/

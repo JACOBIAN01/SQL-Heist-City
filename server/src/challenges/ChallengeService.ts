@@ -33,7 +33,7 @@ import type { Grader } from '../sql/Grader';
 import { ReferenceQueryError } from '../sql/Grader';
 import type { Variant, VariantBuilder } from '../variants/VariantBuilder';
 import type { QuestionSelector } from './QuestionSelector';
-import { ExampleBuilder, type WorkedExample } from './ExampleBuilder';
+import { ExampleBuilder, shownColumns, type WorkedExample } from './ExampleBuilder';
 import type { PreparedTask, TaskContext, TaskHandler } from './tasks/TaskHandler';
 import { taskHandler } from './tasks/handlers';
 import { CodeRunnerUnavailable, type CodeRunner } from '../code/CodeRunner';
@@ -729,7 +729,7 @@ function toPublic(
       sampleRows: table.rows.slice(0, rows),
       rowCount: table.rows.length,
     })),
-    ...(c.example ? { example: toExampleView(c.example, shownRows) } : {}),
+    ...(c.example ? { example: toExampleView(c.example, shownRows, c.variant.compare.names) } : {}),
     columnsMatter: c.variant.compare.names,
     orderMatters: c.variant.orderMatters,
     ...(c.revealSolution && c.variant.referenceSql ? { solution: c.variant.referenceSql } : {}),
@@ -742,7 +742,11 @@ function toPublic(
 }
 
 /** The example as the client sees it: the first rows of each table and of the output. */
-function toExampleView(e: WorkedExample, shownRows: number): WorkedExampleView {
+function toExampleView(
+  e: WorkedExample,
+  shownRows: number,
+  namesGraded: boolean,
+): WorkedExampleView {
   return {
     tables: [...e.tables].map(([name, table]) => ({
       name,
@@ -751,7 +755,7 @@ function toExampleView(e: WorkedExample, shownRows: number): WorkedExampleView {
       rowCount: table.rows.length,
     })),
     output: {
-      columns: e.output.columns,
+      columns: shownColumns(e.output.columns, namesGraded),
       rows: e.output.rows.slice(0, shownRows),
       rowCount: e.output.rows.length,
     },
