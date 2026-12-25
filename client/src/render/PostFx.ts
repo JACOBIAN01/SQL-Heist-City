@@ -1,4 +1,4 @@
-import { NormalBlending, type PerspectiveCamera, type Scene } from 'three';
+import { NormalBlending, type PerspectiveCamera, type Scene, type Texture } from 'three';
 import {
   BlendMode,
   RenderPipeline,
@@ -82,6 +82,11 @@ export class PostFx {
 
   get effects(): boolean {
     return this.pipeline !== undefined;
+  }
+
+  /** How far away each dot of the last frame was (m); undefined without effects. */
+  get distances(): Texture | undefined {
+    return this.near?.distances;
   }
 
   /** How many of the screen's pixels the scene is drawn with, per side (0 to 1). */

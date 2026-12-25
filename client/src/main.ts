@@ -737,7 +737,11 @@ const scoreboard = new ScoreboardView(document.body, () => client.playerId);
 const roundUi = new RoundUi(scoreboard);
 const tracers = new Tracers(scene);
 // Smoke, fire, sparks and tyre marks: made here from what happens, never sent.
-const street = new StreetEffects(scene);
+const street = new StreetEffects(scene, Math.random, {
+  grid: lightGrid,
+  distances: postFx.distances,
+  floor: (x, y, z) => y - (raycastMap(MAP, x, y, z, 0, -1, 0, 30) ?? y),
+});
 const carEffects = new CarEffects(street, liveWorld.vehicles, {
   map: MAP,
   loose: (x, z) => outskirts?.loose(x, z) ?? false,
@@ -1783,6 +1787,7 @@ renderer.setAnimationLoop((now) => {
     cityArt?.overhead?.shine(lightGrid, camera.position);
     carLights.shine(lightGrid, vehicles.drawn(), camera.position, night);
     police.shine(lightGrid, night);
+    street.shine(lightGrid);
     lightGrid.end();
     airGlow?.update();
   }
@@ -1797,7 +1802,7 @@ renderer.setAnimationLoop((now) => {
   carEffects.update(vehicles.drawn(), camera.position, frameMs / 1000);
   carDebris.update(frameMs / 1000);
   gunfire.update(frameMs / 1000);
-  street.update(frameMs / 1000, lighting.state.night);
+  street.update(frameMs / 1000, camera.position);
   lighting.follow((driven && vehicles.modelOf(myCar.carId)?.object) ?? me.rig.object);
   const joining = client.status === 'connecting' || client.status === 'joining';
   if (joinPause.draws(joining, now, frameMs)) {

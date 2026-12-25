@@ -1005,7 +1005,7 @@ The same game, sharper and steadier, ready for the light that follows.
 ## Phase 62 — Action  🟦
 | Sub | What | Done when | Status |
 |---|---|---|---|
-| 62.1 | Smoke, dust and fire | smoke is lit by the sun and by the fire under it, fades where it meets a wall, and throws light on the street | |
+| 62.1 | Smoke, dust and fire | smoke is lit by the sun and by the fire under it, fades where it meets a wall, and throws light on the street | ✅ |
 | 62.2 | Guns | muzzle flash that lights the shooter and the wall, a wisp of smoke, cases that fall and roll | |
 | 62.3 | Hits | sparks from metal, dust from concrete, splinters from wood, and a mark that fits what was hit; no blood | |
 | 62.4 | Glass and debris | windows and windscreens break into pieces that fall; an explosion leaves pieces and a burnt patch | |

@@ -130,6 +130,11 @@ export class NearLight {
   /** What the material being drawn mirrors of the street around it (see {@link mirrored}). */
   readonly mirror: ReturnType<typeof mirrored>;
 
+  /** How far away each dot of the last frame was (m), at {@link SCALE}. */
+  get distances(): Texture {
+    return this.seen.textures[1] as Texture;
+  }
+
   /** After each frame: works out the light for the next. */
   update(renderer: WebGPURenderer): void {
     const { width, height } = this.scenePass.renderTarget;
