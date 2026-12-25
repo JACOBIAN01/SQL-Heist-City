@@ -19,10 +19,12 @@ import {
   PROP_KINDS,
   type PropKind,
   type Shopfront,
+  isTree,
   type StreetProp,
 } from './planStreet';
+import { createTreeMaterial } from '../nature/treeMaterial';
 import { createFurnitureMaterial } from './furniture/furnitureMaterial';
-import { awningGeometry, farGeometry, LAMP, propGeometry, SHELTER } from './furniture/propShapes';
+import { awningGeometry, LAMP, propGeometry, SHELTER, simplerShapes } from './furniture/propShapes';
 import { planCountry } from '../outskirts/planCountry';
 import { obeyBlackout } from '../../render/blackout';
 import { ShopFronts } from './ShopFronts';
@@ -35,8 +37,8 @@ import { ARM } from './signs/signShapes';
 const KERB = 0.15;
 /** Drawn this far (m); worked out again each time the viewer has gone this much further. */
 const SEEN = 130;
-/** Beyond this (m) a lamp or a signal is drawn in its simple shape, without a shadow. */
-const FINE = 60;
+/** Trees make the hills green from anywhere in the city (m). */
+const TREES_SEEN = 700;
 /** Lamps are seen from further: at night a street is a row of lights. */
 const LAMPS_SEEN = 320;
 const MOVED = 10;
@@ -64,13 +66,18 @@ const LAMP_LIGHT = {
 
 const SIGNS: ReadonlySet<PropKind> = new Set(['signal', 'sign']);
 /** Too small, or too flat on the ground, for a shadow anybody would miss. */
-const CASTS_NONE: ReadonlySet<PropKind> = new Set(['bollard', 'meter']);
+const CASTS_NONE: ReadonlySet<PropKind> = new Set(['bollard', 'meter', 'grate']);
 /** The light in the roof of a bus shelter. */
 const SHELTER_LIGHT = { reach: 7, r: 17, g: 15, b: 11 } as const;
 /** Signals this near (m) colour the road under them, and how far each does. */
 const SIGNALS_SHINE = 60;
 const SIGNAL_REACH = 9;
 const SIGNAL_COLOURS = { red: [26, 1.4, 0.8], amber: [24, 11, 0.8], green: [1.2, 22, 9] } as const;
+
+interface Level {
+  readonly from: number;
+  readonly mesh: InstancedMesh;
+}
 
 interface Fallen {
   since: number;
@@ -103,7 +110,8 @@ export class StreetProps {
   /** Something was knocked over at (x, z). */
   onKnock: ((x: number, z: number, kind: PropKind) => void) | undefined;
   private readonly meshes = new Map<PropKind, InstancedMesh>();
-  private readonly far = new Map<PropKind, InstancedMesh>();
+  /** Its simpler shapes, for what is farther off; those throw no shadow past the first. */
+  private readonly simpler = new Map<PropKind, readonly Level[]>();
   private readonly awnings: InstancedMesh;
   private readonly pools: InstancedMesh;
   private readonly signs: ShopSigns;
@@ -146,23 +154,27 @@ export class StreetProps {
       scene.add(mesh);
       return mesh;
     };
+    const trees = createTreeMaterial();
     const signs = createSignMaterial(this.clock, this.nightGlow);
     for (const kind of PROP_KINDS) {
       const count = this.props.filter((p) => p.kind === kind).length;
       const makeOne = (geometry: BufferGeometry): InstancedMesh => {
-        if (!SIGNS.has(kind)) return make(geometry, material, count);
+        if (!SIGNS.has(kind)) return make(geometry, isTree(kind) ? trees : material, count);
         const own = (size: number) =>
           new InstancedBufferAttribute(new Float32Array(count * size), size);
         geometry.setAttribute('aPhase', own(1));
         geometry.setAttribute('aCell', own(4));
         return make(geometry, signs, count);
       };
-      const simple = farGeometry(kind);
-      if (simple) {
-        const mesh = makeOne(simple);
-        mesh.name = `street-${kind}-far`;
-        this.far.set(kind, mesh);
-      }
+      this.simpler.set(
+        kind,
+        simplerShapes(kind).map(({ from, geometry }, i) => {
+          const mesh = makeOne(geometry);
+          mesh.name = `street-${kind}-${i + 1}`;
+          mesh.castShadow = isTree(kind) && i === 0;
+          return { from, mesh };
+        }),
+      );
       const mesh = makeOne(propGeometry(kind));
       mesh.castShadow = !CASTS_NONE.has(kind);
       mesh.receiveShadow = true;
@@ -266,9 +278,7 @@ export class StreetProps {
     }
     if (!this.at || Math.hypot(viewer.x - this.at.x, viewer.z - this.at.z) > MOVED) {
       this.at = { x: viewer.x, z: viewer.z };
-      this.near = this.props.filter(
-        (p) => distance(p, viewer) < (p.kind === 'lamp' || p.kind === 'signal' ? LAMPS_SEEN : SEEN),
-      );
+      this.near = this.props.filter((p) => distance(p, viewer) < seenFrom(p.kind));
       for (const kind of PROP_KINDS) changed.add(kind);
       this.placeShops(this.shops.filter((s) => distance(s, viewer) < SEEN));
     }
@@ -280,6 +290,7 @@ export class StreetProps {
     const fx = -Math.sin(car.yaw);
     const fz = -Math.cos(car.yaw);
     for (const p of this.near) {
+      if (p.kind === 'grate') continue;
       const dx = p.x - car.x;
       const dz = p.z - car.z;
       if (Math.abs(dx) > car.length || Math.abs(dz) > car.length) continue;
@@ -295,9 +306,9 @@ export class StreetProps {
   private place(kind: PropKind): void {
     const fine = this.meshes.get(kind);
     if (!fine) return;
-    const far = this.far.get(kind);
+    const simpler = this.simpler.get(kind) ?? [];
     fine.count = 0;
-    if (far) far.count = 0;
+    for (const s of simpler) s.mesh.count = 0;
     let n = 0;
     for (const p of this.near) {
       if (p.kind !== kind) continue;
@@ -312,10 +323,14 @@ export class StreetProps {
           this.tilt.quaternion.multiply(this.undo(f.toward).quaternion),
         );
       }
+      this.dummy.scale.setScalar(p.scale ?? 1);
       this.dummy.updateMatrix();
-      const mesh = far && this.at && distance(p, this.at) > FINE ? far : fine;
+      this.dummy.scale.setScalar(1);
+      const away = this.at ? distance(p, this.at) : 0;
+      const mesh = simpler.findLast((s) => away > s.from)?.mesh ?? fine;
       const i = mesh.count++;
       mesh.setMatrixAt(i, this.dummy.matrix);
+      if (p.tint !== undefined) mesh.setColorAt(i, this.colour.setHex(p.tint));
       if (p.face) {
         mesh.geometry.getAttribute('aPhase').setX(i, p.face.phase);
         mesh.geometry.getAttribute('aCell').setXYZW(i, ...p.face.cell);
@@ -331,8 +346,10 @@ export class StreetProps {
       }
       n++;
     }
-    for (const mesh of far ? [fine, far] : [fine]) {
+    for (const mesh of [fine, ...simpler.map((s) => s.mesh)]) {
+      mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       if (!SIGNS.has(kind)) continue;
       for (const name of ['aPhase', 'aCell'])
         (mesh.geometry.getAttribute(name) as InstancedBufferAttribute).needsUpdate = true;
@@ -365,6 +382,9 @@ export class StreetProps {
     this.fronts.place(shops);
   }
 }
+
+const seenFrom = (kind: PropKind): number =>
+  isTree(kind) ? TREES_SEEN : kind === 'lamp' || kind === 'signal' ? LAMPS_SEEN : SEEN;
 
 const distance = (p: { x: number; z: number }, v: { x: number; z: number }): number =>
   Math.hypot(p.x - v.x, p.z - v.z);

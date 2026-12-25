@@ -45,7 +45,7 @@ describe('planStreet', () => {
 
   it('leaves room between things', () => {
     for (const block of city.blocks) {
-      const here = plan.props.filter((p) => blockAt(p.x, p.z) === block);
+      const here = plan.props.filter((p) => blockAt(p.x, p.z) === block && p.kind !== 'grate');
       for (const a of here)
         for (const b of here) {
           if (a === b) continue;

@@ -154,6 +154,7 @@ import { CHASE_RIG, ChaseCamera } from './vehicles/ChaseCamera';
 import { OwnCar } from './vehicles/OwnCar';
 import { RemoteVehicles, type RiderPose } from './vehicles/RemoteVehicles';
 import { StreetEffects } from './render/StreetEffects';
+import { blow } from './render/wind';
 import { VehicleControls } from './vehicles/VehicleControls';
 import { createRenderer, graphicsDone, nextFrame } from './render/createRenderer';
 import { PostFx } from './render/PostFx';
@@ -1615,6 +1616,7 @@ renderer.setAnimationLoop((now) => {
     weatherAt(serverClock.ready ? serverClock.serverTimeAt(now) : 0, MAP.id, liveWorld.atmosphere),
   );
   weatherFx.set(weather);
+  blow(frameMs / 1000, weather.rain, reducedMotion(settings.current));
   streetAir?.update(frameMs / 1000, {
     time: now / 1000,
     night: lighting.state.night,

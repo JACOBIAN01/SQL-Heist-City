@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { InstancedMesh } from 'three';
 import { Matrix4, Scene, Vector3 } from 'three';
 import { mapById, type CityLayout } from '@heist/shared';
-import { planStreet } from './planStreet';
+import { isTree, planStreet } from './planStreet';
 import type { LightGrid, StreetLight } from '../../render/LightGrid';
 import { StreetProps } from './StreetProps';
 
@@ -43,13 +43,15 @@ describe('StreetProps', () => {
 
   it('draws what is near with one mesh per kind', () => {
     const { scene } = setup();
-    expect(scene.children.length).toBeLessThan(25);
+    expect(scene.children.filter((c) => c.visible).length).toBeLessThan(34);
     // Lamps are seen from far away: at night a street is a row of lights.
-    const near = scene.children.filter((c) => !/lamp|signal/.test(c.name)) as InstancedMesh[];
+    const near = scene.children.filter(
+      (c) => !/lamp|signal|pine|palm|bush|maple|plane/.test(c.name),
+    ) as InstancedMesh[];
     const drawn = near.reduce((n, c) => n + c.count, 0);
     expect(drawn).toBeGreaterThan(20);
     expect(drawn).toBeLessThan(
-      planStreet(city).props.filter((p) => !/lamp|signal/.test(p.kind)).length,
+      planStreet(city).props.filter((p) => !/lamp|signal/.test(p.kind) && !isTree(p.kind)).length,
     );
   });
 

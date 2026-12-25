@@ -1,10 +1,12 @@
 import { SeededRng, type CityBlock, type CityLayout, type Rect, type Rng } from '@heist/shared';
 
+import { TREE_KINDS, type TreeKind } from '../nature/growTree';
 import { busStopSide, planSignals, planSigns, type SignFace } from './signs/signals';
 
 export const PROP_KINDS = [
   'lamp',
-  'tree',
+  ...TREE_KINDS,
+  'grate',
   'bench',
   'bin',
   'hydrant',
@@ -33,6 +35,9 @@ export interface StreetProp {
   readonly y?: number;
   /** What a signal or a sign shows. */
   readonly face?: SignFace;
+  /** No two trees are the same height or the same green. */
+  readonly scale?: number;
+  readonly tint?: number;
 }
 
 /** An awning and the sign over it, flat against a house front. */
@@ -95,14 +100,14 @@ interface DistrictStyle {
 /** How each district dresses its streets (43.4), so that each reads as a place of its own. */
 const STYLES: Readonly<Record<string, DistrictStyle>> = {
   downtown: {
-    between: ['newsbox', 'bin', 'tree', 'mailbox', 'cabinet', 'hydrant'],
+    between: ['newsbox', 'bin', 'plane', 'mailbox', 'cabinet', 'hydrant'],
     meters: true,
     shops: 0.35,
     names: named('COFFEE', 'INSURANCE', 'SANDWICHES', 'STATIONERY', 'PHARMACY', 'TAILOR'),
     awnings: [0x27364a, 0x3d4650, 0x5a2b2b],
   },
   'old-town': {
-    between: ['tree', 'bench', 'tree', 'hydrant', 'bags', 'bin'],
+    between: ['maple', 'bench', 'plane', 'hydrant', 'bags', 'bin'],
     meters: true,
     shops: 0.7,
     names: named('BOOKS', 'CLOCKS', 'BARBER', 'BAKERY', 'TAILOR', 'RECORDS', 'SHOES'),
@@ -115,19 +120,30 @@ const STYLES: Readonly<Record<string, DistrictStyle>> = {
     awnings: [0x2d5f66, 0x33475c],
   },
   market: {
-    between: ['stall', 'crates', 'tree', 'stall', 'bags'],
+    between: ['stall', 'crates', 'plane', 'stall', 'bags'],
     shops: 0.9,
     names: named('GROCER', 'FLOWERS', 'PIZZA', 'NOODLES', 'BAKERY', 'FISH MARKET', 'LAUNDRY'),
     awnings: [0xc8472f, 0x2f8a57, 0xd9902a, 0x2f6fa8],
   },
   heights: {
-    between: ['tree', 'bench', 'tree', 'tree', 'mailbox', 'bin'],
+    between: ['maple', 'bench', 'plane', 'maple', 'mailbox', 'bin'],
     meters: true,
     shops: 0.5,
     names: named('BOOKS', 'COFFEE', 'BICYCLES', 'ARCADE', 'STATIONERY', 'MAPS & MAIL', 'RECORDS'),
     awnings: [0x3f7a4f, 0x2f5f8f, 0xb0652a],
   },
 };
+
+const TREES: ReadonlySet<PropKind> = new Set(TREE_KINDS);
+export const isTree = (kind: PropKind): kind is TreeKind => TREES.has(kind);
+
+/** Greens from fresh to tired, and here and there a tree that has started to turn. */
+const GREENS = [0xffffff, 0xf0ffe0, 0xe2f0d0, 0xfff6cf, 0xffe9a8, 0xd2e6d6] as const;
+export const treeLook = (rng: Rng, least = 0.82, most = 1.12) => ({
+  turn: rng.next() * Math.PI * 2,
+  scale: least + (most - least) * rng.next(),
+  tint: rng.pick(GREENS),
+});
 
 /** From the kerb (m), between one thing and the next, and clear of the corners and their crosswalks. */
 const FROM_KERB = 0.45;
@@ -195,17 +211,22 @@ function kerbside(
   const start = (side.length - count * SPACING) / 2;
   const inX = -Math.sin(side.turn) * FROM_KERB;
   const inZ = -Math.cos(side.turn) * FROM_KERB;
-  const put = (kind: PropKind, along: number) =>
+  const put = (kind: PropKind, along: number, look: Partial<StreetProp> = {}) =>
     out.push({
       kind,
       x: side.x + side.ax * along + inX,
       z: side.z + side.az * along + inZ,
       turn: side.turn,
+      ...look,
     });
   for (let i = 0; i <= count; i++) {
     const along = start + i * SPACING;
     const kind = i % 2 === 0 ? 'lamp' : rng.pick(style.between);
-    put(busStop && i === BUS_STOP ? 'shelter' : kind, along);
+    if (busStop && i === BUS_STOP) put('shelter', along);
+    else if (isTree(kind)) {
+      put('grate', along);
+      put(kind, along, treeLook(rng));
+    } else put(kind, along);
   }
   if (style.meters) for (const along of METERS_AT) put('meter', along);
 }

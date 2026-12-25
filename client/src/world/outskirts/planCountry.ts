@@ -1,10 +1,10 @@
 import { SeededRng, type CityLayout } from '@heist/shared';
-import type { StreetProp } from '../street/planStreet';
+import { treeLook, type StreetProp } from '../street/planStreet';
 import { landHeight, surfaceAt } from './terrain';
 import { onTheWay } from './onTheWay';
 
 /** Trees a side, lamps this far apart (m) along the highway, and the gap (m) trees leave round a road. */
-const TREES = 420;
+const TREES = 1500;
 const LAMP_STEP = 32;
 const CLEAR = 3;
 
@@ -44,7 +44,24 @@ export function planCountry(city: CityLayout): readonly StreetProp[] {
     const open = [-CLEAR, 0, CLEAR].every((dx) =>
       [-CLEAR, 0, CLEAR].every((dz) => surfaceAt(city, o, x + dx, z + dz) === 'land'),
     );
-    if (open) out.push({ kind: 'tree', x, z, turn: rng.next() * 6, y: landHeight(o, x, z) - 0.1 });
+    if (!open) continue;
+    const y = landHeight(o, x, z) - 0.1;
+    // Pines on the heights; below them broad trees and bushes, in groups.
+    const grove = Math.sin(x * 0.045 + 1) * Math.sin(z * 0.05 + x * 0.02);
+    if (y < 4 && grove < -0.3) continue;
+    const kind =
+      y > 7 || grove > 0.55 ? 'pine' : rng.bool(0.4) ? 'bush' : rng.bool(0.5) ? 'maple' : 'plane';
+    out.push({
+      kind,
+      x,
+      z,
+      y,
+      ...treeLook(rng, kind === 'bush' ? 0.9 : 0.75, kind === 'bush' ? 2 : 1.35),
+    });
   }
+  // Palms along the promenade.
+  for (let x = -edge + 9; x < edge; x += 18)
+    if ((x < o.pier.minX - 3 || x > o.pier.maxX + 3) && !inTheWay(x, o.sandZ - 3))
+      out.push({ kind: 'palm', x, z: o.sandZ - 3, y: 0, ...treeLook(rng, 0.85, 1.2) });
   return out;
 }

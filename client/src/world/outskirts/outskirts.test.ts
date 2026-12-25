@@ -1,3 +1,4 @@
+import { isTree } from '../street/planStreet';
 import { describe, expect, it } from 'vitest';
 import { InstancedMesh, Mesh, Raycaster, Vector3 } from 'three';
 import { groundAt, mapById, type GameMap } from '@heist/shared';
@@ -66,7 +67,7 @@ describe('the country round the city (47)', () => {
 
   it('plants nothing on a road, a ramp or where a jump comes down', () => {
     const props = planCountry(city);
-    expect(props.filter((p) => p.kind === 'tree').length).toBeGreaterThan(100);
+    expect(props.filter((p) => isTree(p.kind)).length).toBeGreaterThan(100);
     for (const p of props) {
       expect(surfaceAt(city, o, p.x, p.z), p.kind).not.toBe('asphalt');
       if (p.kind !== 'bench') expect(o.ground.ramps.some((r) => onTheWay(r, p.x, p.z))).toBe(false);

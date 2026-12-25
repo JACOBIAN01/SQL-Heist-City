@@ -1,7 +1,8 @@
 import type { BufferGeometry } from 'three';
 import { BoxGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { PropKind } from '../planStreet';
+import { growTree, type TreeKind } from '../../nature/growTree';
+import { isTree, type PropKind } from '../planStreet';
 import { farSignalGeometry, signalGeometry, signGeometry } from '../signs/signShapes';
 import { ball, box, GLASS, lathe, ring, soft, solid, tube } from './solid';
 
@@ -71,16 +72,13 @@ function lamp(): Pieces {
   return out;
 }
 
-const tree = (): Pieces => [
-  box(1.1, 0.03, 1.1, 0x33261b, [0, 0.16, -0.1]),
+/** The hole a street tree stands in: earth, and iron round it. */
+const grate = (): Pieces => [
+  box(1.1, 0.03, 1.1, 0x33261b, [0, 0.145, 0]),
   ...[-0.55, 0.55].flatMap((d) => [
-    box(1.16, 0.06, 0.06, IRON, [0, 0.17, d - 0.1], { metal: 0.5 }),
-    box(0.06, 0.06, 1.16, IRON, [d, 0.17, -0.1], { metal: 0.5 }),
+    box(1.16, 0.05, 0.06, IRON, [0, 0.155, d], { metal: 0.5 }),
+    box(0.06, 0.05, 1.16, IRON, [d, 0.155, 0], { metal: 0.5 }),
   ]),
-  tube(0.15, 2.4, 0x5a4330, [0, 1.2, -0.1], {}, 9, 0.11),
-  ball(1.25, 0x3f6b35, [0, 3.2, -0.1]),
-  ball(0.95, 0x4d7c3c, [0.5, 3.9, 0.15]),
-  ball(0.85, 0x355c2e, [-0.5, 3.8, -0.4]),
 ];
 
 function bench(): Pieces {
@@ -411,9 +409,9 @@ function shelter(): Pieces {
  * What stands on the sidewalks, from shapes in code: nothing to download, and each kind is one
  * geometry however often it is drawn. +z is toward the road; a bench has its back to it.
  */
-const SHAPES: Readonly<Record<Exclude<PropKind, 'signal' | 'sign'>, () => Pieces>> = {
+const SHAPES: Readonly<Record<Exclude<PropKind, 'signal' | 'sign' | TreeKind>, () => Pieces>> = {
   lamp,
-  tree,
+  grate,
   bench,
   bin,
   hydrant,
@@ -431,16 +429,28 @@ const SHAPES: Readonly<Record<Exclude<PropKind, 'signal' | 'sign'>, () => Pieces
 export function propGeometry(kind: PropKind): BufferGeometry {
   if (kind === 'signal') return signalGeometry();
   if (kind === 'sign') return signGeometry();
+  if (isTree(kind)) return growTree(kind, 'near');
   return mergeGeometries(SHAPES[kind]()) as BufferGeometry;
 }
 
-/**
- * The same from far off, for what is seen the whole length of a street: a dozen triangles where
- * nobody could tell the difference.
- */
-export function farGeometry(kind: PropKind): BufferGeometry | undefined {
-  if (kind === 'signal') return farSignalGeometry();
-  if (kind !== 'lamp') return undefined;
+/** Another shape for a thing, drawn from this far off (m) on. */
+export interface Simpler {
+  readonly from: number;
+  readonly geometry: BufferGeometry;
+}
+
+/** Simpler shapes for what is seen the whole length of a street or over the hills, nearest first. */
+export function simplerShapes(kind: PropKind): readonly Simpler[] {
+  if (kind === 'signal') return [{ from: 60, geometry: farSignalGeometry() }];
+  if (kind === 'lamp') return [{ from: 60, geometry: farLampGeometry() }];
+  if (!isTree(kind)) return [];
+  return [
+    { from: 38, geometry: growTree(kind, 'middle') },
+    { from: 120, geometry: growTree(kind, 'far') },
+  ];
+}
+
+function farLampGeometry(): BufferGeometry {
   const { height, reach } = LAMP;
   return mergeGeometries([
     tube(0.13, height, IRON, [0, height / 2, 0], { metal: 0.5 }, 4, 0.08),
