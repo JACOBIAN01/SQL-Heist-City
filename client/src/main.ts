@@ -197,6 +197,7 @@ import { loadCity, type LoadedCity } from './world/city/loadCity';
 import { skyAt } from './render/dayNight';
 import { Outskirts } from './world/outskirts/Outskirts';
 import { createCityArt, type CityStreamer } from './world/city/CityRenderer';
+import { StreetAir } from './world/street/air/StreetAir';
 import { HackScene } from './hacks/HackScene';
 import { ViewAside } from './render/ViewAside';
 import { followServerMap } from './world/followServerMap';
@@ -356,6 +357,7 @@ const HELICOPTERS_FROM = 24;
 /** The city may be here before the police are, or after: they ask. */
 let skyWay = new SkyWay();
 let cityArt: CityStreamer | undefined;
+let streetAir: StreetAir | undefined;
 let cityParts: LoadedCity | undefined;
 /** The loading screen stays until the houses are there, or are known not to come. */
 let cityOnItsWay = MAP.city !== undefined;
@@ -374,6 +376,8 @@ if (city)
       skyWay = new SkyWay(cityArt.tallBlocks(HELICOPTERS_FROM));
       cityArt.prime(player.body.x, player.body.z);
       scene.add(cityArt.root);
+      streetAir = new StreetAir(city, cityArt.paint, effects ? lightGrid : undefined);
+      scene.add(streetAir.root);
       hideKitCovered(mapObject);
       parts.setNight(lighting.state.night, lighting.state.hour);
     })
@@ -1611,6 +1615,12 @@ renderer.setAnimationLoop((now) => {
     weatherAt(serverClock.ready ? serverClock.serverTimeAt(now) : 0, MAP.id, liveWorld.atmosphere),
   );
   weatherFx.set(weather);
+  streetAir?.update(frameMs / 1000, {
+    time: now / 1000,
+    night: lighting.state.night,
+    rain: weather.rain,
+    calm: reducedMotion(settings.current),
+  });
   audio.update({
     rain: weather.rain,
     dt: frameMs / 1000,

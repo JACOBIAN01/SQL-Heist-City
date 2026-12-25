@@ -978,7 +978,7 @@ The same game, sharper and steadier, ready for the light that follows.
 | 59.1 | Paint and wear | stop lines, arrows, crossings, parking bays; cracks, patches, tar, oil, lids and drains; tags on walls | ✅ one draw call |
 | 59.2 | Traffic lights | signals at every junction show the rule the server's cars follow; cars wait behind the line; street names and signs | ✅ |
 | 59.3 | Overhead | power lines on poles, strings of lamps over the market | ✅ three draw calls |
-| 59.4 | In the air | steam from the lids, litter and leaves in the wind | |
+| 59.4 | In the air | steam from the lids, litter and leaves in the wind | ✅ moved by the graphics chip, two draw calls |
 | 59.5 | On the pavement | better lamps, benches, bins, hydrants, stalls; bus stops, meters, mail boxes, skips; shops sell what their sign says | |
 | 59.6 | Final check | before and after, timed; end-to-end tests | |
 
