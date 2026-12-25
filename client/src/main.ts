@@ -349,8 +349,16 @@ const weatherFx = new WeatherFx(scene, lighting, DEFAULT_ATMOSPHERE_SETTINGS.wea
 const clouds = effects ? new Clouds(() => shaders?.passes ?? 0) : undefined;
 const airGlow = lightGrid ? new AirGlow(lightGrid) : undefined;
 if (airGlow) scene.add(airGlow.mesh);
+/** Browser storage, when the browser allows it (private windows may not). */
+const storage = (() => {
+  try {
+    return localStorage;
+  } catch {
+    return undefined;
+  }
+})();
 /** Fewer pixels while frames run long, more when they do not. */
-const sharpness = new SharpnessControl();
+const sharpness = new SharpnessControl(SHARPNESS, storage);
 /** The player's fixed picture quality; none means automatic. */
 let pinnedSharpness: number | undefined;
 const sharpParam = spot ? (params.get('sharp') ?? SHARPNESS[0]) : params.get('sharp');
@@ -440,14 +448,6 @@ const hint = document.createElement('div');
 hint.className = 'click-to-play';
 hint.textContent = i18n.t('game.hint');
 document.body.appendChild(hint);
-/** Browser storage, when the browser allows it (private windows may not). */
-const storage = (() => {
-  try {
-    return localStorage;
-  } catch {
-    return undefined;
-  }
-})();
 // Newcomers in a real match are pointed at the tutorial until they have finished it once.
 const invite = tutorial ? undefined : tutorialInvite(document.body, storage);
 const pointer = new PointerLock(renderer.domElement, input, (locked) => {

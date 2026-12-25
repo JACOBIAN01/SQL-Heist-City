@@ -38,24 +38,36 @@ export function pixelPlan(sharpness: number, devicePixelRatio: number): PixelPla
 const BUDGET_MS = 18;
 /** How long a stretch to average over (ms). Single spikes, a street being built, do not count. */
 const WINDOW_MS = 3000;
+/** Frames this long are far too slow: two steps at once, after half the time. */
+const FAR_OFF_MS = 25;
+/** A frame this long (ms) is a stall, or a page that was out of sight; it says nothing of the picture. */
+const STALL_MS = 250;
 /** Good windows in a row before it tries to be sharper again, and the most it ever waits. */
 const PATIENCE = 4;
 const MOST_PATIENCE = 64;
+/** A convenience of this browser, like the mute button. */
+const KEPT_AS = 'heist:sharpness';
 
 /**
  * Trades sharpness for speed. While frames run long it draws fewer pixels; once they have been
  * quick for a while it tries more again, and waits twice as long each time that was a mistake.
  * Why it has to try: a quick frame waits for the screen, so there is no seeing how much room is left.
+ * It is kept from visit to visit: a laptop that found its sharpness starts the next match with it.
  */
 export class SharpnessControl {
-  private index = 0;
+  private index: number;
   private sum = 0;
   private count = 0;
   private good = 0;
   private patience = PATIENCE;
   private trying = false;
 
-  constructor(private readonly steps: readonly number[] = SHARPNESS) {}
+  constructor(
+    private readonly steps: readonly number[] = SHARPNESS,
+    private readonly kept?: Pick<Storage, 'getItem' | 'setItem'>,
+  ) {
+    this.index = Math.max(0, steps.indexOf(Number(this.read())));
+  }
 
   get sharpness(): number {
     return this.steps[this.index] as number;
@@ -63,14 +75,16 @@ export class SharpnessControl {
 
   /** Feed one frame; true when the sharpness changed. */
   push(frameMs: number): boolean {
+    if (frameMs > STALL_MS) return false;
     this.sum += frameMs;
     this.count++;
-    if (this.sum < WINDOW_MS) return false;
-    const slow = this.sum / this.count > BUDGET_MS;
+    const mean = this.sum / this.count;
+    const farOff = mean > FAR_OFF_MS;
+    if (this.sum < (farOff ? WINDOW_MS / 2 : WINDOW_MS)) return false;
     this.sum = this.count = 0;
-    if (slow) {
+    if (mean > BUDGET_MS) {
       if (this.trying) this.patience = Math.min(MOST_PATIENCE, this.patience * 2);
-      return this.step(1, false);
+      return this.step(farOff ? 2 : 1, false);
     }
     this.trying = false;
     if (++this.good < this.patience) return false;
@@ -83,6 +97,23 @@ export class SharpnessControl {
     const to = Math.min(this.steps.length - 1, Math.max(0, this.index + by));
     const changed = to !== this.index;
     this.index = to;
+    if (changed) this.write();
     return changed;
+  }
+
+  private read(): string | null {
+    try {
+      return this.kept?.getItem(KEPT_AS) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private write(): void {
+    try {
+      this.kept?.setItem(KEPT_AS, String(this.sharpness));
+    } catch {
+      // Storage blocked: it is found again next time.
+    }
   }
 }

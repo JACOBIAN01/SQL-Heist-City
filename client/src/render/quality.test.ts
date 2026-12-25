@@ -30,10 +30,33 @@ describe('SharpnessControl', () => {
 
   it('steps down once for every slow stretch, and stops at the bottom', () => {
     const c = new SharpnessControl();
-    expect(run(c, 25, 6.5)).toBe(2);
+    expect(run(c, 24, 6.5)).toBe(2);
     expect(at(c)).toBe(2);
     run(c, 25, 60);
     expect(at(c)).toBe(SHARPNESS.length - 1);
+  });
+
+  it('takes two steps at once, and sooner, when frames are far too slow', () => {
+    const c = new SharpnessControl();
+    expect(run(c, 40, 1.7)).toBe(1);
+    expect(at(c)).toBe(2);
+  });
+
+  it('does not take a stall for a slow picture', () => {
+    const c = new SharpnessControl();
+    for (let i = 0; i < 1000; i++) expect(c.push(i % 150 === 0 ? 1200 : 16.6)).toBe(false);
+  });
+
+  it('starts the next visit where the last one ended', () => {
+    const items = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => items.get(k) ?? null,
+      setItem: (k: string, v: string) => void items.set(k, v),
+    };
+    run(new SharpnessControl(SHARPNESS, storage), 22, 6.5);
+    expect(at(new SharpnessControl(SHARPNESS, storage))).toBe(2);
+    items.set('heist:sharpness', 'nonsense');
+    expect(at(new SharpnessControl(SHARPNESS, storage))).toBe(0);
   });
 
   it('gets sharper again once it has been quick for a while', () => {
