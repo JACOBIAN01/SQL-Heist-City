@@ -12,9 +12,11 @@ function plainWriter(): ShaderWriter {
       if (type === 'buffer') buffers.set(node, { name: `NodeBuffer_${id}` });
       return { name: `buffer${id}` };
     },
-    getSharedDataFromNode: (node) => ({ buffer: buffers.get(node) as { name: string } }),
+    getDataFromNode: (node) => ({ uniformGPU: buffers.get(node) }),
   };
 }
+const bufferOf = (writer: ShaderWriter, n: { name: string }) =>
+  (writer.getDataFromNode(n, 'vertex').uniformGPU as { name: string }).name;
 const node = (id: number) => ({ id, name: '' });
 const mesh = (props: object) => Object.assign(new Object3D(), props);
 
@@ -24,7 +26,7 @@ describe('shareNames', () => {
     const written = [a, b].map((n) => {
       const writer = shareNames(plainWriter(), mesh({ isSkinnedMesh: true }));
       const uniform = writer.getUniformFromNode(n, 'buffer', 'vertex');
-      return [n.name, uniform.name, writer.getSharedDataFromNode(n).buffer?.name];
+      return [n.name, uniform.name, bufferOf(writer, n)];
     });
     expect(written[0]).toEqual(written[1]);
     expect(written[0]?.[2]).toBe(a.name); // WebGL finds the buffer by the name in the shader

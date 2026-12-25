@@ -9,7 +9,9 @@ interface Named {
 export interface ShaderWriter {
   getUniformBufferLimit(): number;
   getUniformFromNode(node: Named, type: string, stage: string, name?: string | null): Named;
-  getSharedDataFromNode(node: Named): { buffer?: Named };
+  readonly globalCache?: unknown;
+  /** `uniformGPU` is what was made for the node: for a buffer, the buffer itself. */
+  getDataFromNode(node: Named, stage: string, cache?: unknown): { uniformGPU?: unknown };
 }
 
 interface Mesh {
@@ -53,9 +55,9 @@ export function shareNames(writer: ShaderWriter, object: Object3D | null): Shade
     inThisShader.set(shared, node);
     node.name = shared;
     uniform.name = `${shared}_data`;
-    // WebGL finds the buffer in the shader by this name.
-    const { buffer } = writer.getSharedDataFromNode(node);
-    if (buffer) buffer.name = shared;
+    // WebGL finds the buffer in the shader by this name; under another, the mesh is not drawn.
+    const made = writer.getDataFromNode(node, stage, writer.globalCache).uniformGPU;
+    if (made && typeof made === 'object' && 'name' in made) made.name = shared;
     return uniform;
   };
   return writer;
