@@ -1,4 +1,4 @@
-import { MeshBasicNodeMaterial, type MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { materialOpacity, positionGeometry, uniform, varying } from 'three/tsl';
 import {
   AdditiveBlending,
@@ -13,7 +13,6 @@ import {
 } from 'three';
 import type { CityLayout } from '@heist/shared';
 import { SOFT_ROUND, type LightGrid, type StreetLight } from '../../render/LightGrid';
-import { createBakedColourMaterial } from '../../render/bakedColourMaterial';
 import type { CrowdCar } from '../crowd/CrowdModel';
 import {
   planStreet,
@@ -22,7 +21,8 @@ import {
   type Shopfront,
   type StreetProp,
 } from './planStreet';
-import { awningGeometry, LAMP, propGeometry } from './propShapes';
+import { createFurnitureMaterial } from './furniture/furnitureMaterial';
+import { awningGeometry, LAMP, propGeometry, SHELTER } from './furniture/propShapes';
 import { planCountry } from '../outskirts/planCountry';
 import { obeyBlackout } from '../../render/blackout';
 import { ShopFronts } from './ShopFronts';
@@ -61,7 +61,10 @@ const LAMP_LIGHT = {
 } as const;
 
 const SIGNS: ReadonlySet<PropKind> = new Set(['signal', 'sign']);
-const CASTS: ReadonlySet<PropKind> = new Set(['tree', 'lamp', 'stall', 'signal', 'sign']);
+/** Too small, or too flat on the ground, for a shadow anybody would miss. */
+const CASTS_NONE: ReadonlySet<PropKind> = new Set(['bollard', 'meter']);
+/** The light in the roof of a bus shelter. */
+const SHELTER_LIGHT = { reach: 7, r: 17, g: 15, b: 11 } as const;
 /** Signals this near (m) colour the road under them, and how far each does. */
 const SIGNALS_SHINE = 60;
 const SIGNAL_REACH = 9;
@@ -83,7 +86,8 @@ export class StreetProps {
   readonly nightGlow = uniform(0);
   /** Match seconds, kept small: signals repeat themselves. */
   private readonly clock = uniform(0);
-  private readonly signalLight: StreetLight = {
+  /** One for all, filled in anew for each: the grid copies it. */
+  private readonly scratchLight: StreetLight = {
     ...SOFT_ROUND,
     x: 0,
     y: 0,
@@ -131,12 +135,7 @@ export class StreetProps {
         z: p.z + Math.cos(p.turn) * LAMP.reach,
       });
     }
-    const material: MeshStandardNodeMaterial = createBakedColourMaterial({
-      name: 'street',
-      nightGlow: this.nightGlow,
-      roughness: 0.85,
-      metalness: 0,
-    });
+    const material = createFurnitureMaterial(this.nightGlow);
     const make = (geometry: BufferGeometry, m: Material, capacity: number): InstancedMesh => {
       const mesh = new InstancedMesh(geometry, m, Math.max(1, capacity));
       mesh.frustumCulled = false;
@@ -157,7 +156,7 @@ export class StreetProps {
         );
       }
       const mesh = make(geometry, isSign ? signs : material, count);
-      mesh.castShadow = CASTS.has(kind);
+      mesh.castShadow = !CASTS_NONE.has(kind);
       mesh.receiveShadow = true;
       mesh.name = `street-${kind}`;
       this.meshes.set(kind, mesh);
@@ -200,11 +199,28 @@ export class StreetProps {
     }
     this.fronts.shine(into);
     this.shineSignals(into);
+    this.shineShelters(into);
+  }
+
+  private shineShelters(into: LightGrid): void {
+    const { scratchLight: light } = this;
+    const night = this.nightGlow.value;
+    for (const p of this.near) {
+      if (p.kind !== 'shelter' || this.fallen.has(p)) continue;
+      light.x = p.x - Math.sin(p.turn) * 0.25;
+      light.y = KERB + SHELTER.height - 0.2;
+      light.z = p.z - Math.cos(p.turn) * 0.25;
+      light.reach = SHELTER_LIGHT.reach;
+      light.r = SHELTER_LIGHT.r * night;
+      light.g = SHELTER_LIGHT.g * night;
+      light.b = SHELTER_LIGHT.b * night;
+      into.add(light);
+    }
   }
 
   /** The colour that the signals around you throw on the road. */
   private shineSignals(into: LightGrid): void {
-    const { at, signalLight: light } = this;
+    const { at, scratchLight: light } = this;
     if (!at) return;
     for (const p of this.near) {
       if (p.kind !== 'signal' || !p.face || this.fallen.has(p)) continue;
@@ -213,6 +229,7 @@ export class StreetProps {
       const [ax, az] = [Math.cos(p.turn), -Math.sin(p.turn)];
       light.x = p.x - ax * ARM.head + Math.sin(p.turn) * 0.6;
       light.y = ARM.height - 0.2;
+      light.reach = SIGNAL_REACH;
       light.z = p.z - az * ARM.head + Math.cos(p.turn) * 0.6;
       light.r = r * this.nightGlow.value;
       light.g = g * this.nightGlow.value;

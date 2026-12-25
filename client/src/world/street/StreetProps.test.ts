@@ -43,7 +43,7 @@ describe('StreetProps', () => {
 
   it('draws what is near with one mesh per kind', () => {
     const { scene } = setup();
-    expect(scene.children.length).toBeLessThan(18);
+    expect(scene.children.length).toBeLessThan(23);
     // Lamps are seen from far away: at night a street is a row of lights.
     const near = scene.children.filter((c) => !/lamp|signal/.test(c.name)) as InstancedMesh[];
     const drawn = near.reduce((n, c) => n + c.count, 0);

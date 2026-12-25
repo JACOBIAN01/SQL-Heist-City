@@ -1,6 +1,6 @@
 import { SeededRng, type CityBlock, type CityLayout, type Rect, type Rng } from '@heist/shared';
 
-import { planSignals, planSigns, type SignFace } from './signs/signals';
+import { busStopSide, planSignals, planSigns, type SignFace } from './signs/signals';
 
 export const PROP_KINDS = [
   'lamp',
@@ -12,6 +12,11 @@ export const PROP_KINDS = [
   'crates',
   'stall',
   'newsbox',
+  'meter',
+  'mailbox',
+  'cabinet',
+  'bags',
+  'shelter',
   'signal',
   'sign',
 ] as const;
@@ -79,6 +84,8 @@ const named = (...names: (typeof SHOP_NAMES)[number][]) => names.map((n) => SHOP
 interface DistrictStyle {
   /** What stands between the lamps, drawn evenly. */
   readonly between: readonly PropKind[];
+  /** Whether you pay for parking here. */
+  readonly meters?: boolean;
   /** Chance (0–1) that a stretch of house front is a shop. */
   readonly shops: number;
   readonly names: readonly number[];
@@ -88,31 +95,34 @@ interface DistrictStyle {
 /** How each district dresses its streets (43.4), so that each reads as a place of its own. */
 const STYLES: Readonly<Record<string, DistrictStyle>> = {
   downtown: {
-    between: ['newsbox', 'bin', 'tree', 'bollard'],
+    between: ['newsbox', 'bin', 'tree', 'mailbox', 'cabinet', 'hydrant'],
+    meters: true,
     shops: 0.35,
     names: named('COFFEE', 'INSURANCE', 'SANDWICHES', 'STATIONERY', 'PHARMACY', 'TAILOR'),
     awnings: [0x27364a, 0x3d4650, 0x5a2b2b],
   },
   'old-town': {
-    between: ['tree', 'bench', 'tree', 'hydrant'],
+    between: ['tree', 'bench', 'tree', 'hydrant', 'bags', 'bin'],
+    meters: true,
     shops: 0.7,
     names: named('BOOKS', 'CLOCKS', 'BARBER', 'BAKERY', 'TAILOR', 'RECORDS', 'SHOES'),
     awnings: [0x7a2e24, 0x2f5a3c, 0x8a6a2a],
   },
   docks: {
-    between: ['crates', 'bollard', 'crates', 'bin'],
+    between: ['crates', 'bollard', 'crates', 'bags', 'cabinet'],
     shops: 0.3,
     names: named('FISH MARKET', 'CHANDLERY', 'REPAIRS', 'TOOLS', 'NOODLES'),
     awnings: [0x2d5f66, 0x33475c],
   },
   market: {
-    between: ['stall', 'crates', 'tree', 'stall'],
+    between: ['stall', 'crates', 'tree', 'stall', 'bags'],
     shops: 0.9,
     names: named('GROCER', 'FLOWERS', 'PIZZA', 'NOODLES', 'BAKERY', 'FISH MARKET', 'LAUNDRY'),
     awnings: [0xc8472f, 0x2f8a57, 0xd9902a, 0x2f6fa8],
   },
   heights: {
-    between: ['tree', 'bench', 'tree', 'tree'],
+    between: ['tree', 'bench', 'tree', 'tree', 'mailbox', 'bin'],
+    meters: true,
     shops: 0.5,
     names: named('BOOKS', 'COFFEE', 'BICYCLES', 'ARCADE', 'STATIONERY', 'MAPS & MAIL', 'RECORDS'),
     awnings: [0x3f7a4f, 0x2f5f8f, 0xb0652a],
@@ -122,6 +132,9 @@ const STYLES: Readonly<Record<string, DistrictStyle>> = {
 /** From the kerb (m), between one thing and the next, and clear of the corners and their crosswalks. */
 const FROM_KERB = 0.45;
 const SPACING = 6.5;
+/** Along a side (m): beside two of its parking places, and where the bus stops, between them. */
+const METERS_AT = [15.2, 44] as const;
+const BUS_STOP = 3;
 const CORNER = 6;
 const SHOP_WIDTH = 5;
 const SHOP_GAP = 1;
@@ -160,28 +173,41 @@ export function planStreet(city: CityLayout): StreetPlan {
   for (const block of city.blocks) {
     const own = rng.fork(`${block.ix},${block.iz}`);
     const style = STYLES[block.district] ?? (STYLES.downtown as DistrictStyle);
-    for (const side of sidesOf(block.outer)) kerbside(side, style, own, props);
+    const sides = sidesOf(block.outer);
+    for (const side of sides) {
+      const stop = busStopSide(block) === sides.indexOf(side);
+      kerbside(side, style, own, props, stop);
+    }
     shopfronts(block, style, own, shops);
   }
   props.push(...planSignals(city), ...planSigns(city));
   return { props, shops };
 }
 
-function kerbside(side: Side, style: DistrictStyle, rng: Rng, out: StreetProp[]): void {
+function kerbside(
+  side: Side,
+  style: DistrictStyle,
+  rng: Rng,
+  out: StreetProp[],
+  busStop: boolean,
+): void {
   const count = Math.floor((side.length - 2 * CORNER) / SPACING);
   const start = (side.length - count * SPACING) / 2;
   const inX = -Math.sin(side.turn) * FROM_KERB;
   const inZ = -Math.cos(side.turn) * FROM_KERB;
-  for (let i = 0; i <= count; i++) {
-    const along = start + i * SPACING;
-    const kind = i % 2 === 0 ? 'lamp' : rng.pick(style.between);
+  const put = (kind: PropKind, along: number) =>
     out.push({
       kind,
       x: side.x + side.ax * along + inX,
       z: side.z + side.az * along + inZ,
       turn: side.turn,
     });
+  for (let i = 0; i <= count; i++) {
+    const along = start + i * SPACING;
+    const kind = i % 2 === 0 ? 'lamp' : rng.pick(style.between);
+    put(busStop && i === BUS_STOP ? 'shelter' : kind, along);
   }
+  if (style.meters) for (const along of METERS_AT) put('meter', along);
 }
 
 /** Shops along every house front that looks onto a street; banks, plazas and the hospital have none. */

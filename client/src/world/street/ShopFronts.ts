@@ -18,7 +18,8 @@ import {
 import { obeyBlackout } from '../../render/blackout';
 import { lookIntoRoom } from '../../render/roomBehindGlass';
 import { SOFT_ROUND, type LightGrid, type StreetLight } from '../../render/LightGrid';
-import type { Shopfront } from './planStreet';
+import { SHOP_NAMES, type Shopfront } from './planStreet';
+import { goodsOf, shopWalls } from './shopGoods';
 import { chanceOf, neonOf, wordAt, wordCell } from './ShopSigns';
 
 /** The front stands this far out of the wall, under the awning. */
@@ -65,7 +66,7 @@ export class ShopFronts {
     const own = (size: number) =>
       new InstancedBufferAttribute(new Float32Array(capacity * size), size);
     this.what = own(4);
-    this.tint = own(3);
+    this.tint = own(4);
     this.paint = own(3);
     geometry.setAttribute('aShop', this.what);
     geometry.setAttribute('aTint', this.tint);
@@ -81,7 +82,8 @@ export class ShopFronts {
   private material(): MeshStandardNodeMaterial {
     const material = new MeshStandardNodeMaterial({ name: 'shop', metalness: 0 });
     const shop = varying(attribute<'vec4'>('aShop', 'vec4'));
-    const tint = varying(attribute<'vec3'>('aTint', 'vec3'));
+    const look = varying(attribute<'vec4'>('aTint', 'vec4'));
+    const tint = look.xyz;
     const paint = varying(attribute<'vec3'>('aPaint', 'vec3'));
     const width = shop.x;
     const x = positionGeometry.x.mul(width).toVar();
@@ -118,7 +120,7 @@ export class ShopFronts {
     const seen = Fn(() => {
       const out = vec4(0).toVar();
       If(glass, () => {
-        out.assign(shopRoom(vec2(x, y.sub(FRONT.height / 2)), width, shop.y, tint));
+        out.assign(shopRoom(vec2(x, y.sub(FRONT.height / 2)), width, shop.y, tint, look.w));
       });
       return out;
     })().toVar();
@@ -133,7 +135,7 @@ export class ShopFronts {
       glass.select(seen.rgb.mul(0.22), wood.mul(groove)),
     );
     material.roughnessNode = glass.select(float(0.05), handle.select(0.3, 0.55));
-    const light = mix(0.05, 1, shop.z).mul(mix(0.3, 0.42, this.night));
+    const light = mix(0.05, 1, shop.z).mul(mix(0.3, 0.36, this.night));
     const open = tint
       .mul(sign.r.mul(1.8).add(sign.g.mul(0.15)))
       .mul(shop.z)
@@ -166,7 +168,7 @@ export class ShopFronts {
       const open = chanceOf(s, 8) < this.open;
       this.what.setXYZW(i, width, chanceOf(s, 9), open ? 1 : 0, chanceOf(s, 10) > 0.5 ? 1 : 0);
       const tint = neonOf(s);
-      tint.toArray(this.tint.array, i * 3);
+      this.tint.setXYZW(i, tint.r, tint.g, tint.b, goodsOf(SHOP_NAMES[s.name] ?? ''));
       this.paint.setXYZ(
         i,
         ((s.color >> 16) & 255) / 255,
@@ -217,6 +219,7 @@ function shopRoom(
   width: Node<'float'>,
   own: Node<'float'>,
   tint: Node<'vec3'>,
+  sells: Node<'float'>,
 ): Node<'vec4'> {
   const { at, look } = lookIntoRoom(pane, { width, height: FRONT.height, depth: ROOM_DEPTH });
   const up = at.y.add(FRONT.height / 2).toVar();
@@ -231,21 +234,7 @@ function shopRoom(
     );
   const back = at.z.greaterThan(ROOM_DEPTH - 0.01);
   const along = back.select(at.x, at.z.add(at.x.sign().mul(9))).toVar();
-  // Shelves: a board every 45 cm, on it things of their own height and colour.
-  const row = up.div(0.45).floor();
-  const inRow = up.div(0.45).fract();
-  const thing = along.div(0.17).floor();
-  const n = chance(thing, row).toVar();
-  const inThing = along.div(0.17).fract().sub(0.5).abs();
-  const stands = inRow
-    .lessThan(n.mul(0.55).add(0.3))
-    .and(inThing.lessThan(n.mul(3).fract().mul(0.16).add(0.32)))
-    .and(n.greaterThan(0.12));
-  const shelf = stands.select(goods(n), vec3(0.3, 0.24, 0.18).mul(inRow.mul(0.6).add(0.4)));
-  const walls = inRow
-    .greaterThan(0.93)
-    .select(vec3(0.55, 0.43, 0.3), shelf)
-    .mul(up.lessThan(2.25).select(1, 0.7));
+  const walls = shopWalls({ along, up, back, sells, own, tint });
   const tiles = at.x.div(0.4).floor().add(at.z.div(0.4).floor()).mod(2);
   const floor = mix(vec3(0.34, 0.31, 0.28), vec3(0.62, 0.58, 0.52), tiles);
   const tube = at.x.div(1.3).fract().sub(0.5).abs().lessThan(0.07).and(at.z.mod(1.6).lessThan(1.2));
@@ -270,12 +259,14 @@ function shopRoom(
       .lessThan(tall.mul(0.6)),
     from.x.abs().lessThan(0.17).and(from.y.lessThan(tall)).and(from.y.greaterThan(0)),
   );
-  const table = high.lessThan(0.62);
+  /** Who cooks, washes or cuts hair puts nothing in the window. */
+  const displays = sells.lessThan(2.5).or(sells.sub(5.5).abs().lessThan(1));
+  const table = high.lessThan(0.62).and(displays);
   const shown = goods(m).mul(from.y.mul(1.3).add(0.55)).mul(1.15);
   return vec4(
     table.select(
       vec3(0.42, 0.33, 0.24).mul(high.add(0.35)),
-      inside.and(m.greaterThan(0.2)).select(shown, room),
+      inside.and(m.greaterThan(0.2)).and(displays).select(shown, room),
     ),
     1,
   );

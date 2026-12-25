@@ -65,6 +65,14 @@ export function planSignals(city: CityLayout): StreetProp[] {
   return out;
 }
 
+/** Which side of a block the bus stops at (as `sidesOf` in planStreet counts them), if it does. */
+export const busStopSide = (block: { readonly ix: number; readonly iz: number }) =>
+  (block.ix + 2 * block.iz) % 3 === 0 ? (block.ix + block.iz) % 4 : undefined;
+
+/** Along a side (m): clear of lamps, meters and poles, and one beside the bus shelter. */
+const SIGNS_AT = [16.3, 22.8, 35.8] as const;
+const STOP_AT = 23.4;
+
 const COMMON: readonly Plate[] = ['parking', 'noParking', 'limit', 'parking'];
 
 /** Signs on posts along the kerbs: how long you may park, how fast you may go, what comes next. */
@@ -82,9 +90,15 @@ export function planSigns(city: CityLayout): StreetProp[] {
       { x: o.minX, z: o.minZ, ax: 0, az: 1, turn: -Math.PI / 2 },
     ];
     return sides.map(({ x, z, ax, az, turn }, k) => {
-      const plate: Plate =
-        nearHospital && k === 0 ? 'hospital' : rng.bool(0.15) ? 'school' : rng.pick(COMMON);
-      const along = 12.6 + 6.5 * rng.int(0, 3);
+      const stop = busStopSide(block) === k;
+      const plate: Plate = stop
+        ? 'busStop'
+        : nearHospital && k === 0
+          ? 'hospital'
+          : rng.bool(0.15)
+            ? 'school'
+            : rng.pick(COMMON);
+      const along = stop ? STOP_AT : rng.pick(SIGNS_AT);
       return {
         kind: 'sign' as const,
         x: x + ax * along - Math.sin(turn) * 0.5,

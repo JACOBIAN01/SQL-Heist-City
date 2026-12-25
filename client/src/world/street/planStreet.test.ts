@@ -43,6 +43,28 @@ describe('planStreet', () => {
     }
   });
 
+  it('leaves room between things', () => {
+    for (const block of city.blocks) {
+      const here = plan.props.filter((p) => blockAt(p.x, p.z) === block);
+      for (const a of here)
+        for (const b of here) {
+          if (a === b) continue;
+          const wide = a.kind === 'shelter' || b.kind === 'shelter' ? 2 : 0.9;
+          const apart = Math.hypot(a.x - b.x, a.z - b.z);
+          if (apart < wide) throw new Error(`${a.kind} in ${b.kind}: ${apart.toFixed(2)} m`);
+        }
+    }
+  });
+
+  it('has a sign at every bus shelter', () => {
+    const shelters = plan.props.filter((p) => p.kind === 'shelter');
+    expect(shelters.length).toBeGreaterThan(5);
+    for (const s of shelters)
+      expect(
+        plan.props.some((p) => p.kind === 'sign' && Math.hypot(p.x - s.x, p.z - s.z) < 3.5),
+      ).toBe(true);
+  });
+
   it('gives each district a look of its own', () => {
     const looks = new Map<string, string>();
     for (const district of new Set(city.blocks.map((b) => b.district))) {

@@ -33,7 +33,7 @@ const SPEED = 1.5;
 /** Seconds between two gusts at the same place. */
 const GUST = 9;
 /** Paper, then leaves: the share of pieces that are paper. */
-const PAPER = 0.34;
+const PAPER = 0.22;
 
 /**
  * How far (in seconds of full wind) a gust has carried something after `t` seconds: it stops, sets
