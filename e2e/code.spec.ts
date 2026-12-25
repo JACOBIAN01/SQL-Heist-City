@@ -6,6 +6,9 @@ const headers = { 'x-heist-admin': '1' };
 // The seeded admin from e2e/stack.mjs.
 const E2E_ADMIN = { email: 'e2e-admin@school.test', password: 'e2e-only-not-a-real-secret' };
 
+// A small window: fewer pixels for the processor to draw.
+test.use({ viewport: { width: 800, height: 450 } });
+
 // Phase 52.9: in a class, a Python question the teacher released earns its reward through the
 // real pop-up, game server and a runner running Python (the stack's local stand-in, or the one
 // CODE_RUNNER_URL names). A gun, because a student starts at full health and a heal is refused
@@ -47,7 +50,7 @@ test('a student in a class solves a Python question in the pop-up and gets the g
   await page.keyboard.press('Tab');
   await page.getByRole('menuitem', { name: 'SMG', exact: true }).click();
   const panel = page.getByRole('dialog', { name: 'SQL challenge' });
-  await expect(panel).toContainText('Shout the Code Word', { timeout: 15_000 });
+  await expect(panel).toContainText('Shout the Code Word');
   // How many times is this student's own value, in the statement.
   const times = Number(/capital letters, (\d+) times/.exec(await panel.innerText())?.[1]);
   expect(times).toBeGreaterThan(1);
