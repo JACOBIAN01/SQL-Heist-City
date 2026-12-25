@@ -350,16 +350,16 @@ function pine(closeness: Closeness): BufferGeometry {
   const w = new Wood((y) => 0.3 * Math.max(0, y / high) ** 2);
   const near = closeness === 'near';
   w.limb([v(0, 0, 0), v(0.05, high / 2, 0.03), v(0, high, 0)], 0.17, 0.02, near ? 8 : 4, 0x54402e);
-  const layers = near ? 19 : closeness === 'middle' ? 11 : 6;
+  const layers = near ? 26 : closeness === 'middle' ? 12 : 7;
   for (let i = 0; i < layers; i++) {
     const s = i / (layers - 1);
-    const y = 1.3 + s * (high - 1.7);
-    const long = (1 - s) * 2.3 + 0.35;
-    const count = near ? 9 - Math.round(s * 4) : closeness === 'middle' ? 6 : 5;
+    const y = 1.2 + s ** 0.9 * (high - 1.45);
+    const long = (1 - s) ** 0.85 * 2.3 + 0.42;
+    const count = near ? 9 - Math.round(s * 3) : closeness === 'middle' ? 6 : 5;
     for (let k = 0; k < count; k++) {
       const a = ((k + rng.next() * 0.5) / count) * Math.PI * 2 + i * 1.7;
       const l = long * (0.8 + rng.next() * 0.35);
-      const wide = l * (near ? 0.8 : closeness === 'middle' ? 1.1 : 1.6);
+      const wide = l * (near ? 0.95 : closeness === 'middle' ? 1.1 : 1.6);
       arc(
         w,
         v(0, y, 0),

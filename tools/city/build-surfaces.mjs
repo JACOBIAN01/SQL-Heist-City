@@ -37,6 +37,10 @@ const SURFACES = {
   asphaltFine: { from: 'asphalt_04', bright: 0.085 },
   paving: { from: 'concrete_pavement', bright: 0.24 },
   pavers: { from: 'pavement_03', bright: 0.17 },
+  turf: { from: 'aerial_grass_rock', bright: 0.12 },
+  earth: { from: 'grass_path_2', bright: 0.15 },
+  sand: { from: 'sand_01', bright: 0.4, fade: 0.25 },
+  rock: { from: 'rock_face_03', bright: 0.2, fade: 0.45 },
 };
 /** The brightness (as light, 0 … 1) that painted surfaces have on average. */
 const GREY = 0.6;

@@ -62,7 +62,7 @@ describe('the country round the city (47)', () => {
       triangles += n * (c instanceof InstancedMesh ? c.count : 1);
     });
     expect(root.children.length).toBeLessThan(13);
-    expect(triangles).toBeLessThan(80_000);
+    expect(triangles).toBeLessThan(130_000);
   });
 
   it('plants nothing on a road, a ramp or where a jump comes down', () => {

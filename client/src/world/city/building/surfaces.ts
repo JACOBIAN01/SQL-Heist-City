@@ -30,6 +30,10 @@ export const SURFACES = [
   'asphaltFine',
   'paving',
   'pavers',
+  'turf',
+  'earth',
+  'sand',
+  'rock',
 ] as const;
 export type Surface = (typeof SURFACES)[number];
 

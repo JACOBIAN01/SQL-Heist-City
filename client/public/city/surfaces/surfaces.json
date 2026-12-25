@@ -101,6 +101,26 @@
       "name": "pavers",
       "metres": 2,
       "hash": "55babbfa"
+    },
+    {
+      "name": "turf",
+      "metres": 15,
+      "hash": "5902d0ac"
+    },
+    {
+      "name": "earth",
+      "metres": 1,
+      "hash": "e0abe811"
+    },
+    {
+      "name": "sand",
+      "metres": 1.5,
+      "hash": "95dc6ba1"
+    },
+    {
+      "name": "rock",
+      "metres": 2.7,
+      "hash": "76572c08"
     }
   ]
 }

@@ -2,6 +2,7 @@ import { letItRain } from '../../render/wetGround';
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { Fn, mix, positionGeometry, varying, vec2, vec3 } from 'three/tsl';
+import { GROUND } from './landMaterial';
 import { hillAt, type CityLayout, type OutskirtsLayout } from '@heist/shared';
 
 /** How far the land goes on past the edge of the world, so that nobody sees an end to it (m). */
@@ -86,12 +87,13 @@ export function landGeometry(city: CityLayout, o: OutskirtsLayout): BufferGeomet
     o.sandZ,
     o.waterZ,
   ]);
-  const sides: { pos: number[]; col: number[]; nor: number[] }[] = Array.from(
+  const sides: { pos: number[]; col: number[]; nor: number[]; kind: number[] }[] = Array.from(
     { length: 4 },
     () => ({
       pos: [],
       col: [],
       nor: [],
+      kind: [],
     }),
   );
   const colour = new Color();
@@ -104,6 +106,7 @@ export function landGeometry(city: CityLayout, o: OutskirtsLayout): BufferGeomet
     side.nor.push(-sx / len, 1 / len, -sz / len);
     paint(colour, surface, x, z, y, Math.hypot(sx, sz), o);
     side.col.push(colour.r, colour.g, colour.b);
+    side.kind.push(GROUND[surface]);
   };
   for (let i = 0; i + 1 < xs.length; i++)
     for (let j = 0; j + 1 < zs.length; j++) {
@@ -125,11 +128,12 @@ export function landGeometry(city: CityLayout, o: OutskirtsLayout): BufferGeomet
       corner(side, x1, z1, surface);
       corner(side, x1, z0, surface);
     }
-  return sides.map(({ pos, col, nor }) => {
+  return sides.map(({ pos, col, nor, kind }) => {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
     g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
     g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+    g.setAttribute('aGround', new BufferAttribute(new Float32Array(kind), 1));
     return g;
   });
 }

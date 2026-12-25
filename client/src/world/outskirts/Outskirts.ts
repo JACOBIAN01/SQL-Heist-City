@@ -2,7 +2,10 @@ import { uniform } from 'three/tsl';
 import { Color, Group, InstancedMesh, Mesh, Object3D, type BufferGeometry } from 'three';
 import { SeededRng, type CityLayout, type OutskirtsLayout } from '@heist/shared';
 import { createBakedColourMaterial } from '../../render/bakedColourMaterial';
+import type { Skins, SurfaceTextures } from '../city/building/surfaces';
+import { Grass } from '../nature/Grass';
 import { FarShore } from './FarShore';
+import { createLandMaterial } from './landMaterial';
 import { onTheWay } from './onTheWay';
 import { Sea } from './sea';
 import { fenceShape, markings, parasolShape, pierShape, rampShape } from './shapes';
@@ -24,6 +27,8 @@ export class Outskirts {
   readonly nightGlow = uniform(0);
   private readonly sea: Sea;
   private readonly farShore: FarShore;
+  private readonly grass: Grass;
+  private readonly land: Mesh[] = [];
   private readonly material = createBakedColourMaterial({
     name: 'outskirts',
     nightGlow: this.nightGlow,
@@ -43,7 +48,10 @@ export class Outskirts {
       mesh.receiveShadow = true;
       mesh.name = 'land';
       this.root.add(mesh);
+      this.land.push(mesh);
     }
+    this.grass = new Grass(city, o);
+    this.root.add(this.grass.mesh);
     this.sea = new Sea(o);
     this.farShore = new FarShore(o);
     this.root.add(this.sea.mesh, this.farShore.mesh);
@@ -66,8 +74,15 @@ export class Outskirts {
     this.farShore.setNight(night, hour);
   }
 
-  update(dtSeconds: number): void {
-    this.sea.update(dtSeconds);
+  update(dtSeconds: number, rain: number, eye: { readonly x: number; readonly z: number }): void {
+    this.sea.update(dtSeconds, rain);
+    this.grass.update(eye);
+  }
+
+  /** Photographs of the ground have arrived: until then it is painted in plain colours. */
+  dress(textures: SurfaceTextures, skins: Skins): void {
+    const real = createLandMaterial(textures, skins, this.layout);
+    for (const mesh of this.land) mesh.material = real;
   }
 
   private add(name: string, geometry: BufferGeometry, shadow: boolean): void {

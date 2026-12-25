@@ -373,6 +373,7 @@ if (city)
   loadCity()
     .then((parts) => {
       cityParts = parts;
+      outskirts?.dress(parts.surfaces, parts.skins);
       cityArt = createCityArt(parts, city, BANK_LAYOUTS);
       skyWay = new SkyWay(cityArt.tallBlocks(HELICOPTERS_FROM));
       cityArt.prime(player.body.x, player.body.z);
@@ -1699,7 +1700,7 @@ renderer.setAnimationLoop((now) => {
   }
   streetLife?.update(drawPos, frameMs / 1000);
   vehicles.dress(lighting.state.night, camera.position, frameMs / 1000);
-  outskirts?.update(frameMs / 1000);
+  outskirts?.update(frameMs / 1000, weather.rain, camera.position);
   if (lightGrid) {
     lightGrid.begin(camera.position.x, camera.position.z);
     const { night } = lighting.state;
