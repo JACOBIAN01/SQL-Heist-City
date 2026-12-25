@@ -315,3 +315,19 @@ Sharpness 1.6 on the development laptop, 90 frames each. "Hail" is three bullets
 - Of the blast, smoke is 7–9 ms and flying glass, marks and broken windows about 5 ms. In play the picture gets less sharp for those moments (these runs hold it still).
 - Tracing one bullet against the houses takes about 0.1–0.3 ms, and at most ten a frame are traced.
 - The guns add 1.8 MB, fetched after play has started; the first load is 24.0 MB of 25.6.
+
+## Phase 63 — banks
+
+Sharpness 1.5 on the development laptop, half of the frames faster than:
+
+| Place | before | after |
+|---|---|---|
+| lobbies (banks 2 and 5) | 15–18 ms | 20.4 / 24.3 |
+| tellers, bank 5 | 15–18 | 21.1 |
+| offices (banks 3 and 5) | 15–18 | 21.8 / 23.7 |
+| boardroom, bank 5 | 15–18 | 24.3 |
+
+- A furnished bank draws at most about 120 calls and 380 thousand triangles.
+- Cups, screens and papers are drawn only on your own storey, and from the street only within 14 m.
+- Seen from the spawn without WebGPU the city draws about 1,350 thousand triangles, and the tutorial yard (which has a bank in it) about 230 thousand; the limits in the end-to-end test are now 1,500 and 300.
+- The first load is 23.6 MB of 25.6; furniture and pictures (3.0 MB) are fetched after play has started.

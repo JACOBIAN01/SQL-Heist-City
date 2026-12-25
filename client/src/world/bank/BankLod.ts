@@ -11,6 +11,8 @@ import type { Room } from '../../render/rooms';
 export const BANK_LOD = {
   /** Metres from the footprint beyond which no interior is drawn. */
   range: 40,
+  /** From the street, small things on the ground floor (cups, screens) are drawn only this near. */
+  fineRange: 14,
   /** Storeys above and below the player's that are still drawn inside. */
   storeysAround: 1,
 } as const;
@@ -48,7 +50,7 @@ export class BankLod {
   constructor(
     banks: readonly PlacedBank[],
     layouts: ReadonlyMap<number, BankLayout>,
-    private readonly settings: { range: number; storeysAround: number } = BANK_LOD,
+    private readonly settings: typeof BANK_LOD = BANK_LOD,
   ) {
     const rooms: Room[] = [];
     for (const site of banks) {
@@ -100,7 +102,8 @@ export class BankLod {
         e.group.visible = !inside || here === 0;
       } else if (distance > this.settings.range) e.group.visible = false;
       else if (!inside)
-        e.group.visible = e.storey === 0; // from the street: the ground floor, through the door
+        // From the street: the ground floor, through the door.
+        e.group.visible = e.storey === 0 && (!e.fine || distance <= this.settings.fineRange);
       else {
         const around = e.fine ? 0 : this.settings.storeysAround;
         e.group.visible = Math.abs(e.storey - here) <= around;

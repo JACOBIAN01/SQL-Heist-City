@@ -1011,7 +1011,7 @@ The same game, sharper and steadier, ready for the light that follows.
 | 62.4 | Glass and debris | windows and windscreens break into pieces that fall; an explosion leaves pieces and a burnt patch | ✅ |
 | 62.5 | Final check | timings, end-to-end tests, documents | ✅ docs/performance.md; all nine end-to-end tests pass, with more time to wait for the first picture: players are drawn again without a graphics chip, and their shaders take a processor 10 s |
 
-## Phase 63 — Banks  🟦
+## Phase 63 — Banks  ✅
 | Sub | What | Done when | Status |
 |---|---|---|---|
 | 63.1 | Surfaces | floors, walls and ceilings are photographed marble, wood, carpet, stone and steel; polished ones mirror the room | ✅ |
@@ -1019,12 +1019,23 @@ The same game, sharper and steadier, ready for the light that follows.
 | 63.3 | Vaults | a heavy round door with its works to be seen, walls of deposit boxes, cash you would want | ✅ |
 | 63.4 | Alarm | turning red light that sweeps over walls, floor and people | ✅ |
 | 63.5 | Offices | real furniture and what lies on it: lamps, screens, papers, books, plants | ✅ |
-| 63.6 | Final check | timings, end-to-end tests, documents | |
+| 63.6 | Final check | timings, end-to-end tests, documents | ✅ docs/performance.md; the end-to-end limits on triangles went up for the furniture |
 
-## Phases 64–65
-Their subphases are written when each one starts.
+## Phase 64 — Sound and camera  🟦
+Recordings are still wanted: the one large free library does not let programs fetch from it, so somebody has to choose and download them. Until then the sounds are made in code, and better than before; a recording can take the place of any of them.
+
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 64.1 | Better sounds | guns with a crack, a boom and a roll; bullets that hiss past; cases that ring; engines with gears; six kinds of floor | |
+| 64.2 | Sound in space | each ear hears for itself; streets, halls and vaults echo as they should; walls and distance dull what is behind them; far shots come late | |
+| 64.3 | The city's own sound | traffic behind the houses, birds, crickets, people talking, the hum of a bank's rooms | |
+| 64.4 | Camera | it leans, lands, shakes and speeds up with you, and all of it can be turned off | |
+| 64.5 | Photo mode | hide the screen, move the camera round yourself, choose a look and save the picture; the world does not wait | |
+| 64.6 | Final check | timings, end-to-end tests, documents | |
+
+## Phase 65
+Its subphases are written when it starts.
 
 | Phase | What you will see |
 |---|---|
-| 64 Sound and camera | recorded 3D sound with echo, a cinematic camera, photo mode |
 | 65 Final check | real student laptops, a full match, the before-and-after album; decide on a bigger map |
