@@ -277,3 +277,16 @@ Same laptop, sharpness 1.6× pinned. macOS was indexing in the background, so th
 Of the 3.7 ms by day, the paint on the road takes 1.6 (it is lit a second time over the road below it) and the furniture 1.9. Steam, litter, cables and shop windows are not measurable. The other views, not timed against the old version: junction 26.9, traffic 42.4, shops 32.6, golden 27.6, wetnight 39.5.
 
 For Phase 65: mix the paint into the road's own material, so that the road is lit once.
+
+## Phase 60 — nature and coast
+Same laptop, sharpness 1.6× pinned, 60 frames each. Not timed in turns with the old version: the Phase 59 and 58 numbers are from their own runs.
+
+| View | Before (p50 ms) | Phase 60 (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 27.4 | 28.5 / 31.5 | 261 | 1,109 |
+| night | 35.0 | 36.7 / 39.4 | 223 | 969 |
+| storm | 31.1 | 30.5 / 30.9 | 293 | 1,030 |
+| hill | 19.7 (Phase 58) | 24.9 / 29.1 | 320 | 1,359 |
+| pier | 19.6 (Phase 58) | 23.5 / 26.1 | 337 | 1,356 |
+
+The grass is 780,000 of the triangles on the hill and on the beach. The first download is 1.1 MB smaller (the old kit) and 1.6 MB larger (four photographs of the ground).

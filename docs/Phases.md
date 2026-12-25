@@ -982,7 +982,7 @@ The same game, sharper and steadier, ready for the light that follows.
 | 59.5 | On the pavement | better lamps, benches, bins, hydrants, stalls; bus stops, meters, mail boxes, skips; shops sell what their sign says | ✅ |
 | 59.6 | Final check | before and after, timed; end-to-end tests | ✅ docs/performance.md; 8 of 9 end-to-end tests passed in the full run, the city's draw budget timed out once while other work ran beside it and then passed twice on its own |
 
-## Phase 60 — Nature and coast  🟦
+## Phase 60 — Nature and coast  ✅
 | # | Subphase | What you see | Status |
 |---|---|---|---|
 | 60.1 | Trees | planes and maples in the streets, pines on the hills, palms on the promenade; leaves move in the wind | ✅ three shapes per kind for near and far |
@@ -990,14 +990,23 @@ The same game, sharper and steadier, ready for the light that follows.
 | 60.3 | Grass | blades of grass round you on the open land | ✅ one draw call |
 | 60.4 | Sea | waves that roll in, break into foam and wash up the sand; wet sand; higher in a storm | ✅ |
 | 60.5 | Squares | trees, benches and bushes in planters on the open lots; the old kit is gone from the game (1.1 MB) | ✅ also put floating benches, bins and boxes of 59.5 back on the ground |
-| 60.6 | Final check | timings, end-to-end tests | |
+| 60.6 | Final check | timings, end-to-end tests | ✅ all 9 end-to-end tests pass. The first run failed: without a graphics chip the grass and full trees were too slow to play, so browsers without WebGPU now get lighter trees and no blades |
 
-## Phases 61–65
+## Phase 61 — People  🟦
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 61.1 | The crowd | 24 people instead of 4, sharper close by, 23 recorded moves for men and 23 for women, one move melting into the next | |
+| 61.2 | Things to do | they talk in pairs, sit on benches, wait for the bus, look at phones and cross with the lights | |
+| 61.3 | Falling | whoever is put down falls over what is there, the way they were hit; no blood | ✅ |
+| 61.4 | Players' feet | feet stand on steps, kerbs and slopes; heads look round | |
+| 61.5 | Sharper players | more triangles and finer clothes close by | |
+| 61.6 | Final check | timings, end-to-end tests, documents | |
+
+## Phases 62–65
 Their subphases are written when each one starts.
 
 | Phase | What you will see |
 |---|---|
-| 61 People | more characters, motion-captured walking, bodies that fall properly, a crowd with things to do |
 | 62 Action | lit smoke and fire, breaking glass, debris, marks that fit the surface |
 | 63 Banks | polished marble, vault doors, alarm lighting, full offices |
 | 64 Sound and camera | recorded 3D sound with echo, a cinematic camera, photo mode |
