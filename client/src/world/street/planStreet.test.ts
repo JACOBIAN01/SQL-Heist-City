@@ -18,6 +18,11 @@ describe('planStreet', () => {
 
   it('stands everything on the sidewalk: off the road and off the lots', () => {
     for (const p of plan.props) {
+      // Beyond the last street there is no pavement; its signals stand in the grass.
+      if (Math.max(Math.abs(p.x), Math.abs(p.z)) > city.halfSize) {
+        expect(p.kind).toBe('signal');
+        continue;
+      }
       const block = blockAt(p.x, p.z);
       if (!block) throw new Error(`${p.kind} on the road at ${p.x}, ${p.z}`);
       const { inner } = block;

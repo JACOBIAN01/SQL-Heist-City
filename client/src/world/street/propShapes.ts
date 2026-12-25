@@ -8,6 +8,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { part } from '../../render/bakedPart';
 import type { PropKind } from './planStreet';
+import { signalGeometry, signGeometry } from './signs/signShapes';
 
 type At = readonly [number, number, number];
 const IRON = 0x24282c;
@@ -27,7 +28,7 @@ export const LAMP = { height: 5.2, reach: 1.5 } as const;
  * What stands on the sidewalks, from simple shapes in code: nothing to download, and each kind is
  * one geometry however often it is drawn. +z is toward the road; a bench has its back to it.
  */
-const SHAPES: Readonly<Record<PropKind, () => BufferGeometry[]>> = {
+const SHAPES: Readonly<Record<Exclude<PropKind, 'signal' | 'sign'>, () => BufferGeometry[]>> = {
   lamp: () => [
     pole(0.09, LAMP.height, IRON, [0, LAMP.height / 2, 0]),
     pole(0.16, 0.5, IRON, [0, 0.25, 0]),
@@ -84,6 +85,8 @@ const SHAPES: Readonly<Record<PropKind, () => BufferGeometry[]>> = {
 };
 
 export function propGeometry(kind: PropKind): BufferGeometry {
+  if (kind === 'signal') return signalGeometry();
+  if (kind === 'sign') return signGeometry();
   return mergeGeometries(SHAPES[kind]()) as BufferGeometry;
 }
 

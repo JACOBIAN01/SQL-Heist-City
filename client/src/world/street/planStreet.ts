@@ -1,5 +1,7 @@
 import { SeededRng, type CityBlock, type CityLayout, type Rect, type Rng } from '@heist/shared';
 
+import { planSignals, planSigns, type SignFace } from './signs/signals';
+
 export const PROP_KINDS = [
   'lamp',
   'tree',
@@ -10,6 +12,8 @@ export const PROP_KINDS = [
   'crates',
   'stall',
   'newsbox',
+  'signal',
+  'sign',
 ] as const;
 export type PropKind = (typeof PROP_KINDS)[number];
 
@@ -22,6 +26,8 @@ export interface StreetProp {
   readonly turn: number;
   /** Where the ground is (m), when not on a sidewalk. */
   readonly y?: number;
+  /** What a signal or a sign shows. */
+  readonly face?: SignFace;
 }
 
 /** An awning and the sign over it, flat against a house front. */
@@ -157,6 +163,7 @@ export function planStreet(city: CityLayout): StreetPlan {
     for (const side of sidesOf(block.outer)) kerbside(side, style, own, props);
     shopfronts(block, style, own, shops);
   }
+  props.push(...planSignals(city), ...planSigns(city));
   return { props, shops };
 }
 

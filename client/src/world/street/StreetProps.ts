@@ -4,6 +4,7 @@ import {
   AdditiveBlending,
   CircleGeometry,
   Color,
+  InstancedBufferAttribute,
   InstancedMesh,
   Object3D,
   type BufferGeometry,
@@ -11,7 +12,7 @@ import {
   type Scene,
 } from 'three';
 import type { CityLayout } from '@heist/shared';
-import type { LightGrid, StreetLight } from '../../render/LightGrid';
+import { SOFT_ROUND, type LightGrid, type StreetLight } from '../../render/LightGrid';
 import { createBakedColourMaterial } from '../../render/bakedColourMaterial';
 import type { CrowdCar } from '../crowd/CrowdModel';
 import {
@@ -26,6 +27,9 @@ import { planCountry } from '../outskirts/planCountry';
 import { obeyBlackout } from '../../render/blackout';
 import { ShopFronts } from './ShopFronts';
 import { ShopSigns } from './ShopSigns';
+import { CYCLE, lampAt } from './signs/signals';
+import { createSignMaterial } from './signs/signMaterial';
+import { ARM } from './signs/signShapes';
 
 /** Top of the sidewalk (m). */
 const KERB = 0.15;
@@ -56,6 +60,13 @@ const LAMP_LIGHT = {
   mains: true,
 } as const;
 
+const SIGNS: ReadonlySet<PropKind> = new Set(['signal', 'sign']);
+const CASTS: ReadonlySet<PropKind> = new Set(['tree', 'lamp', 'stall', 'signal', 'sign']);
+/** Signals this near (m) colour the road under them, and how far each does. */
+const SIGNALS_SHINE = 60;
+const SIGNAL_REACH = 9;
+const SIGNAL_COLOURS = { red: [26, 1.4, 0.8], amber: [24, 11, 0.8], green: [1.2, 22, 9] } as const;
+
 interface Fallen {
   since: number;
   /** The way it was pushed (rad, 0 = toward +z). */
@@ -70,6 +81,19 @@ interface Fallen {
  */
 export class StreetProps {
   readonly nightGlow = uniform(0);
+  /** Match seconds, kept small: signals repeat themselves. */
+  private readonly clock = uniform(0);
+  private readonly signalLight: StreetLight = {
+    ...SOFT_ROUND,
+    x: 0,
+    y: 0,
+    z: 0,
+    reach: SIGNAL_REACH,
+    r: 0,
+    g: 0,
+    b: 0,
+    mains: true,
+  };
   /** Something was knocked over at (x, z). */
   onKnock: ((x: number, z: number, kind: PropKind) => void) | undefined;
   private readonly meshes = new Map<PropKind, InstancedMesh>();
@@ -120,13 +144,20 @@ export class StreetProps {
       scene.add(mesh);
       return mesh;
     };
+    const signs = createSignMaterial(this.clock, this.nightGlow);
     for (const kind of PROP_KINDS) {
-      const mesh = make(
-        propGeometry(kind),
-        material,
-        this.props.filter((p) => p.kind === kind).length,
-      );
-      mesh.castShadow = kind === 'tree' || kind === 'lamp' || kind === 'stall';
+      const geometry = propGeometry(kind);
+      const count = this.props.filter((p) => p.kind === kind).length;
+      const isSign = SIGNS.has(kind);
+      if (isSign) {
+        geometry.setAttribute('aPhase', new InstancedBufferAttribute(new Float32Array(count), 1));
+        geometry.setAttribute(
+          'aCell',
+          new InstancedBufferAttribute(new Float32Array(count * 4), 4),
+        );
+      }
+      const mesh = make(geometry, isSign ? signs : material, count);
+      mesh.castShadow = CASTS.has(kind);
       mesh.receiveShadow = true;
       mesh.name = `street-${kind}`;
       this.meshes.set(kind, mesh);
@@ -168,6 +199,31 @@ export class StreetProps {
       into.add(light);
     }
     this.fronts.shine(into);
+    this.shineSignals(into);
+  }
+
+  /** The colour that the signals around you throw on the road. */
+  private shineSignals(into: LightGrid): void {
+    const { at, signalLight: light } = this;
+    if (!at) return;
+    for (const p of this.near) {
+      if (p.kind !== 'signal' || !p.face || this.fallen.has(p)) continue;
+      if (distance(p, at) > SIGNALS_SHINE) continue;
+      const [r, g, b] = SIGNAL_COLOURS[lampAt(this.clock.value, p.face.phase)];
+      const [ax, az] = [Math.cos(p.turn), -Math.sin(p.turn)];
+      light.x = p.x - ax * ARM.head + Math.sin(p.turn) * 0.6;
+      light.y = ARM.height - 0.2;
+      light.z = p.z - az * ARM.head + Math.cos(p.turn) * 0.6;
+      light.r = r * this.nightGlow.value;
+      light.g = g * this.nightGlow.value;
+      light.b = b * this.nightGlow.value;
+      into.add(light);
+    }
+  }
+
+  /** The clock the server's traffic goes by. */
+  setClock(matchSeconds: number): void {
+    this.clock.value = matchSeconds % CYCLE;
   }
 
   /** Once a frame. `cars` are the moving ones. */
@@ -186,7 +242,7 @@ export class StreetProps {
     if (!this.at || Math.hypot(viewer.x - this.at.x, viewer.z - this.at.z) > MOVED) {
       this.at = { x: viewer.x, z: viewer.z };
       this.near = this.props.filter(
-        (p) => distance(p, viewer) < (p.kind === 'lamp' ? LAMPS_SEEN : SEEN),
+        (p) => distance(p, viewer) < (p.kind === 'lamp' || p.kind === 'signal' ? LAMPS_SEEN : SEEN),
       );
       for (const kind of PROP_KINDS) changed.add(kind);
       this.placeShops(this.shops.filter((s) => distance(s, viewer) < SEEN));
@@ -230,6 +286,10 @@ export class StreetProps {
       }
       this.dummy.updateMatrix();
       mesh.setMatrixAt(n, this.dummy.matrix);
+      if (p.face) {
+        mesh.geometry.getAttribute('aPhase').setX(n, p.face.phase);
+        mesh.geometry.getAttribute('aCell').setXYZW(n, ...p.face.cell);
+      }
       if (kind === 'lamp') {
         this.dummy.position.x += Math.sin(p.turn) * LAMP.reach;
         this.dummy.position.z += Math.cos(p.turn) * LAMP.reach;
@@ -243,6 +303,9 @@ export class StreetProps {
     }
     mesh.count = n;
     mesh.instanceMatrix.needsUpdate = true;
+    if (SIGNS.has(kind))
+      for (const name of ['aPhase', 'aCell'])
+        (mesh.geometry.getAttribute(name) as InstancedBufferAttribute).needsUpdate = true;
     if (kind !== 'lamp') return;
     this.pools.count = n;
     this.pools.instanceMatrix.needsUpdate = true;

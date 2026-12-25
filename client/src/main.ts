@@ -1596,6 +1596,10 @@ renderer.setAnimationLoop((now) => {
     facades?.setNight(lighting.state.night);
     decor?.setNight(lighting.state.night);
   }
+  // The signals show what the server's cars go by, as late as those cars are drawn.
+  streetLife?.props.setClock(
+    (serverClock.ready ? serverClock.serverTimeAt(now) - INTERP_DELAY_MS : now) / 1000,
+  );
   bankLod.update(player.body.x, player.body.y, player.body.z);
   lightRoomNear(bankLod.rooms, camera.position.x, camera.position.z);
   camera.getWorldDirection(earForward);
