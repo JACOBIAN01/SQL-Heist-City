@@ -3,6 +3,8 @@ import type { BankLayout, CityLayout, Rect } from '@heist/shared';
 import { SHADOW_ONLY_LAYER } from '../../render/SunShadows';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import type { Skins } from './building/surfaces';
+import { Overhead } from '../street/overhead/Overhead';
+import { planOverhead } from '../street/overhead/planOverhead';
 import { StreetPaint } from '../street/paint/StreetPaint';
 import { planPaint, tagsOn } from '../street/paint/planPaint';
 import { Adverts } from './building/Adverts';
@@ -129,6 +131,8 @@ class StreamedChunk {
 export class CityStreamer {
   readonly root = new Group();
   readonly adverts: Adverts;
+  /** Set by {@link createCityArt}: what hangs over the streets. */
+  overhead?: Overhead;
   private readonly chunks: StreamedChunk[];
 
   constructor(
@@ -217,6 +221,8 @@ export function createCityArt(
   const art = new CityStreamer(parts, [...plans, ...planCityEdge(city)], settings);
   const paint = [...planPaint(city), ...tagsOn(bareWalls(plans), String(city.settings.seed))];
   art.root.add(new StreetPaint(paint).mesh);
+  art.overhead = new Overhead(planOverhead(city));
+  art.root.add(art.overhead.root);
   return art;
 }
 

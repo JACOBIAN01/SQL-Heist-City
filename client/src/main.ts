@@ -1590,6 +1590,7 @@ renderer.setAnimationLoop((now) => {
     postFx.setNight(lighting.state.night);
     cityParts?.setNight(lighting.state.night, hour);
     cityArt?.adverts.setNight(lighting.state.night);
+    cityArt?.overhead?.setNight(lighting.state.night);
     streetLife?.props.setNight(lighting.state.night, lighting.state.hour);
     outskirts?.setNight(lighting.state.night, hour);
     if (interiorKit) interiorKit.nightGlow.value = lighting.state.night;
@@ -1691,6 +1692,7 @@ renderer.setAnimationLoop((now) => {
     lightGrid.begin(camera.position.x, camera.position.z);
     const { night } = lighting.state;
     streetLife?.props.shine(lightGrid);
+    cityArt?.overhead?.shine(lightGrid, camera.position);
     carLights.shine(lightGrid, vehicles.drawn(), camera.position, night);
     police.shine(lightGrid, night);
     lightGrid.end();
