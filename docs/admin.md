@@ -62,6 +62,8 @@ GET  /analytics/questions   GET /audit
 ## What the Settings page edits (Phase 49)
 Only what a school decides: challenge rules (lockout, cooldowns, hint costs, free hint steps, which task kinds each reward asks), reward tiers, name rules, privacy, game modes, the story, the cheat code (admins only) and the Google sign-in client (admins only). Privacy, modes and the story are drawn by one generic card from whatever the server sends; only edited fields are sent. Everything else the game uses (heist rules, guns, cars, day and night, the city, XP and ranks, the city database, dialect packs, reward icons, learning measures, the tutorial's questions) is a fixed value in `shared/src/config`, changed in code and released like any other change.
 
+**Age answers** (Settings → Students, admins only) is an action, not a setting: find a student who gave a wrong birth year and reset their answer (`POST /api/players/:id/age/reset`), so the game asks again. It only undoes "too young", never lets anyone in by itself, and is audited as `age_reset`.
+
 ## Round replay (Phase 35.2)
 
 The game server records every class round: where each student stood every 3 s seen from above, and the kills, cracked locks, opened vaults, banked cash and solved questions (reward keys only, never SQL). On the class page, open a finished round and press **Watch the replay**: a top-down map plays the round at 12× speed with a slider, and the last minute of events beside it. The newest 10 recordings per class are kept; older rounds keep their results table but lose the recording. See `docs/privacy.md` (`class_rounds.replay`).

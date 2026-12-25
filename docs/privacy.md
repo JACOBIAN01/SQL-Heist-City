@@ -471,4 +471,4 @@ These tables hold questions, settings and teaching text written by staff.
 - **Unused accounts** are deleted after the *unused account* time; archived classes and old briefs after theirs (`PrivacyRetention`, daily, audited with counts only).
 - **Correction**: a student can change their display name; staff can rename in a class.
 - **A school's decisions**: a class cannot start, and students cannot join it, until a teacher or administrator has accepted the terms for the school (`classes.consent_*`); the notice says plainly that the game is violent.
-- **Age**: asked once; a student found too young stays refused and can only delete their account.
+- **Age**: asked once; a student found too young stays refused and can only delete their account. If the year was a mistake, an administrator who has checked their age can reset the answer (Settings → Students → Age answers, audited); the student is then asked again.

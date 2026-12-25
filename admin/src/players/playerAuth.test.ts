@@ -626,6 +626,40 @@ describe('the age gate (21.7)', () => {
     expect((await declareAge(ben.cookies, 1990)).status).toBe(200); // already decided
   });
 
+  it('lets an admin, not a teacher, have a refused student answer again, with an audit entry', async () => {
+    google.state.claims = { email: 'ana@school.edu', name: 'Ana' };
+    const { cookies } = await signIn();
+    const thisYear = new Date().getUTCFullYear();
+    expect((await declareAge(cookies, thisYear)).status).toBe(403);
+    const id = (await h.stores.players.findBySub('google-sub-1'))?.id;
+    const reset = `/api/players/${id}/age/reset`;
+
+    expect((await h.client.post(reset)).status).toBe(401);
+    await h.loginAs('teacher@school.test', 'teacher');
+    expect((await h.client.post(reset)).status).toBe(403);
+    h.client.clearCookie();
+    await h.loginAs('boss@school.test', 'admin');
+    expect((await h.client.post('/api/players/9999/age/reset')).status).toBe(404);
+    const done = await h.client.post<{ player: { ageStatus: string } }>(reset);
+    expect(done.body.player.ageStatus).toBe('unknown');
+    // Only a refusal can be undone: nobody who was let in is asked again.
+    expect((await h.client.post(reset)).status).toBe(409);
+
+    // The gate still decides: a year that is too young is refused again, a right one lets them in.
+    expect((await declareAge(cookies, thisYear - 10)).status).toBe(403);
+    expect((await h.client.post(reset)).status).toBe(200);
+    expect((await declareAge(cookies, thisYear - 20)).status).toBe(200);
+
+    await h.admin.settled();
+    const audit = await h.client.get<{ entries: { action: string; actor: string }[] }>(
+      `/api/audit?entity=player&entityId=${id}`,
+    );
+    expect(audit.body.entries).toMatchObject([
+      { action: 'age_reset', actor: 'boss@school.test' },
+      { action: 'age_reset', actor: 'boss@school.test' },
+    ]);
+  });
+
   it('asks for a real year', async () => {
     google.state.claims = { email: 'ana@school.edu', name: 'Ana' };
     const { cookies } = await signIn();
