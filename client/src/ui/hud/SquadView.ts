@@ -12,6 +12,11 @@ export function taskKey(rewardKey: string): MessageKey {
     : 'squad.task.other';
 }
 
+/** Everything the panel shows but the squad-mates' own lines and the last refusal. */
+function buttonFacts(m: SquadMessage): string {
+  return JSON.stringify([m.mode, m.size, m.squad, m.name, m.canPick, m.choices, m.role, m.roles]);
+}
+
 /**
  * Squads in the match (Phase 27): a small always-on list of squad-mates (health, role, what they
  * are solving) and a panel to pick a squad and a role. The server decides everything; this only
@@ -26,6 +31,10 @@ export class SquadView {
     attrs: { 'data-role': 'squad', role: 'dialog', hidden: '' },
   });
   private last: SquadMessage | undefined;
+  /** What the panel's buttons were last made from. */
+  private made = '';
+  /** Squad-mates in the panel: their health and tasks change all the time. */
+  private readonly mates = h('ul', { class: 'squad-members' });
 
   constructor(
     private readonly i18n: I18n,
@@ -55,9 +64,16 @@ export class SquadView {
     return this.last?.role ?? null;
   }
 
+  /**
+   * Comes every second with everybody's health and place. The buttons are made anew only when they
+   * would say something else. Why: a button swapped between press and release loses the click, and
+   * one swapped under the keyboard loses the focus. A refusal stays until something changes.
+   */
   update(message: SquadMessage): void {
     this.last = message;
-    this.draw();
+    if (message.denied || buttonFacts(message) !== this.made) return this.draw();
+    this.drawHud(message);
+    this.drawMates(message);
   }
 
   private t(key: MessageKey, params?: Record<string, string | number>): string {
@@ -66,6 +82,7 @@ export class SquadView {
 
   private draw(): void {
     const m = this.last;
+    this.made = m ? buttonFacts(m) : '';
     this.drawHud(m);
     clear(this.panel);
     this.panel.setAttribute('aria-label', this.t('squad.title'));
@@ -105,9 +122,10 @@ export class SquadView {
         }),
       );
     if (m.squad > 0) {
+      this.drawMates(m);
       this.panel.append(
         h('h3', { text: this.t('squad.members') }),
-        h('ul', { class: 'squad-members' }, ...m.members.map((x) => this.memberLine(x))),
+        this.mates,
         h('h3', { text: this.t('squad.rolesTitle') }),
         h('p', { class: 'skills-help', text: this.t('squad.rolesHelp') }),
         h('ul', { class: 'squad-roles' }, ...SQUAD_ROLES.map((r) => this.roleLine(m, r))),
@@ -163,6 +181,10 @@ export class SquadView {
             on: { click: () => this.send({ t: 'role_pick', role: mine ? null : role }) },
           }),
     );
+  }
+
+  private drawMates(m: SquadMessage): void {
+    this.mates.replaceChildren(...m.members.map((x) => this.memberLine(x)));
   }
 
   private memberLine(x: SquadMessage['members'][number]): HTMLElement {

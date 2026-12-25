@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { InstancedMesh } from 'three';
 import { Matrix4, Scene, Vector3 } from 'three';
 import { mapById, type CityLayout } from '@heist/shared';
-import { planStreet } from './planStreet';
+import { isTree, planStreet } from './planStreet';
+import type { LightGrid, StreetLight } from '../../render/LightGrid';
 import { StreetProps } from './StreetProps';
 
 const city = mapById('city')?.city as CityLayout;
@@ -42,10 +43,30 @@ describe('StreetProps', () => {
 
   it('draws what is near with one mesh per kind', () => {
     const { scene } = setup();
-    expect(scene.children.length).toBeLessThan(15);
-    const drawn = scene.children.reduce((n, c) => n + (c as InstancedMesh).count, 0);
+    expect(scene.children.filter((c) => c.visible).length).toBeLessThan(34);
+    // Lamps are seen from far away: at night a street is a row of lights.
+    const near = scene.children.filter(
+      (c) => !/lamp|signal|pine|palm|bush|maple|plane/.test(c.name),
+    ) as InstancedMesh[];
+    const drawn = near.reduce((n, c) => n + c.count, 0);
     expect(drawn).toBeGreaterThan(20);
-    expect(drawn).toBeLessThan(planStreet(city).props.length);
+    expect(drawn).toBeLessThan(
+      planStreet(city).props.filter((p) => !/lamp|signal/.test(p.kind) && !isTree(p.kind)).length,
+    );
+  });
+
+  it('gives every standing lamp a light at night, and none by day', () => {
+    const { props } = setup();
+    const lights: StreetLight[] = [];
+    const grid = { add: (l: StreetLight) => lights.push(l) } as unknown as LightGrid;
+    props.setNight(0, 12);
+    props.shine(grid);
+    expect(lights).toHaveLength(0);
+    props.setNight(1, 21);
+    props.shine(grid);
+    const night = lights.length;
+    expect(night).toBeGreaterThan(20);
+    expect(lights[0]?.y).toBeGreaterThan(4);
   });
 
   it('goes over when a car drives into it, once, the way the car went', () => {

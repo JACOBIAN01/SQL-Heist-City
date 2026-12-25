@@ -1,0 +1,37 @@
+.loading-view {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  color: var(--gx-text);
+  background:
+    var(--gx-skyline) bottom / 100% 26vh no-repeat,
+    var(--gx-skyline-far) bottom / 100% 34vh no-repeat,
+    var(--gx-sunset);
+}
+.loading-view p {
+  margin: 0;
+  font: 600 clamp(26px, 4vw, 44px) / 1.1 var(--gx-display);
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
+}
+.loading-view progress {
+  width: min(420px, 70vw);
+  height: 8px;
+  appearance: none;
+  border: 0;
+  background: rgba(7, 8, 11, 0.55);
+}
+.loading-view progress::-webkit-progress-bar {
+  background: transparent;
+}
+.loading-view progress::-webkit-progress-value {
+  background: var(--gx-text);
+}
+.loading-view progress::-moz-progress-bar {
+  background: var(--gx-text);
+}

@@ -7,13 +7,13 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
-  WebGLRenderer,
 } from 'three';
+import { createRenderer } from './createRenderer';
 import { computeViewport } from './viewport';
 
 /** Phase 0 placeholder scene: proves Three.js renders. Replaced in Phase 5. */
-export function startSandboxScene(container: HTMLElement): () => void {
-  const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+export async function startSandboxScene(container: HTMLElement): Promise<() => void> {
+  const { renderer } = await createRenderer({ plain: true });
   container.appendChild(renderer.domElement);
 
   const scene = new Scene();

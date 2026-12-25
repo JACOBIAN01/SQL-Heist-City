@@ -64,6 +64,13 @@
 | 45 | GTA feel: SQL as your phone | 🟨 |
 | 46 | GTA feel: Heists and opening | 🟨 |
 | 47 | GTA feel: Bigger world | 🟨 |
+| 53 | A new engine (WebGPU) | ✅ |
+| 54 | Light | ✅ |
+| 55 | Night city | ✅ |
+| 56 | Sky and weather | ✅ |
+| 57 | Cars | ✅ |
+| 58–64 | Buildings, streets, nature, people, action, banks, sound and camera | ✅ Done |
+| 65 | Final check | 🟦 waits for real laptops and a decision |
 
 ---
 ## Phase 0 — Docs & scaffold  ✅
@@ -886,3 +893,167 @@ Requested by the owner (2026-12-15): teachers write coding (DSA) questions besid
 - **Docker running on this Mac** for 52.2 onward. Everything before that, and every unit test, uses the fake runner.
 - **Later, not in this phase:** C++ and Java (Piston has them; mostly a matter of compile time and memory limits), and checking a function's return value instead of printed output.
 
+---
+# Phases 53–65 — As close to GTA as a browser gets
+Approved by the owner on 2026-12-24, who also said that every student has a MacBook Pro or a high-end gaming laptop and at least 50 Mbps. That replaces the older minimum (a 2020+ laptop with 8 GB), and with it the budgets of Phases 40–47.
+
+**New budgets** (docs/rules.md §4): play starts within 25 MB, up to 300 MB more streams in and is kept for next time; 60 fps is the target and 30 the floor; under 1,500 draw calls and 5 million triangles; client code under 2 MB gzipped. The server's budgets do not change.
+
+**Decisions**
+- **WebGPU, through three.js.** Hundreds of real lamps, bounced light, reflections and temporal upscaling are ready-made there and out of reach in WebGL. On an M1 MacBook Air, a test street with 2.8 million triangles, 200 lamps, reflections and bounced light took 35 ms a frame; without them 22 ms.
+- **One look for everybody.** When frames run long, the picture is drawn with fewer pixels and scaled up. Effects are not switched off one by one any more.
+- **Heavy effects at a fraction of the screen.** Bounced light and reflections run at a quarter of the screen's width and height. At full size they took 114 and 222 ms on the same machine.
+- **A browser without WebGPU still plays,** through three.js's WebGL 2 fallback, with a simpler picture.
+- **Every new asset is CC0, MIT or CC BY,** listed in docs/credits.md. Large art lives outside the code repository.
+- **The SQL pop-up stays readable** in every light, and the world never pauses. No blood: this is a school game. Everything here is scenery; the server still decides damage, cash and grading.
+- **The playable map stays its size** until Phase 65; a bigger one is a gameplay decision.
+
+**How every phase is checked:** the same camera spots before and after, timed; the budgets above; every check green.
+
+## Phase 53 — A new engine  ✅
+The same game, sharper and steadier, ready for the light that follows.
+
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 53.1 | Budgets and plan in the docs | rules, frontend.md and CLAUDE.md say what is above | ✅ |
+| 53.2 | Fixed camera spots | `?view=<name>` stands the camera at a named spot at a fixed hour, and one call times it; the numbers before the move are written down | ✅ nine spots; `npm run look` photographs and times them; 17–19 ms a frame on an M1 MacBook Air before the move (docs/performance.md) |
+| 53.3 | Materials as nodes | every custom shader (kit, cars, props, people, crowd, sky, sea, land, rain, particles, power cut) is a node material that WebGPU and WebGL 2 both understand | ✅ no WebGL-only shader left |
+| 53.4 | The WebGPU renderer | the game, the kit page and the character page draw with it; no errors in the console; the look matches the old one | ✅ and players of a kind share their shaders, so nobody joining makes the game stutter |
+| 53.5 | Post-processing and upscaling | scene, bloom and temporal upscaling in one pipeline; the quality ladder changes the number of pixels, not the effects | ✅ `render/PostFx.ts`; sharpness goes back up by itself when there is room |
+| 53.6 | Final check | no view slower than before the move at the same sharpness; end-to-end tests pass | ✅ 9–12 ms a frame where it was 16–19 (docs/performance.md); all nine end-to-end tests pass; starts faster without a graphics chip too |
+
+## Phase 54 — Light  ✅
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 54.1 | Light from the sky | shade is lit by the sky's own colours; film-like tone mapping; exposure follows the hour | ✅ `render/skyLight.ts`: the sky’s colours light the shade and show in glass; clouds dim the sun |
+| 54.2 | Shadows down the whole street | three shadow ranges, crisp near you, reaching 300 m; the crowd casts shadows | ✅ `render/SunShadows.ts`: 14, 60 and 320 m, the far ones drawn less often |
+| 54.3 | Bounced light and contact shadows | corners darken, coloured walls tint what stands by them; clean, no grain | ✅ `render/NearLight.ts` within 4 m; banks are lit by their lamps (`render/rooms.ts`) |
+| 54.4 | Reflections | glass, cars and polished floors reflect the street | ✅ `render/reflections.ts`: up to 45 m, then the sky |
+| 54.5 | Sun rays and haze | light shafts between buildings; distance fades into haze instead of a wall at 170 m | ✅ `render/SunRays.ts`, `render/haze.ts`: the whole city is in view |
+| 54.6 | Final check | before and after, timed; the SQL pop-up readable at every hour | ✅ 14–18 ms a frame on an M1 MacBook Air (docs/performance.md); a first visit no longer freezes; all nine end-to-end tests pass; pop-up checked at 7:00, 12:00, 17:20 and a rainy 22:00 |
+
+## Phase 55 — Night city  ✅
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 55.1 | Hundreds of real lights | every street lamp lights the road, walls, cars and people near it, at a fixed cost | ✅ |
+| 55.2 | Car lights | headlights with a beam, red tail and brake lights, police lights on the walls | ✅ |
+| 55.3 | Neon and shop fronts | signs and windows throw their colour on the pavement | ✅ |
+| 55.4 | Lit rooms | windows light up room by room in their own shades, and more go dark as it gets late | ✅ |
+| 55.5 | Glow in the air | lamps and headlights shine through haze and rain | ✅ |
+| 55.6 | Final check | before and after, timed; end-to-end tests; a night you can play in without lamps too | ✅ |
+
+## Phase 56 — Sky and weather  ✅
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 56.1 | The sky | clouds have depth, move, are lit by the sun and throw shadows; round stars and a moon behind them | ✅ |
+| 56.2 | Wet streets | the ground gets wet and dries again; puddles mirror the street, with rings from the drops | ✅ |
+| 56.3 | Rain that lands | drops hang in the world, shine near lamps, splash where they land and stay out of buildings | ✅ |
+| 56.4 | Lightning | bolts, flashes and thunder in storms, at the same moment for everyone, gentle for those who ask | ✅ |
+| 56.5 | Fog | drifts in banks and hides the sky as well as the street | ✅ |
+| 56.6 | Final check | before and after, timed; end-to-end tests | ✅ all nine end-to-end tests pass; the city opens after 12 s on a first visit and 4 s later on |
+
+## Phase 57 — Cars  ✅
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 57.1 | Models | twenty real car models under a licence we may pass on, with wheels, glass, paint and lamps told apart | ✅ 8.7 MB, downloaded beside the start of the game |
+| 57.2 | Paint, glass and inside | glossy paint in any colour; seats and people behind the windows | ✅ one material for all of them |
+| 57.3 | Lights | headlights, brake lights, a taxi sign and a police light bar on the car itself | ✅ |
+| 57.4 | Damage | dents, scratches, cracked glass and dead lamps as health drops; wheels and bonnet fly off when it blows up | ✅ |
+| 57.5 | Final check | before and after, timed; riding the new motorbike looks right; end-to-end tests | ✅ all nine end-to-end tests pass; traffic costs 0.4 ms more than before |
+
+## Phase 58 — Buildings  ✅
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 58.1 | Surfaces | walls, roofs and pavements are photographed brick, stone, plaster, iron and paving with their relief | ✅ twenty surfaces, 5.7 MB |
+| 58.2 | Houses | every district has its own kinds of house, with windows cut into the walls, doors, bands and cornices, on all visible sides | ✅ |
+| 58.3 | Rooms | furnished rooms behind the windows: homes and offices, lit by their own lamps at night | ✅ |
+| 58.4 | Iron and roofs | fire escapes, balconies, water tanks, stair houses, coolers, aerials | ✅ |
+| 58.5 | Skyscrapers | glass and stone towers downtown, up to 52 storeys, without the server knowing | ✅ |
+| 58.6 | On the walls | shadows under cornices and balconies, billboards, painted adverts; helicopters keep clear of towers | ✅ adverts on roofs and painted on walls |
+| 58.7 | A skyline far off | another city across the water, lit at night | ✅ with a suspension bridge |
+| 58.8 | Final check | before and after, timed; end-to-end tests | ✅ all nine end-to-end tests pass; most views cost 1 to 4 ms more, the street from 0.6 to 1.1 million triangles less |
+
+## Phase 59 — Streets  ✅
+| # | Subphase | Done when | Status |
+|---|---|---|---|
+| 59.1 | Paint and wear | stop lines, arrows, crossings, parking bays; cracks, patches, tar, oil, lids and drains; tags on walls | ✅ one draw call |
+| 59.2 | Traffic lights | signals at every junction show the rule the server's cars follow; cars wait behind the line; street names and signs | ✅ |
+| 59.3 | Overhead | power lines on poles, strings of lamps over the market | ✅ three draw calls |
+| 59.4 | In the air | steam from the lids, litter and leaves in the wind | ✅ moved by the graphics chip, two draw calls |
+| 59.5 | On the pavement | better lamps, benches, bins, hydrants, stalls; bus stops, meters, mail boxes, skips; shops sell what their sign says | ✅ |
+| 59.6 | Final check | before and after, timed; end-to-end tests | ✅ docs/performance.md; 8 of 9 end-to-end tests passed in the full run, the city's draw budget timed out once while other work ran beside it and then passed twice on its own |
+
+## Phase 60 — Nature and coast  ✅
+| # | Subphase | What you see | Status |
+|---|---|---|---|
+| 60.1 | Trees | planes and maples in the streets, pines on the hills, palms on the promenade; leaves move in the wind | ✅ three shapes per kind for near and far |
+| 60.2 | Land | photographed turf, earth, rock, sand and asphalt in place of plain colours | ✅ |
+| 60.3 | Grass | blades of grass round you on the open land | ✅ one draw call |
+| 60.4 | Sea | waves that roll in, break into foam and wash up the sand; wet sand; higher in a storm | ✅ |
+| 60.5 | Squares | trees, benches and bushes in planters on the open lots; the old kit is gone from the game (1.1 MB) | ✅ also put floating benches, bins and boxes of 59.5 back on the ground |
+| 60.6 | Final check | timings, end-to-end tests | ✅ all 9 end-to-end tests pass. The first run failed: without a graphics chip the grass and full trees were too slow to play, so browsers without WebGPU now get lighter trees and no blades |
+
+## Phase 61 — People  ✅
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 61.1 | The crowd | 23 people instead of 4, sharper close by, 23 recorded moves for men and 23 for women, one move melting into the next | ✅ |
+| 61.2 | Things to do | they talk in pairs, sit on benches, wait for the bus, look at phones and cross with the lights | ✅ |
+| 61.3 | Falling | whoever is put down falls over what is there, the way they were hit; no blood | ✅ |
+| 61.4 | Players' feet | feet stand on steps, kerbs and slopes; heads look round | ✅ |
+| 61.5 | Sharper players | more triangles and finer clothes close by | ✅ |
+| 61.6 | Final check | timings, end-to-end tests, documents | ✅ |
+
+## Phase 62 — Action  ✅
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 62.1 | Smoke, dust and fire | smoke is lit by the sun and by the fire under it, fades where it meets a wall, and throws light on the street | ✅ |
+| 62.2 | Guns | muzzle flash that lights the shooter and the wall, a wisp of smoke, cases that fall and roll; the guns themselves have real shapes | ✅ |
+| 62.3 | Hits | sparks from metal, dust from concrete, splinters from wood, and a mark that fits what was hit; no blood | ✅ |
+| 62.4 | Glass and debris | windows and windscreens break into pieces that fall; an explosion leaves pieces and a burnt patch | ✅ |
+| 62.5 | Final check | timings, end-to-end tests, documents | ✅ docs/performance.md; all nine end-to-end tests pass, with more time to wait for the first picture: players are drawn again without a graphics chip, and their shaders take a processor 10 s |
+
+## Phase 63 — Banks  ✅
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 63.1 | Surfaces | floors, walls and ceilings are photographed marble, wood, carpet, stone and steel; polished ones mirror the room | ✅ |
+| 63.2 | Rooms | skirting, panels, cornices and coffered ceilings with real depth; windows you look out of at the real street | ✅ |
+| 63.3 | Vaults | a heavy round door with its works to be seen, walls of deposit boxes, cash you would want | ✅ |
+| 63.4 | Alarm | turning red light that sweeps over walls, floor and people | ✅ |
+| 63.5 | Offices | real furniture and what lies on it: lamps, screens, papers, books, plants | ✅ |
+| 63.6 | Final check | timings, end-to-end tests, documents | ✅ docs/performance.md; the end-to-end limits on triangles went up for the furniture |
+
+## Phase 64 — Sound and camera  ✅
+Recordings are still wanted: the one large free library does not let programs fetch from it, so somebody has to choose and download them. Until then the sounds are made in code, and better than before; a recording can take the place of any of them.
+
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 64.1 | Better sounds | guns with a crack, a boom and a roll; bullets that hiss past; cases that ring; engines with gears; six kinds of floor | ✅ |
+| 64.2 | Sound in space | each ear hears for itself; streets, halls and vaults echo as they should; walls and distance dull what is behind them; far shots come late | ✅ |
+| 64.3 | The city's own sound | traffic behind the houses, birds, crickets, people talking, the hum of a bank's rooms | ✅ |
+| 64.4 | Camera | it leans, lands, shakes and speeds up with you, and all of it can be turned off | ✅ |
+| 64.5 | Photo mode | hide the screen, move the camera round yourself, choose a look and save the picture; the world does not wait | ✅ |
+| 64.6 | Final check | timings, end-to-end tests, documents | ✅ nothing new to pay for in a frame; the pause at the first key press is gone |
+
+## Phase 65 — Final check  🟦
+
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 65.1 | Memory | nothing is kept twice that the graphics chip already has | ✅ 540 MB less |
+| 65.2 | Speed | the largest needless costs are found and gone | ✅ the rooms of all five banks were drawn from everywhere: 5 ms of a frame, half the draw calls |
+| 65.3 | A full match | a real server, sixty bots, and a player who runs, shoots, steals a car, crashes and takes a photograph; no errors | ✅ docs/performance.md |
+| 65.4 | When things go wrong | a lost graphics chip does not end the match; a slower laptop finds its sharpness fast and remembers it | ✅ |
+| 65.5 | Album | the same nine views before and after | ✅ [docs/album](album/README.md) |
+| 65.6 | Last checks | everything CI runs, and the end-to-end tests | ✅ 3,513 tests and all nine end-to-end tests |
+| 65.7 | Student laptops | the match on a real MacBook Pro and a gaming laptop | needs the machines |
+| 65.8 | A bigger map? | decided | needs the owner |
+
+## Phase 66 — A sharp picture  ✅
+The owner played it and missed the sharpness: on their screen the game had stepped down to one pixel in eight.
+
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 66.1 | Never soft | the lowest step still looks crisp on a sharp screen, standing and turning | ✅ it draws 2.7 times the pixels of the old lowest step, for about 5 ms a frame |
+| 66.2 | Our own upscaler | the picture does not go soft as soon as the camera moves | ✅ |
+| 66.3 | Grain in the surfaces | walls, roads, clothes and leaves show the detail their pictures have | ✅ |
+| 66.4 | An empty match lets you in | whoever comes to a round everybody has left gets a new one | ✅ |
+| 66.5 | Squad buttons | a click is never lost because the panel was redrawn under it | ✅ it was redrawn every second |

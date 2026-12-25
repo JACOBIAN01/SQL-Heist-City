@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { DefaultLoadingManager, PerspectiveCamera, Scene, Vector3 } from 'three';
 import {
   keyLabel,
   DEFAULT_AUDIO_SETTINGS,
@@ -22,8 +22,10 @@ import {
   weaponFromWire,
   TUTORIAL_STEPS,
   placeAt,
+  type KillEvent,
 } from '@heist/shared';
 import { GameAudio, type HeardCar } from './audio/GameAudio';
+import { CityAcoustics } from './audio/acoustics';
 import { GestureAudio } from './audio/GestureAudio';
 import { CaptionedAudio } from './audio/CaptionedAudio';
 import { CaptionView } from './ui/hud/CaptionView';
@@ -36,6 +38,7 @@ import { ShareCardView } from './ui/share/ShareCardView';
 import { SquadView } from './ui/hud/SquadView';
 import { CollectionView } from './ui/hud/CollectionView';
 import { PoliceScene } from './police/PoliceScene';
+import { SkyWay } from './police/SkyWay';
 import { ActsView } from './ui/hud/ActsView';
 import { StoryView } from './ui/hud/StoryView';
 import { GhostRenderer } from './heist/GhostRenderer';
@@ -53,12 +56,13 @@ import { JobView } from './ui/hud/JobView';
 import { ShopView } from './ui/hud/ShopView';
 import { DuelView } from './ui/hud/DuelView';
 import { StreetLife } from './world/crowd/StreetLife';
-import { bakePedestrian } from './world/crowd/bakePedestrian';
+import { bakeMeanwhile, bakePedestrian } from './world/crowd/bakePedestrian';
 import { foeMarkers, mateMarkers } from './ui/minimap/minimapModel';
 import type { ProgressMessage, ReviewMessage, RoundMessage } from '@heist/shared';
 import type { LookView, Person } from '@heist/shared';
 import { SettingsPanel } from './ui/settings/SettingsPanel';
 import { startSettings } from './settings/bootstrap';
+import { LoadingView } from './ui/loading/LoadingView';
 import { Coach } from './ui/hud/Coach';
 import { PhoneView } from './ui/phone/PhoneView';
 import { theme } from './theme/theme';
@@ -69,7 +73,8 @@ import { OpeningRun } from './ui/moments/OpeningRun';
 import { bindingsFrom } from './input/Bindings';
 import { GamepadAdapter } from './input/GamepadAdapter';
 import { AimAssist, type AimTarget } from './input/AimAssist';
-import { Gunfire } from './render/Gunfire';
+import { Gunfire, forceOf } from './render/Gunfire';
+import { Impacts } from './render/action/Impacts';
 import { JoinPause } from './render/JoinPause';
 import { WeaponHand } from './game/WeaponHand';
 import { WeaponWheel } from './ui/hud/WeaponWheel';
@@ -77,16 +82,23 @@ import { TouchControls } from './ui/touch/TouchControls';
 import { prepareSounds } from './audio/synth';
 import { CharacterModel, PALETTES } from './entities/CharacterModel';
 import { FallenBodies } from './entities/FallenBodies';
+import { Blows } from './entities/ragdoll/Blows';
+import { MapObstacles } from './entities/ragdoll/MapObstacles';
 import { RemotePlayers } from './entities/RemotePlayers';
+import { sharpen } from './entities/sharpen';
 import {
   inUniform,
   loadCharacters,
+  FIRST_STRANGERS,
+  loadFiner,
   loadLaw,
+  loadStranger,
+  STREET,
   type LawBodies,
   gltfCharacterFactory,
   portraitOf,
 } from './entities/characterAssets';
-import type { CharacterFactory } from './entities/CharacterRig';
+import type { CharacterFactory, CharacterRig, GunPlace } from './entities/CharacterRig';
 import { dressRehearsal } from './entities/dressRehearsal';
 import { BackgroundLoads } from './net/BackgroundLoads';
 import { SnapshotClock } from './net/SnapshotClock';
@@ -118,13 +130,14 @@ import { BankingProgress } from './heist/BankingProgress';
 import { CacheBeacons } from './heist/CacheBeacons';
 import { LootRenderer } from './heist/LootRenderer';
 import { HeistWorld } from './heist/HeistWorld';
-import { createGun } from './entities/GunModel';
+import { createGun, loadGuns, nextFlash } from './entities/GunModel';
 import { Interactions } from './heist/Interactions';
 import { HitboxDebug } from './entities/HitboxDebug';
 import { Tracers } from './render/Tracers';
 import { Hud } from './ui/hud/Hud';
 import { CameraRig } from './render/CameraRig';
 import { CameraFeel } from './render/CameraFeel';
+import { DownView } from './render/DownView';
 import { reducedMotion } from './settings/accessibility';
 import { FrameStats } from './render/FrameStats';
 import { AimView } from './render/AimView';
@@ -146,19 +159,41 @@ import {
 } from './tutorial/TutorialGuide';
 import { feedText } from './heist/feedText';
 import { MinimapView } from './ui/minimap/MinimapView';
-import { loadCarAssets, type CarAssets } from './vehicles/carAssets';
+import { loadCarAssets } from './vehicles/carAssets';
 import { CarEffects } from './vehicles/CarEffects';
 import { CHASE_RIG, ChaseCamera } from './vehicles/ChaseCamera';
 import { OwnCar } from './vehicles/OwnCar';
 import { RemoteVehicles, type RiderPose } from './vehicles/RemoteVehicles';
 import { StreetEffects } from './render/StreetEffects';
+import { blow } from './render/wind';
 import { VehicleControls } from './vehicles/VehicleControls';
-import { FrameBudget, PostFx } from './render/PostFx';
-import { QUALITY_PRESETS, QualityLadder, type QualityRung } from './render/quality';
+import { createRenderer, graphicsDone, nextFrame } from './render/createRenderer';
+import { PhotoMode } from './photo/PhotoMode';
+import { PostFx } from './render/PostFx';
+import {
+  FIRST_SHARPNESS,
+  pixelPlan,
+  PLAIN_SHARPNESS,
+  QUALITY_PRESETS,
+  SHARPNESS,
+  SharpnessControl,
+} from './render/quality';
 import { addLighting } from './render/lighting';
+import { GridLighting, LightGrid } from './render/LightGrid';
+import { lightRoomNear, ringAlarm } from './render/rooms';
+import { WarmUp } from './render/WarmUp';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
+import { recoverFromChipLoss } from './render/chipLost';
+import { judgeComputer, readComputer } from './render/computerCheck';
 import { computeViewport } from './render/viewport';
+import { CarDebris } from './vehicles/CarDebris';
+import { CarTarget } from './vehicles/CarTarget';
+import { CarLights } from './vehicles/CarLights';
+import { Clouds, coverIn } from './render/sky/Clouds';
+import { AirGlow } from './render/AirGlow';
+import { applyCameraSpot, spotCars } from './render/cameraSpots';
 import { sceneBudget } from './render/sceneBudget';
+import { timeFrames } from './render/timeFrames';
 import { ChannelChallengeApi } from './net/ChannelChallengeApi';
 import { SqlPanel } from './ui/sql/SqlPanel';
 import { StorageDraftStore } from './ui/sql/DraftStore';
@@ -171,20 +206,20 @@ import {
   hideKitCovered,
   setClosedDoors,
 } from './world/MapRenderer';
-import { buildBankFurniture } from './world/bank/BankFurnitureArt';
+import { buildBankFurnishings, buildBankFurniture } from './world/bank/BankFurnitureArt';
 import { buildBankFacades } from './world/bank/BankFacadeArt';
 import { buildBankDecor } from './world/bank/BankDecorArt';
 import { BankLod } from './world/bank/BankLod';
 import { buildBankFixtures } from './world/bank/BankFixturesArt';
 import { buildBankShells, insideDressedBank } from './world/bank/BankShellArt';
-import { createBankMaterials } from './world/bank/bankMaterials';
+import { BankPictures, createBankMaterials } from './world/bank/bankMaterials';
 import { VaultArt } from './world/bank/VaultArt';
-import { loadInteriorKit, type InteriorKit } from './world/bank/InteriorKit';
-import { loadCityKit, type CityKit } from './world/city/CityKit';
-import { setNightGlow } from './world/city/kitMaterials';
+import { loadFurnishings } from './world/bank/furniture/furnishings';
+import { loadCity, type LoadedCity } from './world/city/loadCity';
 import { skyAt } from './render/dayNight';
 import { Outskirts } from './world/outskirts/Outskirts';
 import { createCityArt, type CityStreamer } from './world/city/CityRenderer';
+import { StreetAir } from './world/street/air/StreetAir';
 import { HackScene } from './hacks/HackScene';
 import { ViewAside } from './render/ViewAside';
 import { followServerMap } from './world/followServerMap';
@@ -195,14 +230,22 @@ import { BustedView } from './ui/hud/BustedView';
 // Composition root for the client.
 // ?map=heist|city|city:<seed> picks the map; on joining, the page follows whatever map the server plays.
 const params = new URLSearchParams(location.search);
+// ?view=<name> stands at one of the spots the look of the game is judged by, with nobody else there.
+const spot = applyCameraSpot(params);
+document.body.classList.toggle('view-only', spot !== undefined);
 const server = serverAddressFor(location, params);
 // The player's own settings (keys, look, sound, picture, access, language), live from here on.
 const account = new HttpAccountApi(server.account());
 const { store: settings, i18n } = startSettings(account);
+const loading = new LoadingView(i18n);
+document.body.appendChild(loading.root);
+DefaultLoadingManager.onProgress = (_url, arrived, asked) => loading.files(arrived, asked);
 const bindings = bindingsFrom(() => settings.current);
 // ?tutorial plays the tutorial: a private room on the tutorial map, with a guide.
 const tutorial = params.has('tutorial');
 const weatherPin = params.get('weather');
+/** Holds the weather's clock still, to look at one moment of a storm. */
+const momentPin = params.get('moment');
 // Without ?map the page builds the default city (the server's default too, so no reload).
 // ?class=<id> plays the city of that class's room, whatever the page was opened with.
 const classId = Number(params.get('class') ?? 0) || undefined;
@@ -216,14 +259,21 @@ const classMap = classRoom?.state === 'live' ? classRoom.mapId : undefined;
 const MAP = mapById(tutorial ? 'tutorial' : (classMap ?? params.get('map') ?? 'city')) ?? TEST_MAP;
 /** Remote players are drawn this far in the past (smooth interpolation); shots are rewound by it too. */
 const INTERP_DELAY_MS = 100;
-const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true;
+// ?fx=off draws without the effects; ?sharp=<pixels per CSS pixel> pins the sharpness.
+const { renderer, effects, shaders } = await createRenderer({
+  plain: params.get('fx') === 'off',
+});
+// Without a graphics chip there is not a frame a second to spare for shadows.
+renderer.shadowMap.enabled = judgeComputer(readComputer()) !== 'no-graphics';
 renderer.domElement.classList.add('game-view');
+recoverFromChipLoss(renderer, () => {
+  const text = i18n.t('picture.lost');
+  document.body.append(h('p', { class: 'picture-lost', text, attrs: { role: 'alert' } }));
+});
 document.body.appendChild(renderer.domElement);
 
 const scene = new Scene();
 const lighting = addLighting(scene);
-const weatherFx = new WeatherFx(scene, lighting, DEFAULT_ATMOSPHERE_SETTINGS.weather);
 /** Re-light the scene when the hour has moved this much (~10 s of a 30-minute day). */
 const SKY_STEP_HOURS = 0.005;
 /** A crash that takes this much speed (m/s) off your car shakes the view as hard as it gets. */
@@ -234,21 +284,24 @@ const BLAST_FELT = 45;
 const hourParam = params.get('hour');
 const fixedHour = hourParam !== null && hourParam !== '' ? Number(hourParam) : undefined;
 // Banks are dressed (floors, walls, ceilings, stone) instead of drawn as plain boxes.
-const bankMaterials = MAP.banks?.length ? createBankMaterials() : undefined;
+const bankPictures = new BankPictures();
+const bankMaterials = MAP.banks?.length ? createBankMaterials(bankPictures) : undefined;
 const mapObject = buildMapObject(MAP, bankMaterials ? insideDressedBank(MAP) : undefined);
 scene.add(mapObject);
 // Interiors are drawn only near a bank, and only the storeys that can be seen (BankLod).
 const bankLod = new BankLod(MAP.banks ?? [], BANK_LAYOUTS);
 if (bankMaterials) {
-  scene.add(buildBankShells(MAP, bankMaterials));
+  const shells = buildBankShells(MAP, bankMaterials);
+  scene.add(shells);
+  bankLod.add(shells);
   const fixtures = buildBankFixtures(MAP, bankMaterials);
   scene.add(fixtures);
   bankLod.add(fixtures);
 }
-const decor = bankMaterials ? buildBankDecor(MAP) : undefined;
-if (decor) {
-  scene.add(decor.root);
-  bankLod.add(decor.root);
+if (bankMaterials) {
+  const decor = buildBankDecor(MAP, bankMaterials);
+  scene.add(decor);
+  bankLod.add(decor);
 }
 const facades = bankMaterials ? buildBankFacades(MAP, bankMaterials) : undefined;
 if (facades) scene.add(facades.root);
@@ -279,76 +332,114 @@ const chipBeacons = new CacheBeacons(scene, 'chip');
 
 /** Field of view (deg) when not aiming; aiming narrows it by the gun's zoom. */
 const BASE_FOV = settings.current.look.fov;
-const camera = new PerspectiveCamera(BASE_FOV, 1, 0.1, 220);
+const camera = new PerspectiveCamera(BASE_FOV, 1, 0.1, 2500);
 // With a question open the street is centred in what is left of the window (45.2).
 const viewAside = new ViewAside(camera, document.documentElement);
 const aimView = new AimView(BASE_FOV);
-// Bloom + FXAA. ?fx=high|fxaa|off pins a level; otherwise it starts high and, while frames stay
-// over budget, steps down the quality ladder (effects first, then resolution), so slow laptops
-// keep their frame rate.
-const fxParam = params.get('fx');
-const postFx = new PostFx(renderer, scene, camera);
-if (fxParam === 'high' || fxParam === 'fxaa' || fxParam === 'off') postFx.setLevel(fxParam);
-const quality = fxParam ? undefined : new QualityLadder(window.devicePixelRatio);
-/** The player's fixed picture quality; none means automatic (the ladder above). */
-let pinnedQuality: QualityRung | undefined;
-const fxBudget = quality ? new FrameBudget() : undefined;
-// The composer renders several passes a frame; count them all in the overlay.
-renderer.info.autoReset = false;
+const postFx = new PostFx(renderer, scene, camera, effects, lighting.shadows);
+/** Without a graphics chip every drawing counts: there shaders are made when they are needed. */
+const warmUp = effects ? new WarmUp(scene) : undefined;
+/** Lamps, headlights and signs that really light the street. */
+const lightGrid = effects ? new LightGrid() : undefined;
+if (lightGrid) renderer.lighting = new GridLighting(lightGrid);
+const weatherFx = new WeatherFx(scene, lighting, DEFAULT_ATMOSPHERE_SETTINGS.weather, {
+  lights: lightGrid,
+  below: effects
+    ? (x, y, z) => {
+        const down = raycastMap(MAP, x, y, z, 0, -1, 0, 60);
+        return down === undefined ? undefined : y - down;
+      }
+    : undefined,
+  thunder: (volume, near) => audio.thunder(volume, near),
+  calm: () => reducedMotion(settings.current),
+});
+const clouds = effects ? new Clouds(() => shaders?.passes ?? 0) : undefined;
+const airGlow = lightGrid ? new AirGlow(lightGrid) : undefined;
+if (airGlow) scene.add(airGlow.mesh);
+/** Browser storage, when the browser allows it (private windows may not). */
+const storage = (() => {
+  try {
+    return localStorage;
+  } catch {
+    return undefined;
+  }
+})();
+/** Fewer pixels while frames run long, more when they do not. */
+const sharpness = new SharpnessControl(effects ? SHARPNESS : PLAIN_SHARPNESS, storage);
+/** The player's fixed picture quality; none means automatic. */
+let pinnedSharpness: number | undefined;
+const sharpParam = spot ? (params.get('sharp') ?? FIRST_SHARPNESS) : params.get('sharp');
+/** While a photo is taken every pixel of the screen is drawn. */
+let sharpestNow = false;
 const resize = (): void => {
-  const v = computeViewport(
-    window.innerWidth,
-    window.innerHeight,
-    window.devicePixelRatio,
-    (pinnedQuality ?? quality?.current)?.maxPixelRatio,
-  );
-  renderer.setPixelRatio(v.pixelRatio);
+  const v = computeViewport(window.innerWidth, window.innerHeight, window.devicePixelRatio);
+  const wanted = sharpestNow
+    ? window.devicePixelRatio
+    : sharpParam
+      ? Number(sharpParam)
+      : (pinnedSharpness ?? sharpness.sharpness);
+  // Without the effects there is no upscaler: the browser stretches a smaller picture instead.
+  const plan = pixelPlan(wanted, window.devicePixelRatio);
+  renderer.setPixelRatio(effects ? plan.output : Math.min(v.pixelRatio, wanted));
   renderer.setSize(v.width, v.height);
-  postFx.setSize(v.width, v.height, v.pixelRatio);
+  postFx.setScale(plan.scale);
   camera.aspect = v.aspect;
   camera.updateProjectionMatrix();
 };
+// Several passes a frame; count them all in the overlay.
+renderer.info.autoReset = false;
 resize();
 window.addEventListener('resize', resize);
 
 const spawn = MAP.spawns[0] ?? { x: 0, z: 0, yaw: 0 };
 const player = new LocalPlayer(MAP, DEFAULT_MOVEMENT_SETTINGS, spawn);
-// A generated city is drawn with kit pieces once they arrive (near blocks in detail, the rest as
-// impostors); until then, or if they fail to load, as boxes.
+// A generated city is drawn once its surfaces arrive (near blocks in detail, the rest as
+// stand-ins); until then, or if they fail to load, as boxes.
+/** Houses lower than this are never in a helicopter's way (m): the lowest a school's match flies one. */
+const HELICOPTERS_FROM = 24;
+/** The city may be here before the police are, or after: they ask. */
+let skyWay = new SkyWay();
 let cityArt: CityStreamer | undefined;
-let cityKit: CityKit | undefined;
+let streetAir: StreetAir | undefined;
+let cityParts: LoadedCity | undefined;
+/** The loading screen stays until the houses are there, or are known not to come. */
+let cityOnItsWay = MAP.city !== undefined;
 const city = MAP.city;
 /** The country round the city: hills, the highway, the sea (Phase 47). */
-const outskirts = city?.outskirts && new Outskirts(city, city.outskirts);
+const outskirts = city?.outskirts && new Outskirts(city, city.outskirts, effects);
 if (outskirts) {
-  outskirts.setNight(lighting.state.night);
+  outskirts.setNight(lighting.state.night, lighting.state.hour);
   scene.add(outskirts.root);
 }
 if (city)
-  loadCityKit()
-    .then((kit) => {
-      cityKit = kit;
-      cityArt = createCityArt(kit, city, BANK_LAYOUTS);
+  loadCity()
+    .then((parts) => {
+      cityParts = parts;
+      outskirts?.dress(parts.surfaces, parts.skins);
+      cityArt = createCityArt(parts, city, BANK_LAYOUTS);
+      skyWay = new SkyWay(cityArt.tallBlocks(HELICOPTERS_FROM));
       cityArt.prime(player.body.x, player.body.z);
       scene.add(cityArt.root);
+      streetAir = new StreetAir(city, cityArt.paint, effects ? lightGrid : undefined);
+      scene.add(streetAir.root);
       hideKitCovered(mapObject);
-      setNightGlow(kit.materials, lighting.state.night);
+      parts.setNight(lighting.state.night, lighting.state.hour);
     })
-    .catch((error: unknown) => console.warn('city kit unavailable, drawing boxes', error));
-// Bank furniture, drawn with the interior kit once it arrives (solid pieces collide either way;
-// until then they show as plain boxes).
-let interiorKit: InteriorKit | undefined;
+    .catch((error: unknown) => console.warn('city kit unavailable, drawing boxes', error))
+    .finally(() => (cityOnItsWay = false));
 /** Everything the game can start without; downloads begin once you are in the match. */
 const later = new BackgroundLoads();
-if (MAP.banks?.length)
+if (bankMaterials) later.add('bank pictures', () => bankPictures.load());
+if (bankMaterials)
+  // Until it stands there, solid furniture shows as plain boxes.
   later.add('bank furniture', async () => {
-    const kit = await loadInteriorKit();
-    interiorKit = kit;
-    kit.nightGlow.value = lighting.state.night;
-    const furniture = buildBankFurniture(kit, MAP);
-    scene.add(furniture);
-    bankLod.add(furniture);
+    const built = buildBankFurniture(bankMaterials, MAP);
+    scene.add(built);
+    bankLod.add(built);
     hideFurnitureBoxes(mapObject);
+    const scanned = buildBankFurnishings(await loadFurnishings(), MAP);
+    scene.add(scanned);
+    bankLod.add(scanned);
   });
 const predicted = new PredictedPlayer(player);
 const input = new InputSampler(window, undefined, bindings);
@@ -364,14 +455,6 @@ const hint = document.createElement('div');
 hint.className = 'click-to-play';
 hint.textContent = i18n.t('game.hint');
 document.body.appendChild(hint);
-/** Browser storage, when the browser allows it (private windows may not). */
-const storage = (() => {
-  try {
-    return localStorage;
-  } catch {
-    return undefined;
-  }
-})();
 // Newcomers in a real match are pointed at the tutorial until they have finished it once.
 const invite = tutorial ? undefined : tutorialInvite(document.body, storage);
 const pointer = new PointerLock(renderer.domElement, input, (locked) => {
@@ -405,7 +488,7 @@ const thresholds = thresholdsFor(
 const players = await loadCharacters(params.get('people') === 'plain');
 /** Guards and officers in uniform, once downloaded. */
 let law: LawBodies | undefined;
-const createRig: CharacterFactory = players
+const buildRig: CharacterFactory = players
   ? inUniform(gltfCharacterFactory(players, thresholds), () => law, players.clips, thresholds)
   : (seed) =>
       new CharacterModel(
@@ -416,10 +499,18 @@ const createRig: CharacterFactory = players
         },
         thresholds,
       );
+/** The boxes of the city, as falling bodies and feet meet them. */
+const underfoot = new MapObstacles(() => MAP);
+const createRig: CharacterFactory = (seed, wish) => {
+  const rig = buildRig(seed, wish);
+  rig.standOn?.(underfoot);
+  return rig;
+};
 const remotes = new RemotePlayers(scene, createRig);
 // Cars: the server owns them; this draws them, and predicts the one you drive.
 const liveWorld = new LiveWorld();
 const vehicles = new RemoteVehicles(scene, liveWorld.vehicles);
+const carLights = new CarLights(liveWorld.vehicles, (id) => vehicles.braking(id));
 player.cars = vehicles.footprints();
 const myCar = new OwnCar(
   vehicles,
@@ -428,22 +519,14 @@ const myCar = new OwnCar(
   () => client.playerId,
   (lost) => cameraFeel.jolt(lost / CRASH_JOLT),
 );
-let carAssets: CarAssets | undefined;
 // A driver's car wears their paint, for everyone to see.
-vehicles.paintOf = (driver) => {
-  const paint = (driver === client.playerId ? looksTable[String(driver)] : remotes.lookOf(driver))
-    ?.paint;
-  return paint === undefined ? undefined : carAssets?.painted(paint);
-};
+vehicles.paintOf = (driver) =>
+  (driver === client.playerId ? looksTable[String(driver)] : remotes.lookOf(driver))?.paint;
 const driverIds = new Set<number>();
 const riders = new Map<number, RiderPose>();
 if (MAP.parkedCars?.length)
   loadCarAssets()
-    .then((cars) => {
-      carAssets = cars;
-      cars.nightGlow.value = lighting.state.night;
-      vehicles.setAssets(cars);
-    })
+    .then((cars) => vehicles.setAssets(cars))
     .catch((error: unknown) => console.warn('car models unavailable', error));
 const serverClock = new SnapshotClock();
 const hud = new Hud(
@@ -477,10 +560,12 @@ document.body.appendChild(contractsView.root);
 const squadView = new SquadView(i18n, (m) => client.sendJson(m));
 document.body.append(squadView.hud, squadView.panel);
 const police = new PoliceScene(scene, i18n, {
+  skyWay: () => skyWay,
   toast: (text) => hud.toast(text),
   rotor: (at) => audio.rotor(at),
 });
 document.body.append(police.stars.root, police.arrest.root);
+vehicles.leftLit = (id) => police.lights.leftLit(id);
 const collectionView = new CollectionView(i18n);
 document.body.append(collectionView.panel);
 const actsView = new ActsView(i18n);
@@ -566,6 +651,7 @@ const streetLife = MAP.city
       scene,
       MAP.city,
       {
+        realLight: effects,
         settings: crowdSettings,
         vehicles: liveWorld.vehicles,
         cars: () => vehicles.drawn(),
@@ -584,8 +670,40 @@ const streetLife = MAP.city
       String(MAP.id ?? 'city'),
     )
   : undefined;
-if (streetLife && players)
-  streetLife.setBodies(players.street.map((body) => bakePedestrian(body, players.clips)));
+const { clips: moves } = players ?? {};
+if (streetLife && players && moves) {
+  for (const { body, ...who } of players.street)
+    streetLife.addBody(bakePedestrian(body, moves, who));
+  if (players.people) streetLife.expect(STREET.length);
+}
+/** The rest of the street's people, one after the other so that no frame waits for two of them. */
+const cameraAhead = new Vector3();
+const frameBegins = () => new Promise(requestAnimationFrame);
+async function callInTheStreet(): Promise<void> {
+  if (!streetLife || !players?.people || !moves) return;
+  for (const name of STREET.slice(FIRST_STRANGERS)) {
+    try {
+      const { body, ...who } = await loadStranger(name);
+      streetLife.addBody(await bakeMeanwhile(frameBegins, body, moves, who));
+    } catch (error) {
+      console.warn(`${name} unavailable`, error);
+    }
+  }
+}
+/** The players grow sharper while the match runs, you first: it is your back you look at. */
+async function sharpenThePlayers(): Promise<void> {
+  if (!players?.people) return;
+  const { people, bodies } = players;
+  const mine = myPerson ?? people[Math.abs(mySeed) % people.length];
+  for (const person of [...people].sort((a, b) => Number(b === mine) - Number(a === mine))) {
+    const body = bodies[people.indexOf(person)];
+    try {
+      if (body) sharpen(body, await loadFiner(person));
+    } catch (error) {
+      console.warn(`no finer ${person}`, error);
+    }
+  }
+}
 const leagueView = new LeagueView(i18n);
 document.body.appendChild(leagueView.root);
 /** How everyone looks, as the server last said (cosmetics). */
@@ -648,7 +766,11 @@ const scoreboard = new ScoreboardView(document.body, () => client.playerId);
 const roundUi = new RoundUi(scoreboard);
 const tracers = new Tracers(scene);
 // Smoke, fire, sparks and tyre marks: made here from what happens, never sent.
-const street = new StreetEffects(scene);
+const street = new StreetEffects(scene, Math.random, {
+  grid: lightGrid,
+  distances: postFx.distances,
+  floor: (x, y, z) => y - (raycastMap(MAP, x, y, z, 0, -1, 0, 30) ?? y),
+});
 const carEffects = new CarEffects(street, liveWorld.vehicles, {
   map: MAP,
   loose: (x, z) => outskirts?.loose(x, z) ?? false,
@@ -657,21 +779,32 @@ const carEffects = new CarEffects(street, liveWorld.vehicles, {
     if (car.id === myCar.carId) cameraFeel.jolt(Math.min(0.6, fall * 0.05));
   },
 });
+const carDebris = new CarDebris(scene, () => MAP);
+vehicles.onWreck = (car, model) => carDebris.burst(car, model);
 const drawPos = { x: 0, y: 0, z: 0 };
+const downView = new DownView(MAP, () => reducedMotion(settings.current));
 const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
 /** ?turn=<radians> turns your body away from the camera, to inspect poses from the side or front. */
 const me = new OwnBody(scene, createRig(0), cameraFeel, spawn.yaw, Number(params.get('turn') ?? 0));
-const fallen = new FallenBodies(scene, createRig);
+const fallen = new FallenBodies(scene, createRig, () => new MapObstacles(() => MAP));
+/** Who was just hit by what: which way they fall. */
+const blows = new Blows((id) => (id === client.playerId ? drawPos : remotes.positionOf(id)));
+const guns = () => loadGuns().catch((error) => console.warn('guns unavailable', error));
+// Nobody joins a match to look at a view, and the street belongs in it.
+if (spot) void guns();
+if (spot) void callInTheStreet().then(sharpenThePlayers);
 let lawCalled = false;
 /** Play has started: now the guards and officers may take up the connection. */
 function callInTheLaw(): void {
   if (lawCalled || !players?.people) return;
   lawCalled = true;
+  void guns();
+  void sharpenThePlayers().then(callInTheStreet);
   loadLaw().then(
     (bodies) => {
       law = bodies;
       remotes.redress();
-      streetLife?.setOfficer(bakePedestrian(bodies.police, players.clips, true));
+      streetLife?.setOfficer(bakePedestrian(bodies.police, players.clips, { uniformed: true }));
     },
     (error: unknown) => console.warn('uniforms unavailable, guards look like anybody', error),
   );
@@ -688,14 +821,25 @@ function beMyself(): void {
   dressForInspection();
 }
 /** Somebody was put down: they fall where they stood. Drivers are inside a car, so nothing falls. */
-function layDown(id: number): void {
+function layDown({ killer, victim: id }: KillEvent): void {
+  const byCar = driverIds.has(killer) || (killer === client.playerId && myCar.aboard);
+  const blow = blows.take(id, killer, byCar, performance.now());
   if (id === client.playerId) {
-    if (!myCar.aboard) fallen.add(mySeed, drawPos, me.yaw, looksTable[String(id)]);
+    const { vx, vz } = player.body;
+    if (!myCar.aboard)
+      fallen.add(mySeed, drawPos, me.yaw, looksTable[String(id)], undefined, {
+        velocity: new Vector3(vx, 0, vz),
+        blow,
+      });
     return;
   }
   const at = remotes.positionOf(id);
+  const moving = remotes.velocityOf(id);
   if (at && !driverIds.has(id))
-    fallen.add(id, at, remotes.facingOf(id), remotes.lookOf(id), remotes.uniformOf(id));
+    fallen.add(id, at, remotes.facingOf(id), remotes.lookOf(id), remotes.uniformOf(id), {
+      velocity: new Vector3(moving?.vx, 0, moving?.vz),
+      blow,
+    });
 }
 // The tutorial's card and its "go here" beacon; the server says which step the player is on.
 const guide = tutorial
@@ -713,11 +857,16 @@ const hitboxes = params.has('debug')
   ? new HitboxDebug(scene, DEFAULT_COMBAT_SETTINGS, DEFAULT_MOVEMENT_SETTINGS)
   : undefined;
 const playerName = params.get('name') ?? 'Player';
-// Sound: silent until the first click or key press (browsers insist), then made in code. ?mute starts muted.
-const sound = new GestureAudio(DEFAULT_AUDIO_SETTINGS, undefined, undefined, params.has('mute'));
-prepareSounds((work) =>
-  'requestIdleCallback' in window ? requestIdleCallback(work) : setTimeout(work, 50),
+// Sound: made in code on a thread of its own; silent until the first click or key press (browsers
+// insist). ?mute starts muted.
+const sound = new GestureAudio(
+  DEFAULT_AUDIO_SETTINGS,
+  undefined,
+  undefined,
+  params.has('mute'),
+  new CityAcoustics(MAP),
 );
+prepareSounds(new Worker(new URL('./audio/soundWorker.ts', import.meta.url), { type: 'module' }));
 for (const gesture of ['pointerdown', 'keydown'] as const)
   window.addEventListener(gesture, () => sound.start());
 const hud0 = new CaptionView(document.body, undefined, undefined, undefined, i18n.t);
@@ -748,13 +897,27 @@ const hacks = new HackScene({
   me: () => player.body,
   calm: () => reducedMotion(settings.current),
 });
-const gunfire = new Gunfire(
+const gunfire = new Gunfire(scene, street, () => camera.position);
+const carTarget = new CarTarget(() => vehicles.models());
+const impacts = new Impacts(
   scene,
   street,
   MAP,
   () => vehicles.footprints(),
   () => camera.position,
+  () => [carTarget, ...[streetLife?.props.fronts, cityArt?.target].filter((t) => t !== undefined)],
 );
+const gunPlace: GunPlace = { muzzle: new Vector3(), breech: new Vector3(), way: new Vector3() };
+/** Everybody's shots of this frame, from where their guns are now. */
+function showShots(): void {
+  const show = (rig: CharacterRig, weapon: string | undefined) => {
+    if (!rig.takeShot?.() || !rig.gunPlace?.(gunPlace)) return;
+    nextFlash();
+    gunfire.shot(weapon, gunPlace);
+  };
+  show(me.rig, WEAPON_IDS[me.held - 1]);
+  for (const [id, rig] of remotes.bodies()) show(rig, WEAPON_IDS[remotes.weaponOf(id) - 1]);
+}
 const feedback = new CombatFeedback({
   hud,
   tracers,
@@ -768,12 +931,6 @@ const feedback = new CombatFeedback({
     const kick = weaponTable.get(weapon)?.recoil ?? 0;
     input.kick(kick);
     me.fired(kick);
-    if (!myCar.aboard)
-      gunfire.eject(
-        { x: drawPos.x, y: drawPos.y + 1.3, z: drawPos.z },
-        input.currentYaw,
-        drawPos.y,
-      );
   },
   onLocalPunch: () => me.punched(),
   onDryFire: () => audio.dryFire(),
@@ -781,15 +938,22 @@ const feedback = new CombatFeedback({
     audio.reload(changing);
     me.reloading(changing);
   },
-  onImpact: (end, person) => gunfire.impact(end, person),
+  onImpact: (end, person, from, shooter) => {
+    const gun = shooter === client.playerId ? me.held : remotes.weaponOf(shooter);
+    impacts.bullet(end, person, from, forceOf(WEAPON_IDS[gun - 1]));
+  },
   cars: () => vehicles.footprints(),
   myId: () => client.playerId,
   myName: () => playerName,
   nameOf: (id) => remotes.nameOf(id),
   positionOf: (id) => remotes.positionOf(id),
+  muzzleOf: (id) => {
+    const rig = id === client.playerId ? me.rig : remotes.bodyOf(id);
+    return rig?.gunPlace?.(gunPlace) ? gunPlace.muzzle : undefined;
+  },
 });
 // The client opens nothing yet: it connects at the end of this file, once everything that reacts to
-// the server exists (the first messages arrive right after joining) and the first frame is drawn.
+// the server exists (the first messages arrive right after joining) and the city can be drawn.
 // Signed in? The account service gives a one-use ticket for each attempt; the server then takes the
 // name from the account.
 let signedIn = false;
@@ -816,6 +980,10 @@ client.subscribe({
   },
   snapshot: (snapshot) => {
     me.health(snapshot.self.hp);
+    if (photo.isOpen && snapshot.self.hp < (latestSelf?.hp ?? 0)) {
+      photo.close();
+      hud.toast(i18n.t('photo.hurt'));
+    }
     latestSelf = snapshot.self;
     me.hold(snapshot.self.weapon);
     const serverMs = (snapshot.tick * 1000) / client.tickRate;
@@ -834,9 +1002,10 @@ client.subscribe({
     feedback.onEvent(event);
     audio.onEvent(event);
     streetLife?.onEvent(event);
-    if (event.e === 'kill') layDown(event.victim);
+    blows.onEvent(event, performance.now());
+    if (event.e === 'kill') layDown(event);
     if (event.e === 'blast') {
-      street.explosion(event.x, event.y, event.z);
+      impacts.blast(event);
       const away = Math.hypot(event.x - drawPos.x, event.z - drawPos.z);
       cameraFeel.jolt(1 - away / BLAST_FELT);
     }
@@ -848,6 +1017,7 @@ client.subscribe({
   closed: (reason) => {
     // The server said why (round under way, match full, out of date): show it and stay on screen.
     hint.hidden = false;
+    invite?.remove();
     hint.textContent = `Disconnected: ${reason.replace(/\.+$/, '')}. ${
       /sign in|ticket/i.test(reason)
         ? 'Open the menu (remove everything after the address) to sign in.'
@@ -1100,7 +1270,7 @@ world.onChange((map, closedDoors) => {
   rig.setMap(map);
   carRig.setMap(map);
   feedback.setMap(map);
-  gunfire.setMap(map);
+  impacts.setMap(map);
   setClosedDoors(mapObject, closedDoors);
 });
 // F uses whatever is in reach (lift, vault console…); the server decides if it works.
@@ -1159,10 +1329,40 @@ const phone = new PhoneView(
   },
 );
 document.body.append(phone.root);
+/** Photo mode (64.5): the camera in your own hand, and the picture yours to keep. */
+const photo = new PhotoMode({
+  map: MAP,
+  i18n,
+  isKey: (action, code) => bindings.keys(action).includes(code),
+  isHeld: (action) => input.isHeld(action),
+  onToggle: (open) => {
+    document.body.classList.toggle('taking-photo', open);
+    if (open) phone.setOpen(false);
+    hotkeys.setPaused(open);
+    input.setStill(open);
+    input.setPointing(open ? photo.point : undefined);
+  },
+  develop: (look, focus) => {
+    postFx.setLook(look);
+    postFx.setFocus(focus);
+  },
+  effects: postFx.effects,
+  shutter: () => sound.play('shutter'),
+  sharpen: (on) => {
+    sharpestNow = on;
+    resize();
+  },
+  onSaved: () => hud.toast(i18n.t('photo.saved')),
+  canvas: renderer.domElement,
+});
+document.body.append(photo.root);
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (pointer.locked && e.button === 0) photo.shoot();
+});
 window.addEventListener(
   'keydown',
   (e) => {
-    if (e.repeat || isTyping(e.target) || !phone.key(e.code)) return;
+    if (e.repeat || isTyping(e.target) || !(photo.key(e.code) || phone.key(e.code))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   },
@@ -1204,6 +1404,10 @@ const hotkeys = new Hotkeys(window, bindings)
       n === 0 ? i18n.t('radio.off') : `♪ ${DEFAULT_AUDIO_SETTINGS.radioNames[n - 1] ?? ''}`,
     );
   })
+  .onAction('photo', () => {
+    if (feedback.isAlive && sqlPanel.state !== 'open')
+      photo.open(camera, drawPos, camera.rotation.y, camera.rotation.x);
+  })
   .onAction('mute', () => hud.toast(sound.toggleMute() ? 'Sound off' : 'Sound on'))
   .onAction('use', () => {
     if (!feedback.isAlive) return;
@@ -1241,7 +1445,8 @@ hotkeys
 window.addEventListener(
   'wheel',
   (e) => {
-    if (pointer.locked && e.deltaY !== 0) weaponHand.cycle(e.deltaY > 0 ? 1 : -1);
+    if (photo.isOpen) photo.zoom(Math.sign(e.deltaY));
+    else if (pointer.locked && e.deltaY !== 0) weaponHand.cycle(e.deltaY > 0 ? 1 : -1);
   },
   { passive: true },
 );
@@ -1297,11 +1502,8 @@ const applySettings = (): void => {
   sound.setChannelVolume('ambience', s.audio.ambience);
   hint.textContent = i18n.t('game.hint');
   touch.refresh();
-  if (!fxParam) {
-    pinnedQuality = s.graphics.quality === 'auto' ? undefined : QUALITY_PRESETS[s.graphics.quality];
-    postFx.setLevel((pinnedQuality ?? quality?.current)?.fx ?? 'high');
-    resize();
-  }
+  pinnedSharpness = s.graphics.quality === 'auto' ? undefined : QUALITY_PRESETS[s.graphics.quality];
+  resize();
 };
 settings.subscribe(applySettings);
 i18n.onChange(applySettings);
@@ -1358,11 +1560,26 @@ if (previewPose === 'aim') {
 }
 
 // ?perf: `__budget()` in the console lists the triangles in view per part of the scene.
-if (params.has('perf'))
+/** While a view is being timed the game itself draws nothing. */
+let timing = false;
+if (params.has('perf') || spot)
   Object.assign(window, {
+    /** What this view costs: `await __time()`. */
+    __time: (frames?: number) => {
+      timing = true;
+      return timeFrames(
+        () => {
+          renderer.info.reset();
+          nextFrame(renderer);
+          postFx.render();
+        },
+        () => graphicsDone(renderer),
+        frames,
+      ).finally(() => (timing = false));
+    },
     __budget: () => sceneBudget(scene, camera),
     __renderer: renderer,
-    __game: { player, input, vehicles, myCar, street, client, streetLife, police },
+    __game: { player, input, vehicles, myCar, street, impacts, client, streetLife, police },
   });
 
 const stats = new FrameStats();
@@ -1376,6 +1593,8 @@ document.body.appendChild(overlay);
 const earForward = new Vector3();
 const earUp = new Vector3();
 /** Cars as audio hears them: the one you drive where your prediction has it, the rest as last sent. */
+/** People this near (m) are heard talking. */
+const EARSHOT = 24;
 function* heardCars(): Iterable<HeardCar> {
   for (const car of vehicles.states()) {
     if (car.id === myCar.carId && myCar.state) {
@@ -1386,25 +1605,26 @@ function* heardCars(): Iterable<HeardCar> {
 }
 let last = performance.now();
 let lastOverlay = 0;
-/** Resolves once the first frame is drawn (its shaders compiled): the moment to connect. */
-let frameDrawn: () => void = () => {};
-const firstFrame = new Promise<void>((resolve) => (frameDrawn = resolve));
+/** Resolves once all in view can be drawn (its shaders made): the moment to show it and connect. */
+let cityReady: () => void = () => {};
+const wholeCity = new Promise<void>((resolve) => (cityReady = resolve));
+let covered = true;
 const joinPause = new JoinPause();
 renderer.setAnimationLoop((now) => {
+  if (timing) return;
   const frameMs = now - last;
   last = now;
   stats.push(frameMs);
   renderer.info.reset();
-  // While you join and the rest of the art arrives, frames say nothing about how fast this machine draws.
+  // While you join and the rest of the art arrives, or a shader is being made, frames say nothing
+  // about how fast this machine draws.
   const settled =
-    client.status !== 'connecting' && client.status !== 'joining' && later.pending === 0;
-  if (settled && quality && !pinnedQuality && fxBudget?.push(frameMs) && quality.stepDown()) {
-    postFx.setLevel(quality.current.fx);
+    client.status !== 'connecting' &&
+    client.status !== 'joining' &&
+    later.pending === 0 &&
+    !warmUp?.left;
+  if (settled && !sharpestNow && sharpness.push(frameMs) && !pinnedSharpness && !sharpParam)
     resize();
-    console.info(
-      `frames over budget: quality down to ${quality.current.fx} at ${quality.pixelRatio}× pixels`,
-    );
-  }
   aimAssist.update(frameMs / 1000);
   gamepad.update(frameMs / 1000);
   // Never more than the server rewinds: a slow start would otherwise read as a cheat's claim.
@@ -1433,7 +1653,7 @@ renderer.setAnimationLoop((now) => {
     if (down) moments.died();
   }
   barkView.frame(now);
-  vaultArt?.update(now / 1000, frameMs / 1000, (id) => vaultAlerts.isAlert(id, now / 1000));
+  vaultArt?.update(now / 1000, frameMs / 1000);
   bankingProgress.update(now);
   roundUi.update(now);
   hitboxes?.update(remotes.poses());
@@ -1492,7 +1712,8 @@ renderer.setAnimationLoop((now) => {
   // Aiming: the view zooms to the held gun's zoom (a scope at 3× and more), and look slows with it.
   const held = weaponTable.get(WEAPON_IDS[me.held - 1]);
   const aiming = input.aiming && feedback.isAlive && !myCar.aboard && held !== undefined;
-  const fov = aimView.update(aiming ? held.aimZoom : 1, frameMs / 1000) * cameraFeel.fovScale;
+  const zoomed = aimView.update(aiming ? held.aimZoom : 1, frameMs / 1000) * cameraFeel.fovScale;
+  const fov = photo.isOpen ? photo.fov : zoomed;
   const aside = viewAside.update(sqlPanel.state === 'open' ? sqlPanel.width : 0, frameMs / 1000);
   if (aside || Math.abs(camera.fov - fov) > 1e-3) {
     camera.fov = fov;
@@ -1511,7 +1732,12 @@ renderer.setAnimationLoop((now) => {
       // Through a scope your own body would fill the view.
       hidden: (myCar.aboard && !seat) || aimView.scoped,
       seat,
-      pace: driven && carSpec && Math.abs(driven.speed) / carSpec.maxSpeed,
+      drive: driven &&
+        carSpec && {
+          speed: driven.speed,
+          pace: Math.abs(driven.speed) / carSpec.maxSpeed,
+          yaw: driven.yaw,
+        },
       aiming,
       yaw: input.currentYaw,
       pitch: input.currentPitch,
@@ -1538,9 +1764,14 @@ renderer.setAnimationLoop((now) => {
   cameraFeel.apply(camera, camera.rotation.y, camera.rotation.x);
   // The kill-cam: a few seconds from where the player who put you down stood.
   killCam.frame(now, feedback.isAlive);
-  if (!feedback.isAlive && killCam.active(now)) {
+  if (feedback.isAlive) downView.stop();
+  else if (killCam.active(now)) {
     const at = killCam.killerId === undefined ? undefined : remotes.positionOf(killCam.killerId);
     if (at) killCam.place(camera, at, drawPos);
+  } else downView.place(camera, drawPos, input.currentYaw, frameMs / 1000);
+  if (photo.isOpen) {
+    if (feedback.isAlive) photo.update(camera, drawPos, frameMs / 1000);
+    else photo.close();
   }
   // Time of day from the match clock, so every player shares one sky (?hour=22 pins it).
   const hour =
@@ -1549,15 +1780,22 @@ renderer.setAnimationLoop((now) => {
   if (Math.abs(hour - lighting.state.hour) > SKY_STEP_HOURS) {
     lighting.apply(skyAt(hour));
     postFx.setNight(lighting.state.night);
-    if (cityKit) setNightGlow(cityKit.materials, lighting.state.night);
-    if (carAssets) carAssets.nightGlow.value = lighting.state.night;
-    streetLife?.props.setNight(lighting.state.night);
-    outskirts?.setNight(lighting.state.night);
-    if (interiorKit) interiorKit.nightGlow.value = lighting.state.night;
+    cityParts?.setNight(lighting.state.night, hour);
+    cityArt?.adverts.setNight(lighting.state.night);
+    cityArt?.overhead?.setNight(lighting.state.night);
+    streetLife?.props.setNight(lighting.state.night, lighting.state.hour);
+    outskirts?.setNight(lighting.state.night, hour);
     facades?.setNight(lighting.state.night);
-    decor?.setNight(lighting.state.night);
   }
+  // The signals show what the server's cars go by, as late as those cars are drawn.
+  streetLife?.props.setClock(
+    (serverClock.ready ? serverClock.serverTimeAt(now) - INTERP_DELAY_MS : now) / 1000,
+  );
   bankLod.update(player.body.x, player.body.y, player.body.z);
+  const room = lightRoomNear(bankLod.rooms, camera.position.x, camera.position.z);
+  const rings = (v: { id: string; tier: number }) =>
+    v.tier === room?.tier && vaultAlerts.isAlert(v.id, now / 1000);
+  ringAlarm(MAP.vaults?.some(rings) ?? false, frameMs / 1000);
   camera.getWorldDirection(earForward);
   earUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
   // Weather from the same clock as the sky (?weather=clear|fog|rain|storm pins it).
@@ -1566,8 +1804,17 @@ renderer.setAnimationLoop((now) => {
     weatherAt(serverClock.ready ? serverClock.serverTimeAt(now) : 0, MAP.id, liveWorld.atmosphere),
   );
   weatherFx.set(weather);
+  blow(frameMs / 1000, weather.rain, reducedMotion(settings.current));
+  streetAir?.update(frameMs / 1000, {
+    time: now / 1000,
+    night: lighting.state.night,
+    rain: weather.rain,
+    calm: reducedMotion(settings.current),
+  });
   audio.update({
     rain: weather.rain,
+    night: lighting.state.night,
+    people: streetLife?.crowd.count(camera.position, EARSHOT) ?? 0,
     dt: frameMs / 1000,
     listener: { at: camera.position, forward: earForward, up: earUp },
     me: {
@@ -1640,25 +1887,70 @@ renderer.setAnimationLoop((now) => {
     minimap.draw(here, markers, now / 1000);
     if (fullMap.isOpen) fullMap.draw(here, hospital ? [...markers, hospital] : markers, now / 1000);
   }
-  streetLife?.update(drawPos, frameMs / 1000);
-  outskirts?.update(frameMs / 1000);
+  camera.getWorldDirection(cameraAhead);
+  const level = Math.hypot(cameraAhead.x, cameraAhead.z);
+  streetLife?.update(
+    // Straight up or down there is no ahead: everybody is drawn.
+    {
+      x: drawPos.x,
+      z: drawPos.z,
+      ...(level > 0.3 && { ahead: { x: cameraAhead.x / level, z: cameraAhead.z / level } }),
+    },
+    frameMs / 1000,
+    serverClock.ready ? (serverClock.serverTimeAt(now) - INTERP_DELAY_MS) / 1000 : undefined,
+  );
+  vehicles.dress(lighting.state.night, camera.position, frameMs / 1000);
+  outskirts?.update(frameMs / 1000, weather.rain, camera.position);
+  if (lightGrid) {
+    lightGrid.begin(camera.position.x, camera.position.z);
+    const { night } = lighting.state;
+    streetLife?.props.shine(lightGrid);
+    cityArt?.overhead?.shine(lightGrid, camera.position);
+    carLights.shine(lightGrid, vehicles.drawn(), camera.position, night);
+    police.shine(lightGrid, night);
+    street.shine(lightGrid);
+    lightGrid.end();
+    airGlow?.update();
+  }
   lighting.frame(camera);
-  weatherFx.frame(frameMs / 1000, camera);
+  renderer.toneMappingExposure = lighting.state.exposure;
+  weatherFx.frame(
+    frameMs / 1000,
+    camera,
+    momentPin ? Number(momentPin) : serverClock.ready ? serverClock.serverTimeAt(now) : now,
+  );
   police.update(vehicles.drawn(), camera.position, frameMs / 1000);
   carEffects.update(vehicles.drawn(), camera.position, frameMs / 1000);
+  carDebris.update(frameMs / 1000);
+  showShots();
   gunfire.update(frameMs / 1000);
-  street.update(frameMs / 1000, lighting.state.night, renderer.domElement.height);
+  impacts.update(frameMs / 1000);
+  street.update(frameMs / 1000, camera.position);
   lighting.follow((driven && vehicles.modelOf(myCar.carId)?.object) ?? me.rig.object);
   const joining = client.status === 'connecting' || client.status === 'joining';
   if (joinPause.draws(joining, now, frameMs)) {
-    postFx.render(scene, camera);
-    frameDrawn();
+    warmUp?.update();
+    clouds?.update(
+      renderer,
+      coverIn(weather),
+      lighting.state.lightDirection,
+      frameMs / 1000,
+      covered,
+    );
+    postFx.render();
+    photo.afterFrame();
+    if (covered) {
+      // What may come into view later is made ready behind the game.
+      const left = shaders?.inView ?? 0;
+      loading.preparing(left);
+      if (left === 0 && !cityOnItsWay && (clouds?.ready ?? true)) cityReady();
+    }
   }
 
   if (now - lastOverlay > 500) {
     lastOverlay = now;
-    const { calls, triangles } = renderer.info.render;
-    overlay.textContent = `${client.status} · rtt ${client.rttMs.toFixed(0)} ms · players ${remotes.count + 1} · pending ${predicted.pendingCount} · corr ${predicted.lastCorrection.toFixed(3)} m · ${stats.fps.toFixed(0)} fps · worst ${stats.worstMs.toFixed(0)} ms · ${calls} calls · ${(triangles / 1000).toFixed(1)}k tris · fx ${postFx.level} @${renderer.getPixelRatio()}×`;
+    const { drawCalls: calls, triangles } = renderer.info.render;
+    overlay.textContent = `${client.status} · rtt ${client.rttMs.toFixed(0)} ms · players ${remotes.count + 1} · pending ${predicted.pendingCount} · corr ${predicted.lastCorrection.toFixed(3)} m · ${stats.fps.toFixed(0)} fps · worst ${stats.worstMs.toFixed(0)} ms · ${calls} calls · ${(triangles / 1000).toFixed(1)}k tris · fx ${postFx.effects ? 'on' : 'off'} @${(renderer.getPixelRatio() * postFx.scale).toFixed(2)}×`;
   }
 });
 
@@ -1666,7 +1958,14 @@ renderer.setAnimationLoop((now) => {
 // the page busy for many seconds, and a socket opened before that could not send its join in time.
 // A hidden tab draws no frames, so it connects after a few seconds anyway.
 const clearStage = players?.people ? dressRehearsal(scene, createRig) : undefined;
-await Promise.race([firstFrame, new Promise((resolve) => setTimeout(resolve, 5000))]);
+await Promise.race([
+  wholeCity,
+  new Promise((resolve) => setTimeout(resolve, document.hidden ? 5000 : 30_000)),
+]);
+sound.prepare();
+covered = false;
+loading.done();
 clearStage?.();
-void client.connect();
+if (spot) vehicles.onSnapshot(performance.now(), spotCars(spot), []);
+else void client.connect();
 later.start();

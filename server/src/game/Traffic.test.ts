@@ -6,6 +6,7 @@ import {
   DEFAULT_VEHICLE_SETTINGS,
   HEIST_MAP,
   PROTOCOL_VERSION,
+  STOP_LINE,
   laneCentre,
   mapById,
   roadLines,
@@ -148,27 +149,31 @@ describe('traffic (29.2)', () => {
     expect(closest).toBeGreaterThan(2.5); // car footprints are about 1.8 × 4.2
   });
 
-  it('never jams: after minutes of driving, cars near the player still get about', () => {
-    const { join, seconds, traffic } = setup({ count: 40 });
-    join({ x: 0, z: 0 });
-    seconds(150);
-    const passed = new Map<number, number>();
-    const was = new Map(traffic().map((c) => [c.id, { ...c.state }]));
-    for (let t = 0; t < 60; t++) {
-      seconds(1);
-      for (const c of traffic()) {
-        const last = was.get(c.id) as { x: number; z: number };
-        const step = Math.hypot(c.state.x - last.x, c.state.z - last.z);
-        if (step < 30) passed.set(c.id, (passed.get(c.id) ?? 0) + step);
-        was.set(c.id, { ...c.state });
+  // Three and a half minutes of traffic: some seconds of work, more on a busy computer.
+  it(
+    'never jams: after minutes of driving, cars near the player still get about',
+    { timeout: 30_000 },
+    () => {
+      const { join, seconds, traffic } = setup({ count: 40 });
+      join({ x: 0, z: 0 });
+      seconds(150);
+      const passed = new Map<number, number>();
+      const was = new Map(traffic().map((c) => [c.id, { ...c.state }]));
+      for (let t = 0; t < 60; t++) {
+        seconds(1);
+        for (const c of traffic()) {
+          const last = was.get(c.id) as { x: number; z: number };
+          const step = Math.hypot(c.state.x - last.x, c.state.z - last.z);
+          if (step < 30) passed.set(c.id, (passed.get(c.id) ?? 0) + step);
+          was.set(c.id, { ...c.state });
+        }
       }
-    }
-    const near = traffic().filter((c) => Math.hypot(c.state.x, c.state.z) < 150);
-    const stuck = near.filter((c) => (passed.get(c.id) ?? 0) < 5);
-    expect(near.length).toBeGreaterThan(8);
-    expect(stuck.length).toBeLessThan(near.length / 4);
-    // Three and a half minutes of traffic: more than the default 5 s where the whole suite runs at once.
-  }, 20_000);
+      const near = traffic().filter((c) => Math.hypot(c.state.x, c.state.z) < 150);
+      const stuck = near.filter((c) => (passed.get(c.id) ?? 0) < 5);
+      expect(near.length).toBeGreaterThan(8);
+      expect(stuck.length).toBeLessThan(near.length / 4);
+    },
+  );
 
   it('stops for a red light: cars are seen standing still in front of junctions, and rarely run one', () => {
     const { join, seconds, traffic } = setup({ count: 40 });
@@ -198,6 +203,30 @@ describe('traffic (29.2)', () => {
     expect(entries).toBeGreaterThan(5); // traffic flows through junctions
     expect(waiting).toBeGreaterThan(5); // and waits at them
   }, 20_000);
+
+  it('waits behind the line, not on the crossing', () => {
+    const { join, seconds, traffic } = setup({ count: 40 });
+    join({ x: 0, z: 0 });
+    const half = layout.settings.streetWidth / 2;
+    const lines = layout.streetLinesX;
+    let first = 0;
+    let onCrossing = 0;
+    for (let t = 0; t < 120; t++) {
+      seconds(1);
+      for (const c of traffic()) {
+        if (Math.abs(c.state.speed) > 0.1) continue;
+        const v = { x: -Math.sin(c.state.yaw), z: -Math.cos(c.state.yaw) };
+        const along = Math.abs(v.x) > 0.9 ? c.state.x * v.x : c.state.z * v.z;
+        const nose = along + c.spec.length / 2;
+        // How far its nose is from the junction it faces (the lines lie the same way round both ways).
+        const ahead = Math.min(...lines.map((l) => l - half - nose).filter((d) => d > -1));
+        if (ahead < STOP_LINE.crossing + STOP_LINE.deep) onCrossing++;
+        else if (ahead < STOP_LINE.stop + 1.5) first++;
+      }
+    }
+    expect(first).toBeGreaterThan(5);
+    expect(onCrossing).toBeLessThan(first / 3);
+  });
 
   it('stands still for a while after being hit, then drives on', () => {
     const { join, seconds, traffic, match } = setup({ count: 20, crashSeconds: 6 });

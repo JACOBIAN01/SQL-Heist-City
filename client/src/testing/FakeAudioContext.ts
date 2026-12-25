@@ -52,8 +52,10 @@ export class FakeSource extends FakeNode {
   constructor() {
     super('source');
   }
-  start(): void {
+  startsAt = 0;
+  start(when = 0): void {
     this.started = true;
+    this.startsAt = when;
   }
   stop(when = 0): void {
     this.stoppedAt = when;
@@ -97,8 +99,15 @@ export class FakeAudioContext {
     upY: param(),
     upZ: param(),
   };
+  private readonly gains: FakeGain[] = [];
   createGain(): FakeGain {
-    return new FakeGain();
+    const gain = new FakeGain();
+    this.gains.push(gain);
+    return gain;
+  }
+  /** What feeds each echo, in the order the echoes were made. */
+  places(): FakeGain[] {
+    return this.gains.filter((g) => g.outputs.some((o) => o.kind === 'echo'));
   }
   createBufferSource(): FakeSource {
     const source = new FakeSource();
@@ -110,8 +119,11 @@ export class FakeAudioContext {
     this.panners.push(panner);
     return panner;
   }
-  createDelay(): FakeNode & { delayTime: FakeParam } {
-    return Object.assign(new FakeNode('delay'), { delayTime: param() });
+  createConvolver(): FakeNode & { buffer: AudioBuffer | null; normalize: boolean } {
+    return Object.assign(new FakeNode('echo'), { buffer: null, normalize: true });
+  }
+  createWaveShaper(): FakeNode & { curve: Float32Array | null } {
+    return Object.assign(new FakeNode('limit'), { curve: null });
   }
   createBiquadFilter(): FakeNode & { type: string; frequency: FakeParam } {
     return Object.assign(new FakeNode('filter'), { type: '', frequency: param() });

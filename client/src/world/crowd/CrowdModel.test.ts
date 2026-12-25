@@ -6,6 +6,7 @@ import {
   type CityLayout,
 } from '@heist/shared';
 import { CrowdModel, pointOn, ringOf } from './CrowdModel';
+import { crossingsIn, placesIn } from './places';
 
 const city = mapById('city')?.city as CityLayout;
 const settings =
@@ -42,27 +43,81 @@ describe('CrowdModel', () => {
     expect(new CrowdModel(city, settings({ count: 0 }), 'x').size).toBe(0);
   });
 
-  it('keeps everyone on a sidewalk ring of a block, never in the road or inside a building', () => {
-    const crowd = new CrowdModel(city, settings({ count: 200 }), 'x');
-    crowd.update(30);
-    const inset = city.settings.sidewalkWidth / 2;
+  /** The block somebody is on, sidewalk included. */
+  const blockAt = ({ x, z }: { x: number; z: number }) =>
+    city.blocks.find(({ outer: r }) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ);
+  const walkFor = (crowd: CrowdModel, seconds: number, from = 0) => {
+    for (let i = 0; i < seconds * 10; i++) crowd.update(0.1, [], from + i / 10);
+  };
+
+  it('keeps everyone on the sidewalk, but for those who cross at a corner', () => {
+    const crowd = new CrowdModel(city, settings({ count: 300 }), 'x');
+    walkFor(crowd, 90);
+    let crossing = 0;
     for (const p of all(crowd)) {
-      const onRing = city.blocks.some((b) => {
-        const r = b.outer;
-        const inside =
-          p.x >= r.minX + inset - 1e-6 &&
-          p.x <= r.maxX - inset + 1e-6 &&
-          p.z >= r.minZ + inset - 1e-6 &&
-          p.z <= r.maxZ - inset + 1e-6;
-        const onEdge =
-          Math.abs(p.x - (r.minX + inset)) < 1e-6 ||
-          Math.abs(p.x - (r.maxX - inset)) < 1e-6 ||
-          Math.abs(p.z - (r.minZ + inset)) < 1e-6 ||
-          Math.abs(p.z - (r.maxZ - inset)) < 1e-6;
-        return inside && onEdge;
-      });
-      expect(onRing, `${p.x},${p.z}`).toBe(true);
+      const r = blockAt(p)?.outer;
+      if (r) {
+        const in_ = Math.min(p.x - r.minX, r.maxX - p.x, p.z - r.minZ, r.maxZ - p.z);
+        expect(in_, `${p.x},${p.z}`).toBeLessThan(city.settings.sidewalkWidth);
+        if (in_ > 0.4) expect(p.y).toBeCloseTo(0.15);
+        continue;
+      }
+      crossing++;
+      expect(p.move).not.toBe('talk');
+      // On the bars of a crossing, which lie within four metres of the corner.
+      const near = city.blocks.some(({ outer: b }) =>
+        [b.minX, b.maxX].some((x) =>
+          [b.minZ, b.maxZ].some((z) => Math.min(Math.abs(p.x - x), Math.abs(p.z - z)) < 4),
+        ),
+      );
+      expect(near).toBe(true);
     }
+    expect(crossing).toBeGreaterThan(0);
+  });
+
+  it('steps off the kerb only while the light lets them get across', () => {
+    const crowd = new CrowdModel(city, settings({ count: 300 }), 'x');
+    const greens = crossingsIn(city).flat(2);
+    // Somewhere in the city it is always green; at any one crossing it is not.
+    for (const { greenLeft } of greens) {
+      const times = Array.from({ length: 28 }, (_, t) => greenLeft(t));
+      expect(Math.max(...times)).toBeGreaterThan(10);
+      expect(times.filter((left) => left === 0).length).toBeGreaterThan(10);
+    }
+    // With the clock standing still nobody is let go who was not let go at once.
+    for (let i = 0; i < 1200; i++) crowd.update(0.1, [], 0);
+    const waiting = all(crowd).filter((p) => p.act === 'idle').length;
+    expect(waiting).toBeGreaterThan(60);
+  });
+
+  it('has people talk in pairs, face to face, one listening while the other speaks', () => {
+    const crowd = new CrowdModel(city, settings({ count: 100 }), 'x');
+    const [a, b] = all(crowd);
+    if (!a || !b) throw new Error('nobody there');
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeCloseTo(0.95);
+    expect(Math.cos(a.heading - b.heading)).toBeCloseTo(-1);
+    expect(Math.atan2(b.x - a.x, b.z - a.z)).toBeCloseTo(
+      Math.atan2(Math.sin(a.heading), Math.cos(a.heading)),
+    );
+    expect(a.move).not.toBe(b.move);
+  });
+
+  it('has people sit and wait where there is something to sit on, until a shot is fired', () => {
+    const places = placesIn(city);
+    expect(places.seats.length).toBeGreaterThan(20);
+    expect(places.stops.length).toBeGreaterThan(5);
+    const crowd = new CrowdModel(city, settings({ count: 300 }), 'x', places);
+    walkFor(crowd, 20);
+    const seated = all(crowd).filter((p) => p.move === 'seated' || p.move === 'seatedLook');
+    expect(seated.length).toBeGreaterThan(8);
+    const [someone] = seated;
+    if (!someone) throw new Error('nobody sits');
+    crowd.alarm(someone.x + 5, someone.z);
+    crowd.update(0.1);
+    expect(all(crowd)[someone.id]).toMatchObject({ act: 'run', move: 'run' });
+    walkFor(crowd, 3);
+    const now = all(crowd)[someone.id];
+    expect(Math.hypot((now?.x ?? 0) - someone.x, (now?.z ?? 0) - someone.z)).toBeGreaterThan(5);
   });
 
   it('strolls at walking pace', () => {
@@ -118,7 +173,12 @@ describe('CrowdModel', () => {
 
   it('jumps out of the way of a car that comes at them, and gets up again', () => {
     const crowd = quiet();
-    const someone = all(crowd)[0];
+    const people = all(crowd);
+    // Somebody by themselves: friends would jump too.
+    const someone = people.find(
+      (p) =>
+        p.act === 'walk' && people.every((q) => q === p || Math.hypot(q.x - p.x, q.z - p.z) > 15),
+    );
     if (!someone) throw new Error('nobody there');
     const shouted: number[] = [];
     crowd.onShout = (x) => shouted.push(x);

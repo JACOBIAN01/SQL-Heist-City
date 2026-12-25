@@ -70,7 +70,7 @@ Hitscan, headshot ×2. Guns are earned **per life**.
 
 **Weapon wheel (42.3):** hold E, point, let go. Guns you have not earned are there too, dimmed. The number keys and the mouse wheel still work.
 
-**Where bullets land (42.1):** dust and a hole in walls and roads, sparks off cars, a puff of cloth off people (no blood), brass on the ground. All of it is made by each client from the shots it already hears about (`Gunfire`).
+**Where bullets land (42.1):** dust and a hole in walls and roads, sparks off cars, a puff of cloth off people (no blood), brass on the ground. All of it is made by each client from the shots it already hears about (`Gunfire`). Since Phase 62 the hole fits what was hit, and windows of houses, shops and cars crack and fall out. That is only to look at: a broken window still stops bullets.
 
 **Help with aiming (42.4):** on a controller or a touch screen the view turns at half speed over somebody in sight and, with the gun up, drifts toward them slightly while the stick moves. A mouse never gets any. Settings → Controls switches it off.
 
@@ -114,7 +114,7 @@ Tier 1 ≈ 30–60 s, tier 5 ≈ 4–6 min. Admin analytics show real medians; t
 | suv | 17 m/s | 6 | 14 | 0.6 | 4.2 × 2.1 |
 | motorbike | 29 m/s | 12 | 20 | 0.6 | 2.1 × 0.8 |
 
-**Models:** Quaternius *Cars* (CC0): NormalCar1/2, Taxi and Cop are sedans; SportsCar and SportsCar2 are sports; SUV is an SUV (`CAR_KIND`, client). The pack has no motorbike, so it is built from simple shapes in code (`motorbike.ts`); about one parking space in seven holds one.
+**Models (Phase 57):** eight sedans (a taxi and a police car among them), five sports cars, six SUVs, vans and pickups, and a motorbike (`MODELS_FOR`, client; sources in credits.md). A car's variant picks its model and its number its colour. About one parking space in seven holds a motorbike.
 
 **Getting in and out (8.8):** every car belongs to the server.
 - **Parked cars:** the city parks about 50 cars along the kerbs (`parkedCarChance` per slot, facing the traffic on that side, clear of the lane spawns). They are back in their spots at the start of each round.
@@ -128,7 +128,7 @@ Tier 1 ≈ 30–60 s, tier 5 ≈ 4–6 min. Admin analytics show real medians; t
 Cars are solid to people on foot: after each movement step a body is pushed out of any car footprint it overlaps (`pushBodyOutOfCars`, shared by the server and client prediction), losing the speed it had into the car. A car rolling into someone shoves them aside, never into a wall (that push is skipped). Bodies on an upper floor (y ≥ 1.4 m) ignore cars. 
 
 ## Hearing (Phase 8.10)
-Sound is information. Gunshots carry 220 m and stay loud for 18 m, so a fight is heard streets away and roughly where it is. Footsteps carry only 28 m, and crouching makes them a third as loud: sneaking up works. A cracked vault lock rings that bank's alarm for 18 s, out to 160 m, which tells everyone nearby that a vault is being worked. All of these numbers are in `shared/src/config/audio.ts`. Design and code: frontend.md "Audio".
+Sound is information. Gunshots carry 220 m and stay loud for 18 m, so a fight is heard streets away and roughly where it is. Footsteps carry only 28 m, and crouching makes them a third as loud: sneaking up works. A cracked vault lock rings that bank's alarm for 18 s, out to 160 m, which tells everyone nearby that a vault is being worked. Since Phase 64 walls dull what is behind them, a far shot is heard after it is seen (half a second at 170 m), and a bullet that passes within 5 m hisses on the side it passes. All of these numbers are in `shared/src/config/audio.ts`. Design and code: frontend.md "Audio".
 
 ## Alarms, bounties and the feed (Phase 9.7)
 - **Alarm:** every cracked vault lock puts a red line in everyone's feed: "ALARM · Metro Capital (bank 3): lock 2/3 cracked". The bank's minimap marker pulses and its bell rings. It says where, never who: the crackers stay anonymous until they carry the cash.
@@ -264,11 +264,11 @@ Tutorial and duel rooms have no police. All numbers are settings.
 
 ## The street (Phase 43)
 
-About 300 passers-by walk the sidewalks (`atmosphere.crowd`). They run from shots and explosions, jump out of the way of cars, and go down to a bumper, a bullet or a fist; they always get up and run. Nobody dies. Each client makes its own crowd, so they are no part of the match: nothing about them is sent, and they cannot be used to hide from or win against anybody. You can see the driver of every moving car, and taking one throws its driver onto the road. Lamps, trees, benches, stalls, awnings and signs differ by district. A car sends them flying; they are for the eye only, so they never stop a car or a bullet.
+About 700 passers-by are in the city (`atmosphere.crowd`): they walk, talk, sit, wait for the bus and cross with the lights. They run from shots and explosions, jump out of the way of cars, and go down to a bumper, a bullet or a fist; they always get up and run. Nobody dies. Each client makes its own crowd, so they are no part of the match: nothing about them is sent, and they cannot be used to hide from or win against anybody. You can see the driver of every moving car, and taking one throws its driver onto the road. Lamps, trees, benches, stalls, awnings and signs differ by district. A car sends them flying; they are for the eye only, so they never stop a car or a bullet.
 
 ## Weather (Phase 29.5)
 
-The match clock is cut into spells of `atmosphere.weather.spellMinutes`, each clear, foggy, rainy or stormy by `weights`, the same for everyone and blended over `blendSeconds`. Fog shortens how far you see; rain draws streaks and adds a rain sound. It changes nothing about shooting, damage or grading.
+The match clock is cut into spells of `atmosphere.weather.spellMinutes`, each clear, foggy, rainy or stormy by `weights`, the same for everyone and blended over `blendSeconds`. Fog shortens how far you see; rain wets the streets and adds a rain sound, and a storm brings lightning and thunder at the same moment for everyone. It changes nothing about shooting, damage or grading.
 
 ## Shops (Phase 29.6)
 
@@ -340,7 +340,7 @@ A wide card, one at a time, for the few things worth it: the getaway, the cash c
 
 Every street runs on past the last block to a four-lane highway ring. South of it lie a promenade, a beach with a pier, and the sea; on the other sides hills rise to about 14 m, with a fence at the edge of the world. Cars and people climb them; a car that leaves the ground flies, and leans as it lands. `city.outskirts` sets how far the world goes on (134 m by default; 0 gives the old walled city, and a map can ask for it as `city~outskirts=0`).
 
-Traffic drives the highway at 15 m/s without stopping; whoever comes from a street waits for a gap. Cars that nobody is near join the road again in the haze where players are, so a few dozen keep every street busy. Police cars come from the highway too.
+Traffic lights stand at every junction inside the ring and show what the self-driving cars obey; they wait behind the stop line, so the crossing stays free. Traffic drives the highway at 15 m/s without stopping; whoever comes from a street waits for a gap. Cars that nobody is near join the road again in the haze where players are, so a few dozen keep every street busy. Police cars come from the highway too.
 
 **Jumps (47.3):** eight wooden ramps stand about, marked on both maps. Landing one at the wheel, straight and in one piece, at least 8 m on, pays $400 once a round per ramp, and $2,500 more for the last of the eight (`heist.stunts`). At full speed a sedan flies about 35 m.
 
@@ -383,6 +383,9 @@ The fastest heist on each bank is kept as a ghost. The moment you begin on that 
 ## Country looks (Phase 34.7)
 
 Under Settings → Language, pick a **Country look**: India or the United Kingdom change the money symbol and digit grouping, the banks' names and the crew's names, everywhere the game writes them. The numbers underneath do not change, so a class can mix looks and still play the same heist.
+
+## Photo mode (Phase 64.5)
+Press L (or Camera on the phone) to hide the screen and move the camera yourself: up to 4 m from your head, never through a wall. Pick one of six looks, blur the background, and click to save the picture to your downloads. The world does not wait: you stand still meanwhile, and if you are hit the camera goes away.
 
 ## Kill-cam (Phase 35.1)
 

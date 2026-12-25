@@ -1,6 +1,11 @@
+import { uniform } from 'three/tsl';
 import { Color, Group, InstancedMesh, Mesh, Object3D, type BufferGeometry } from 'three';
 import { SeededRng, type CityLayout, type OutskirtsLayout } from '@heist/shared';
 import { createBakedColourMaterial } from '../../render/bakedColourMaterial';
+import type { Skins, SurfaceTextures } from '../city/building/surfaces';
+import { Grass } from '../nature/Grass';
+import { FarShore } from './FarShore';
+import { createLandMaterial } from './landMaterial';
 import { onTheWay } from './onTheWay';
 import { Sea } from './sea';
 import { fenceShape, markings, parasolShape, pierShape, rampShape } from './shapes';
@@ -19,8 +24,11 @@ const BEACH = [0xd9553f, 0x2f7fb0, 0xe0b23a, 0x3f9a6b, 0xe8e2d2] as const;
  */
 export class Outskirts {
   readonly root = new Group();
-  readonly nightGlow = { value: 0 };
+  readonly nightGlow = uniform(0);
   private readonly sea: Sea;
+  private readonly farShore: FarShore;
+  private readonly grass: Grass | undefined;
+  private readonly land: Mesh[] = [];
   private readonly material = createBakedColourMaterial({
     name: 'outskirts',
     nightGlow: this.nightGlow,
@@ -31,6 +39,8 @@ export class Outskirts {
   constructor(
     private readonly city: CityLayout,
     private readonly layout: OutskirtsLayout,
+    /** With all that needs a real graphics chip: blades of grass. */
+    rich = false,
   ) {
     const o = layout;
     this.root.name = 'outskirts';
@@ -40,9 +50,13 @@ export class Outskirts {
       mesh.receiveShadow = true;
       mesh.name = 'land';
       this.root.add(mesh);
+      this.land.push(mesh);
     }
+    this.grass = rich ? new Grass(city, o) : undefined;
+    if (this.grass) this.root.add(this.grass.mesh);
     this.sea = new Sea(o);
-    this.root.add(this.sea.mesh);
+    this.farShore = new FarShore(o);
+    this.root.add(this.sea.mesh, this.farShore.mesh);
     this.add('road-lines', markings(city, o), false);
     this.add('pier', pierShape(o), true);
     this.ramps(o);
@@ -57,12 +71,20 @@ export class Outskirts {
     return surface === 'land' || surface === 'sand';
   }
 
-  setNight(night: number): void {
+  setNight(night: number, hour: number): void {
     this.nightGlow.value = night;
+    this.farShore.setNight(night, hour);
   }
 
-  update(dtSeconds: number): void {
-    this.sea.update(dtSeconds);
+  update(dtSeconds: number, rain: number, eye: { readonly x: number; readonly z: number }): void {
+    this.sea.update(dtSeconds, rain);
+    this.grass?.update(eye);
+  }
+
+  /** Photographs of the ground have arrived: until then it is painted in plain colours. */
+  dress(textures: SurfaceTextures, skins: Skins): void {
+    const real = createLandMaterial(textures, skins, this.layout);
+    for (const mesh of this.land) mesh.material = real;
   }
 
   private add(name: string, geometry: BufferGeometry, shadow: boolean): void {

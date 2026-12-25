@@ -1,99 +1,136 @@
-import { Group } from 'three';
+import { Group, type Object3D } from 'three';
 import {
   BANK_LAYOUTS,
-  ceilingHeight,
+  FURNITURE_PIECES,
+  isFurniturePiece,
   placeFurniture,
-  stairFootprint,
-  type BankLayout,
+  type FurniturePieceId,
   type GameMap,
-  type PlacedBank,
+  type PlacedFurniture,
 } from '@heist/shared';
 import { mergeByMaterial } from '../../render/mergeByMaterial';
-import { DOOR_LEAF, doorLeaves, leafMesh } from './BankDoorLeaves';
-import type { InteriorKit } from './InteriorKit';
+import type { BankMaterials } from './bankMaterials';
+import { DOOR_LEAF, doorLeaves } from './BankDoorLeaves';
+import { SCANNED, ScanSet, type Furnishings } from './furniture/furnishings';
+import { BUILT } from './furniture/pieces';
+import { wallThings } from './furniture/wallThings';
 
-/**
- * Draws the furniture of every bank on the map with the interior kit, from
- * the same placement list the colliders come from (placeFurniture), so a
- * solid desk is exactly where it blocks you. Each storey's pieces, ceiling
- * lamps and door leaves are merged into one mesh (the kit shares one material),
- * tagged with its bank and storey so `BankLod` can leave out floors nobody can see.
- */
-export function buildBankFurniture(kit: InteriorKit, map: GameMap): Group {
+/** A built piece as large as the layouts say it is. */
+export function buildPiece(id: FurniturePieceId, materials: BankMaterials, seed = ''): Object3D {
+  const build = BUILT[id];
+  if (!build) throw new Error(`${id} is not built`);
+  const { min, max } = FURNITURE_PIECES[id];
+  const [w, h, d] = [0, 1, 2].map((i) => (max[i] as number) - (min[i] as number)) as [
+    number,
+    number,
+    number,
+  ];
+  return build(materials, { w, h, d, seed });
+}
+
+const stand = (o: Object3D, p: PlacedFurniture): Object3D => {
+  o.position.set(p.x, p.y, p.z);
+  o.rotation.y = p.yaw;
+  o.scale.setScalar(p.scale);
+  return o;
+};
+
+/** Every storey of every bank, in a group of its own that `BankLod` can switch. */
+function eachStorey(
+  map: GameMap,
+  name: string,
+  fill: (
+    storey: number,
+    placed: readonly PlacedFurniture[],
+    bank: { layout: BankLayoutOf; site: Site },
+  ) => Object3D,
+  /** Small things: drawn only on the storey the player is on. */
+  fine = false,
+): Group {
   const root = new Group();
-  root.name = 'bank-furniture';
+  root.name = name;
   for (const site of map.banks ?? []) {
     const layout = BANK_LAYOUTS.get(site.tier);
     if (!layout) continue;
     const bank = new Group();
-    bank.name = `bank-furniture-${layout.id}`;
+    bank.name = `${name}-${layout.id}`;
     const placed = placeFurniture(layout, site);
-    const lamps = kit.has(CEILING_LIGHT) ? ceilingLightSpots(layout, site) : [];
-    const leaves = kit.has(DOOR_LEAF) ? doorLeaves(layout, site) : [];
     for (let storey = 0; storey < layout.storeys; storey++) {
-      const parts = new Group();
-      for (const p of placed) {
-        if (p.storey !== storey || !kit.has(p.piece)) continue; // a kit older than the layout: skip, the collider still holds
-        const mesh = kit.create(p.piece);
-        mesh.position.set(p.x, p.y, p.z);
-        mesh.rotation.y = p.yaw;
-        mesh.scale.setScalar(p.scale);
-        parts.add(mesh);
-      }
-      for (const spot of lamps) {
-        if (spot.storey !== storey) continue;
-        const lamp = kit.create(CEILING_LIGHT);
-        lamp.position.set(spot.x, spot.y, spot.z);
-        parts.add(lamp);
-      }
-      for (const l of leaves) if (l.storey === storey) parts.add(leafMesh(kit, l));
-      const merged = mergeByMaterial(parts, `storey-${storey}`);
-      merged.userData = { bankTier: site.tier, storey };
-      if (merged.children.length) bank.add(merged);
+      const group = fill(
+        storey,
+        placed.filter((p) => p.storey === storey),
+        { layout, site },
+      );
+      if (!group.children.length) continue;
+      group.userData = { bankTier: site.tier, storey, fine };
+      bank.add(group);
     }
     root.add(bank);
   }
   return root;
 }
-
-/** The flat panel lamp that lights every room from the ceiling. */
-export const CEILING_LIGHT = 'Light_Ceiling5';
-/** Panels every this many metres. */
-const LIGHT_SPACING = 4;
+type Site = NonNullable<GameMap['banks']>[number];
+type BankLayoutOf = NonNullable<ReturnType<typeof BANK_LAYOUTS.get>>;
 
 /**
- * Where ceiling panels go: a grid over every storey, kept off stairwells
- * (their slab has a hole) and off interior walls. Art only, so it is worked
- * out here rather than listed in every layout.
+ * Draws the furniture that is built from the banks' own materials, from the same placement list
+ * the colliders come from (placeFurniture), so a solid desk is exactly where it blocks you. Each
+ * storey's pieces and door leaves are merged into one mesh per material.
  */
-export function ceilingLightSpots(
-  layout: BankLayout,
-  site: PlacedBank,
-): { x: number; y: number; z: number; storey: number }[] {
-  const hw = layout.width / 2;
-  const hd = layout.depth / 2;
-  const spots: { x: number; y: number; z: number; storey: number }[] = [];
-  for (let storey = 0; storey < layout.storeys; storey++) {
-    // Stairs arriving on this storey and leaving it both leave holes or headroom to keep clear.
-    const stairs = (layout.stairs ?? [])
-      .filter((st) => st.storey === storey || st.storey + 1 === storey)
-      .map(stairFootprint);
-    const walls = layout.floors[storey]?.walls ?? [];
-    const y = storey * layout.storeyHeight + ceilingHeight(layout, storey);
-    for (let x = -hw + LIGHT_SPACING / 2; x < hw; x += LIGHT_SPACING)
-      for (let z = -hd + LIGHT_SPACING / 2; z < hd; z += LIGHT_SPACING) {
-        const nearStairs = stairs.some(
-          (f) => x > f.minX - 0.6 && x < f.maxX + 0.6 && z > f.minZ - 0.6 && z < f.maxZ + 0.6,
-        );
-        const nearWall = walls.some((w) => {
-          const minX = Math.min(w.from.x, w.to.x) - 0.6;
-          const maxX = Math.max(w.from.x, w.to.x) + 0.6;
-          const minZ = Math.min(w.from.z, w.to.z) - 0.6;
-          const maxZ = Math.max(w.from.z, w.to.z) + 0.6;
-          return x > minX && x < maxX && z > minZ && z < maxZ;
-        });
-        if (!nearStairs && !nearWall) spots.push({ x: site.x + x, y, z: site.z + z, storey });
-      }
-  }
-  return spots;
+export function buildBankFurniture(materials: BankMaterials, map: GameMap): Group {
+  return eachStorey(map, 'bank-furniture', (storey, placed, { layout, site }) => {
+    const parts = new Group();
+    placed.forEach((p, i) => {
+      if (isFurniturePiece(p.piece) && BUILT[p.piece])
+        parts.add(stand(buildPiece(p.piece, materials, `${layout.id}:${storey}:${i}`), p));
+    });
+    for (const l of doorLeaves(layout, site)) {
+      if (l.storey !== storey) continue;
+      const leaf = buildPiece(DOOR_LEAF, materials);
+      leaf.position.set(l.x, l.y, l.z);
+      leaf.rotation.y = l.yaw;
+      leaf.scale.set(l.sx, l.sy, l.sx);
+      parts.add(leaf);
+    }
+    const merged = mergeByMaterial(parts, `storey-${storey}`);
+    for (const mesh of merged.children) mesh.receiveShadow = true;
+    return merged;
+  });
+}
+
+/** An open notebook on every other desk, where no paper lies (deskThings.ts). */
+function notebook(set: ScanSet, p: PlacedFurniture): void {
+  if (!isFurniturePiece(p.piece)) return;
+  const { min, max } = FURNITURE_PIECES[p.piece];
+  const x = (max[0] - min[0]) * p.scale * 0.3;
+  const z = 0.06;
+  const [c, s] = [Math.cos(p.yaw), Math.sin(p.yaw)];
+  const y = p.y + max[1] * p.scale;
+  set.add('binder', p.x + x * c + z * s, y, p.z - x * s + z * c, p.yaw + Math.PI);
+}
+
+/** The furniture that was scanned, and all that hangs on the walls, once it has arrived. */
+export function buildBankFurnishings(furnishings: Furnishings, map: GameMap): Group {
+  const furniture = eachStorey(map, 'bank-furnishings', (_storey, placed) => {
+    const set = new ScanSet();
+    for (const p of placed) {
+      const as = isFurniturePiece(p.piece) ? SCANNED[p.piece] : undefined;
+      if (!as) continue;
+      // No two plants are turned the same way.
+      const own = as.scan.startsWith('plant') ? p.x * 7.3 + p.z * 3.1 : 0;
+      set.add(as.scan, p.x, p.y, p.z, p.yaw + own, p.scale * as.size);
+    }
+    return set.build(furnishings);
+  });
+  const walls = eachStorey(
+    map,
+    'bank-walls',
+    (storey, placed, { layout, site }) => {
+      const set = wallThings(layout, site, storey);
+      placed.filter((p) => p.desk).forEach((p, i) => i % 2 && notebook(set, p));
+      return set.build(furnishings);
+    },
+    true,
+  );
+  return new Group().add(furniture, walls);
 }

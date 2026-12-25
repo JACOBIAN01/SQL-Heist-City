@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { bloomStrength, FrameBudget } from './PostFx';
+import { describe, expect, it, vi } from 'vitest';
+import { PerspectiveCamera, Scene } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
+import { bloomStrength, PostFx } from './PostFx';
 
 describe('bloomStrength', () => {
   it('blooms gently by day and more at night, when windows glow', () => {
@@ -10,28 +12,15 @@ describe('bloomStrength', () => {
   });
 });
 
-describe('FrameBudget', () => {
-  it('stays quiet at 60 fps and through single spikes', () => {
-    const budget = new FrameBudget(18, 3000);
-    for (let i = 0; i < 600; i++) expect(budget.push(i % 100 === 0 ? 80 : 16.6)).toBe(false);
-  });
-
-  it('asks to step down after a slow stretch, then waits for a new one', () => {
-    const budget = new FrameBudget(18, 3000);
-    const results: boolean[] = [];
-    for (let i = 0; i < 300; i++) results.push(budget.push(25)); // 40 fps for 7.5 s
-    expect(results.filter(Boolean)).toHaveLength(2); // once per 3 s window
-  });
-
-  it('does not blame a slow machine for loading or for a tab that was hidden', () => {
-    const budget = new FrameBudget(18, 3000);
-    for (let i = 0; i < 600; i++)
-      expect(budget.push(i === 100 ? 3500 : i % 150 === 0 ? 400 : 16.6)).toBe(false);
-  });
-
-  it('still steps down when every frame takes that long', () => {
-    const budget = new FrameBudget(18, 3000);
-    const results = Array.from({ length: 20 }, () => budget.push(400));
-    expect(results).toContain(true);
+describe('PostFx', () => {
+  it('without effects draws the scene as it is, with every pixel', () => {
+    const render = vi.fn();
+    const [scene, camera] = [new Scene(), new PerspectiveCamera()];
+    const fx = new PostFx({ render } as unknown as WebGPURenderer, scene, camera, false);
+    fx.setScale(0.5);
+    fx.setNight(1);
+    fx.render();
+    expect(fx.scale).toBe(1);
+    expect(render).toHaveBeenCalledWith(scene, camera);
   });
 });

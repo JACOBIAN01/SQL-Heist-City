@@ -1,8 +1,13 @@
 import { SeededRng, type CityBlock, type CityLayout, type Rect, type Rng } from '@heist/shared';
 
+import { TREE_KINDS, type TreeKind } from '../nature/growTree';
+import { busStopSide, planSignals, planSigns, type SignFace } from './signs/signals';
+
 export const PROP_KINDS = [
   'lamp',
-  'tree',
+  ...TREE_KINDS,
+  'grate',
+  'planter',
   'bench',
   'bin',
   'hydrant',
@@ -10,6 +15,13 @@ export const PROP_KINDS = [
   'crates',
   'stall',
   'newsbox',
+  'meter',
+  'mailbox',
+  'cabinet',
+  'bags',
+  'shelter',
+  'signal',
+  'sign',
 ] as const;
 export type PropKind = (typeof PROP_KINDS)[number];
 
@@ -22,6 +34,11 @@ export interface StreetProp {
   readonly turn: number;
   /** Where the ground is (m), when not on a sidewalk. */
   readonly y?: number;
+  /** What a signal or a sign shows. */
+  readonly face?: SignFace;
+  /** No two trees are the same height or the same green. */
+  readonly scale?: number;
+  readonly tint?: number;
 }
 
 /** An awning and the sign over it, flat against a house front. */
@@ -73,6 +90,8 @@ const named = (...names: (typeof SHOP_NAMES)[number][]) => names.map((n) => SHOP
 interface DistrictStyle {
   /** What stands between the lamps, drawn evenly. */
   readonly between: readonly PropKind[];
+  /** Whether you pay for parking here. */
+  readonly meters?: boolean;
   /** Chance (0–1) that a stretch of house front is a shop. */
   readonly shops: number;
   readonly names: readonly number[];
@@ -82,40 +101,60 @@ interface DistrictStyle {
 /** How each district dresses its streets (43.4), so that each reads as a place of its own. */
 const STYLES: Readonly<Record<string, DistrictStyle>> = {
   downtown: {
-    between: ['newsbox', 'bin', 'tree', 'bollard'],
+    between: ['newsbox', 'bin', 'plane', 'mailbox', 'cabinet', 'hydrant'],
+    meters: true,
     shops: 0.35,
     names: named('COFFEE', 'INSURANCE', 'SANDWICHES', 'STATIONERY', 'PHARMACY', 'TAILOR'),
     awnings: [0x27364a, 0x3d4650, 0x5a2b2b],
   },
   'old-town': {
-    between: ['tree', 'bench', 'tree', 'hydrant'],
+    between: ['maple', 'bench', 'plane', 'hydrant', 'bags', 'bin'],
+    meters: true,
     shops: 0.7,
     names: named('BOOKS', 'CLOCKS', 'BARBER', 'BAKERY', 'TAILOR', 'RECORDS', 'SHOES'),
     awnings: [0x7a2e24, 0x2f5a3c, 0x8a6a2a],
   },
   docks: {
-    between: ['crates', 'bollard', 'crates', 'bin'],
+    between: ['crates', 'bollard', 'crates', 'bags', 'cabinet'],
     shops: 0.3,
     names: named('FISH MARKET', 'CHANDLERY', 'REPAIRS', 'TOOLS', 'NOODLES'),
     awnings: [0x2d5f66, 0x33475c],
   },
   market: {
-    between: ['stall', 'crates', 'tree', 'stall'],
+    between: ['stall', 'crates', 'plane', 'stall', 'bags'],
     shops: 0.9,
     names: named('GROCER', 'FLOWERS', 'PIZZA', 'NOODLES', 'BAKERY', 'FISH MARKET', 'LAUNDRY'),
     awnings: [0xc8472f, 0x2f8a57, 0xd9902a, 0x2f6fa8],
   },
   heights: {
-    between: ['tree', 'bench', 'tree', 'tree'],
+    between: ['maple', 'bench', 'plane', 'maple', 'mailbox', 'bin'],
+    meters: true,
     shops: 0.5,
     names: named('BOOKS', 'COFFEE', 'BICYCLES', 'ARCADE', 'STATIONERY', 'MAPS & MAIL', 'RECORDS'),
     awnings: [0x3f7a4f, 0x2f5f8f, 0xb0652a],
   },
 };
 
+const TREES: ReadonlySet<PropKind> = new Set(TREE_KINDS);
+export const isTree = (kind: PropKind): kind is TreeKind => TREES.has(kind);
+
+/** Greens from fresh to tired, and here and there a tree that has started to turn. */
+const GREENS = [0xffffff, 0xf0ffe0, 0xe2f0d0, 0xfff6cf, 0xffe9a8, 0xd2e6d6] as const;
+export const treeLook = (rng: Rng, least = 0.82, most = 1.12) => ({
+  turn: rng.next() * Math.PI * 2,
+  scale: least + (most - least) * rng.next(),
+  tint: rng.pick(GREENS),
+});
+
+/** How high the earth in a planter stands (m), for what grows in it. */
+export const PLANTER = { soil: 0.5 } as const;
+
 /** From the kerb (m), between one thing and the next, and clear of the corners and their crosswalks. */
 const FROM_KERB = 0.45;
 const SPACING = 6.5;
+/** Along a side (m): beside two of its parking places, and where the bus stops, between them. */
+const METERS_AT = [15.2, 44] as const;
+const BUS_STOP = 3;
 const CORNER = 6;
 const SHOP_WIDTH = 5;
 const SHOP_GAP = 1;
@@ -154,26 +193,76 @@ export function planStreet(city: CityLayout): StreetPlan {
   for (const block of city.blocks) {
     const own = rng.fork(`${block.ix},${block.iz}`);
     const style = STYLES[block.district] ?? (STYLES.downtown as DistrictStyle);
-    for (const side of sidesOf(block.outer)) kerbside(side, style, own, props);
+    const sides = sidesOf(block.outer);
+    for (const side of sides) {
+      const stop = busStopSide(block) === sides.indexOf(side);
+      kerbside(side, style, own, props, stop);
+    }
     shopfronts(block, style, own, shops);
+    for (const lot of block.lots)
+      if (lot.use === 'plaza') plaza(lot.rect, own.fork('plaza'), props);
   }
+  props.push(...planSignals(city), ...planSigns(city));
   return { props, shops };
 }
 
-function kerbside(side: Side, style: DistrictStyle, rng: Rng, out: StreetProp[]): void {
+function kerbside(
+  side: Side,
+  style: DistrictStyle,
+  rng: Rng,
+  out: StreetProp[],
+  busStop: boolean,
+): void {
   const count = Math.floor((side.length - 2 * CORNER) / SPACING);
   const start = (side.length - count * SPACING) / 2;
   const inX = -Math.sin(side.turn) * FROM_KERB;
   const inZ = -Math.cos(side.turn) * FROM_KERB;
-  for (let i = 0; i <= count; i++) {
-    const along = start + i * SPACING;
-    const kind = i % 2 === 0 ? 'lamp' : rng.pick(style.between);
+  const put = (kind: PropKind, along: number, look: Partial<StreetProp> = {}) =>
     out.push({
       kind,
       x: side.x + side.ax * along + inX,
       z: side.z + side.az * along + inZ,
       turn: side.turn,
+      ...look,
     });
+  for (let i = 0; i <= count; i++) {
+    const along = start + i * SPACING;
+    const kind = i % 2 === 0 ? 'lamp' : rng.pick(style.between);
+    if (busStop && i === BUS_STOP) put('shelter', along);
+    else if (isTree(kind)) {
+      put('grate', along);
+      put(kind, along, treeLook(rng));
+    } else put(kind, along);
+  }
+  if (style.meters) for (const along of METERS_AT) put('meter', along);
+}
+
+/** A small square between the houses: planters at its corners, trees along it, benches that look in. */
+function plaza(r: Rect, rng: Rng, out: StreetProp[]): void {
+  // The ground inside a block lies as low as the road.
+  const y = -0.02;
+  const [cx, cz] = [(r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2];
+  const [w, d] = [(r.maxX - r.minX) / 2 - 2.5, (r.maxZ - r.minZ) / 2 - 2.5];
+  if (Math.min(w, d) < 2.5) return;
+  for (const [sx, sz] of [
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+    [-1, 1],
+  ] as const) {
+    const [x, z] = [cx + sx * w, cz + sz * d];
+    out.push({ kind: 'planter', x, z, y, turn: 0 });
+    out.push({ kind: 'bush', x, z, y: y + PLANTER.soil, ...treeLook(rng, 0.62, 0.78) });
+  }
+  for (const side of sidesOf(r)) {
+    const [mx, mz] = [side.x + (side.ax * side.length) / 2, side.z + (side.az * side.length) / 2];
+    const into = (m: number) => ({
+      x: mx - Math.sin(side.turn) * m,
+      z: mz - Math.cos(side.turn) * m,
+    });
+    out.push({ kind: 'grate', ...into(2.5), y, turn: 0 });
+    out.push({ kind: rng.pick(['maple', 'plane'] as const), ...into(2.5), y, ...treeLook(rng) });
+    out.push({ kind: 'bench', ...into(3.7), y, turn: side.turn + Math.PI });
   }
 }
 

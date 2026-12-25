@@ -1,4 +1,8 @@
-import { BufferAttribute, BufferGeometry, Color, MeshStandardMaterial } from 'three';
+import { letItRain } from '../../render/wetGround';
+import { BufferAttribute, BufferGeometry, Color } from 'three';
+import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { Fn, mix, positionGeometry, varying, vec2, vec3 } from 'three/tsl';
+import { GROUND } from './landMaterial';
 import { hillAt, type CityLayout, type OutskirtsLayout } from '@heist/shared';
 
 /** How far the land goes on past the edge of the world, so that nobody sees an end to it (m). */
@@ -83,12 +87,13 @@ export function landGeometry(city: CityLayout, o: OutskirtsLayout): BufferGeomet
     o.sandZ,
     o.waterZ,
   ]);
-  const sides: { pos: number[]; col: number[]; nor: number[] }[] = Array.from(
+  const sides: { pos: number[]; col: number[]; nor: number[]; kind: number[] }[] = Array.from(
     { length: 4 },
     () => ({
       pos: [],
       col: [],
       nor: [],
+      kind: [],
     }),
   );
   const colour = new Color();
@@ -101,6 +106,7 @@ export function landGeometry(city: CityLayout, o: OutskirtsLayout): BufferGeomet
     side.nor.push(-sx / len, 1 / len, -sz / len);
     paint(colour, surface, x, z, y, Math.hypot(sx, sz), o);
     side.col.push(colour.r, colour.g, colour.b);
+    side.kind.push(GROUND[surface]);
   };
   for (let i = 0; i + 1 < xs.length; i++)
     for (let j = 0; j + 1 < zs.length; j++) {
@@ -122,11 +128,12 @@ export function landGeometry(city: CityLayout, o: OutskirtsLayout): BufferGeomet
       corner(side, x1, z1, surface);
       corner(side, x1, z0, surface);
     }
-  return sides.map(({ pos, col, nor }) => {
+  return sides.map(({ pos, col, nor, kind }) => {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
     g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
     g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+    g.setAttribute('aGround', new BufferAttribute(new Float32Array(kind), 1));
     return g;
   });
 }
@@ -158,32 +165,31 @@ function paint(
   out.lerp(other.setHex(COLOURS.rock), smooth((slope - 0.26) / 0.2) * 0.8);
 }
 
+const landHash = Fn(([p]: [Node<'vec2'>]) =>
+  p.dot(vec2(12.9898, 78.233)).sin().mul(43758.5453).fract(),
+);
+const landNoise = Fn(([p]: [Node<'vec2'>]) => {
+  const i = p.floor().toVar();
+  const f = p.fract().toVar();
+  const s = f.mul(f).mul(f.mul(-2).add(3)).toVar();
+  return mix(
+    mix(landHash(i), landHash(i.add(vec2(1, 0))), s.x),
+    mix(landHash(i.add(vec2(0, 1))), landHash(i.add(vec2(1, 1))), s.x),
+    s.y,
+  );
+});
+
 /** Ground that is not one flat colour: a fine grain by position, so that speed can be felt on it. */
-export function landMaterial(): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+export function landMaterial(): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   m.name = 'land';
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vLand;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec2 vLand;
-float landHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float landNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(landHash(i), landHash(i + vec2(1.0, 0.0)), f.x),
-             mix(landHash(i + vec2(0.0, 1.0)), landHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-diffuseColor.rgb *= 0.78 + 0.26 * landNoise(vLand * 2.3) + 0.18 * landNoise(vLand * 0.35);`,
-      );
-  };
-  return m;
+  const at = varying(positionGeometry.xz);
+  m.colorNode = vec3(
+    landNoise(at.mul(2.3))
+      .mul(0.26)
+      .add(landNoise(at.mul(0.35)).mul(0.18))
+      .add(0.78),
+  );
+  // Grass drinks: only its lowest places stand under water.
+  return letItRain(m, 0.55);
 }

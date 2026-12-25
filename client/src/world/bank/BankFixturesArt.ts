@@ -1,11 +1,14 @@
 import {
-  BoxGeometry,
+  CatmullRomCurve3,
   CylinderGeometry,
-  DoubleSide,
   Group,
   Mesh,
   MeshStandardMaterial,
   SphereGeometry,
+  TubeGeometry,
+  Vector3,
+  type BufferGeometry,
+  type Material,
   type Object3D,
 } from 'three';
 import {
@@ -17,35 +20,16 @@ import {
 } from '@heist/shared';
 import { mergeByMaterial } from '../../render/mergeByMaterial';
 import type { BankMaterials } from './bankMaterials';
+import { block, inMetres, turned, type Outline } from './metalwork';
 
-/** Glass and velvet rope: the two fixture materials that are not part of the surface set. */
+/** Velvet rope: the one fixture material that is not part of the surface set. */
 export interface FixtureMaterials {
-  readonly glass: MeshStandardMaterial;
   readonly rope: MeshStandardMaterial;
 }
 
 export function createFixtureMaterials(): FixtureMaterials {
   return {
-    // Faint, pale and double sided: a teller screen you can see through but not miss.
-    glass: new MeshStandardMaterial({
-      name: 'bank-glass',
-      color: 0xbfe0ea,
-      transparent: true,
-      opacity: 0.22,
-      roughness: 0.05,
-      metalness: 0.1,
-      side: DoubleSide,
-      depthWrite: false,
-      emissive: 0xbfe0ea,
-      emissiveIntensity: 0.15,
-    }),
-    rope: new MeshStandardMaterial({
-      name: 'bank-rope',
-      color: 0x8c1420,
-      roughness: 0.9,
-      emissive: 0x8c1420,
-      emissiveIntensity: 0.25,
-    }),
+    rope: new MeshStandardMaterial({ name: 'bank-rope', color: 0x7a0f1b, roughness: 0.95 }),
   };
 }
 
@@ -64,66 +48,109 @@ const QUEUE_HEIGHT = 1.0;
 function tellerScreen(spec: FixtureSpec, m: BankMaterials & FixtureMaterials): Group {
   const base = spec.base ?? 1.1;
   const g = new Group();
+  const put = (geometry: BufferGeometry, material: Material, x: number, y: number, z = 0) => {
+    const mesh = new Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    g.add(mesh);
+  };
   const posts = Math.max(2, Math.round(spec.width / POST_EVERY) + 1);
   const pitch = spec.width / (posts - 1);
+  const high = SCREEN_TOP - base;
   for (let i = 0; i < posts; i++) {
-    const post = new Mesh(new BoxGeometry(0.06, SCREEN_TOP - base, 0.06), m.brass);
-    post.position.set(-spec.width / 2 + i * pitch, (base + SCREEN_TOP) / 2, 0);
-    g.add(post);
+    const x = -spec.width / 2 + i * pitch;
+    put(block(0.045, high, 0.045), m.brass, x, base + high / 2);
+    put(upright(POST_FOOT, 20), m.brass, x, base);
+    put(upright(FINIAL, 20), m.brass, x, SCREEN_TOP + 0.02);
   }
-  const rail = (y: number) => {
-    const r = new Mesh(new BoxGeometry(spec.width, 0.05, 0.07), m.brass);
-    r.position.set(0, y, 0);
-    g.add(r);
-  };
-  rail(SCREEN_TOP);
-  rail(base + SCREEN_GAP);
+  for (const [y, thick] of [
+    [SCREEN_TOP, 0.045],
+    [base + SCREEN_GAP, 0.03],
+  ] as const)
+    put(block(spec.width, thick, 0.05), m.brass, 0, y);
   for (let i = 0; i + 1 < posts; i++) {
-    const pane = new Mesh(
-      new BoxGeometry(pitch - 0.06, SCREEN_TOP - base - SCREEN_GAP, 0.012),
-      m.glass,
-    );
-    pane.position.set(-spec.width / 2 + (i + 0.5) * pitch, (base + SCREEN_GAP + SCREEN_TOP) / 2, 0);
-    pane.renderOrder = 5;
-    g.add(pane);
-  }
-  // A brass tray at each window, flush with the counter, to pass notes through.
-  for (let i = 0; i + 1 < posts; i++) {
-    const tray = new Mesh(new BoxGeometry(0.4, 0.025, 0.3), m.brass);
-    tray.position.set(-spec.width / 2 + (i + 0.5) * pitch, base + 0.013, 0.1);
-    g.add(tray);
+    const x = -spec.width / 2 + (i + 0.5) * pitch;
+    const pane = high - SCREEN_GAP;
+    put(block(pitch - 0.045, pane, 0.012), m.glass, x, base + SCREEN_GAP + pane / 2);
+    // A row of thin bars over the gap, a plate with the number of the window, a tray for notes.
+    put(block(0.2, 0.09, 0.008), m.brass, x, SCREEN_TOP - 0.1, 0.012);
+    for (const side of [-1, 1])
+      for (let k = 0; k < 3; k++)
+        put(
+          inMetres(new CylinderGeometry(0.007, 0.007, SCREEN_GAP, 10)),
+          m.brass,
+          x + side * (pitch / 2 - 0.08 - k * 0.07),
+          base + SCREEN_GAP / 2,
+        );
+    put(block(0.42, 0.012, 0.3), m.darkSteel, x, base + 0.006, 0.08);
+    for (const side of [-1, 1])
+      put(block(0.014, 0.03, 0.3), m.brass, x + side * 0.21, base + 0.015, 0.08);
   }
   return g;
 }
+
+/** A turned part that stands up: its outline goes by radius and height. */
+const upright = (outline: Outline, sides: number) => turned(outline, sides).rotateX(-Math.PI / 2);
+const POST_FOOT: Outline = [
+  [0.05, 0],
+  [0.05, 0.015],
+  [0.036, 0.03],
+  [0.034, 0.06],
+];
+const FINIAL: Outline = [
+  [0.034, 0],
+  [0.034, 0.012],
+  [0.014, 0.02],
+  [0.014, 0.03],
+  [0.028, 0.042],
+  [0.032, 0.058],
+  [0.026, 0.074],
+  [0.012, 0.084],
+  [0.0005, 0.088],
+];
+const QUEUE_POST: Outline = [
+  [0.17, 0],
+  [0.17, 0.018],
+  [0.16, 0.028],
+  [0.09, 0.04],
+  [0.04, 0.052],
+  [0.026, 0.07],
+  [0.024, QUEUE_HEIGHT - 0.12],
+  [0.034, QUEUE_HEIGHT - 0.11],
+  [0.034, QUEUE_HEIGHT - 0.05],
+  [0.024, QUEUE_HEIGHT - 0.04],
+  [0.022, QUEUE_HEIGHT - 0.02],
+  [0.042, QUEUE_HEIGHT],
+  [0.05, QUEUE_HEIGHT + 0.025],
+  [0.042, QUEUE_HEIGHT + 0.052],
+  [0.02, QUEUE_HEIGHT + 0.07],
+  [0.0005, QUEUE_HEIGHT + 0.075],
+];
 
 function queuePosts(spec: FixtureSpec, m: BankMaterials & FixtureMaterials): Group {
   const g = new Group();
   const posts = Math.max(2, Math.round(spec.width / QUEUE_EVERY) + 1);
   const pitch = spec.width / (posts - 1);
   const xs = Array.from({ length: posts }, (_, i) => -spec.width / 2 + i * pitch);
+  const post = upright(QUEUE_POST, 28);
   for (const x of xs) {
-    const base = new Mesh(new CylinderGeometry(0.17, 0.19, 0.04, 16), m.brass);
-    base.position.set(x, 0.02, 0);
-    const pole = new Mesh(new CylinderGeometry(0.025, 0.025, QUEUE_HEIGHT, 10), m.brass);
-    pole.position.set(x, QUEUE_HEIGHT / 2, 0);
-    const top = new Mesh(new SphereGeometry(0.05, 10, 8), m.brass);
-    top.position.set(x, QUEUE_HEIGHT + 0.03, 0);
-    g.add(base, pole, top);
+    const mesh = new Mesh(post, m.brass);
+    mesh.position.x = x;
+    g.add(mesh);
   }
-  // Rope between posts, drooping in the middle (two slanted pieces, no curve to compute).
-  for (let i = 0; i + 1 < posts; i++) {
-    const a = xs[i] as number;
-    const b = xs[i + 1] as number;
-    const sag = 0.1;
-    for (const [from, to, y0, y1] of [
-      [a, (a + b) / 2, QUEUE_HEIGHT - 0.05, QUEUE_HEIGHT - 0.05 - sag],
-      [(a + b) / 2, b, QUEUE_HEIGHT - 0.05 - sag, QUEUE_HEIGHT - 0.05],
-    ] as const) {
-      const len = Math.hypot(to - from, y1 - y0);
-      const rope = new Mesh(new CylinderGeometry(0.018, 0.018, len, 6), m.rope);
-      rope.rotation.z = Math.PI / 2 + Math.atan2(y1 - y0, to - from);
-      rope.position.set((from + to) / 2, (y0 + y1) / 2, 0);
-      g.add(rope);
+  // Velvet ropes, hanging as ropes do, with a brass hook at either end.
+  const hook = QUEUE_HEIGHT - 0.08;
+  for (const x of xs.slice(0, -1)) {
+    const path = new CatmullRomCurve3(
+      Array.from({ length: 9 }, (_, i) => {
+        const t = i / 8;
+        return new Vector3(x + 0.05 + t * (pitch - 0.1), hook - 0.2 * 4 * t * (1 - t), 0);
+      }),
+    );
+    g.add(new Mesh(new TubeGeometry(path, 20, 0.02, 10), m.rope));
+    for (const end of [x + 0.05, x + pitch - 0.05]) {
+      const cap = new Mesh(new SphereGeometry(0.026, 12, 8), m.brass);
+      cap.position.set(end, hook, 0);
+      g.add(cap);
     }
   }
   return g;

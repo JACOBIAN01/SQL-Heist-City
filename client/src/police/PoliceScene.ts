@@ -5,10 +5,13 @@ import type { Marker } from '../ui/minimap/minimapModel';
 import { PoliceStars } from '../ui/hud/PoliceStars';
 import { ArrestView } from './ArrestView';
 import { Helicopters } from './Helicopters';
+import type { LightGrid } from '../render/LightGrid';
+import type { SkyWay } from './SkyWay';
 import { SirenLights } from './SirenLights';
 import { SpikeArt } from './SpikeArt';
 
 export interface PoliceDeps {
+  readonly skyWay: () => SkyWay;
   readonly toast: (text: string) => void;
   /** Where the rotor is heard, undefined when nothing flies. */
   readonly rotor: (
@@ -37,7 +40,7 @@ export class PoliceScene {
   ) {
     this.stars = new PoliceStars(i18n);
     this.arrest = new ArrestView(i18n);
-    this.helicopters = new Helicopters(scene);
+    this.helicopters = new Helicopters(scene, deps.skyWay);
     this.lights = new SirenLights(scene);
     this.spikes = new SpikeArt(scene);
   }
@@ -76,6 +79,12 @@ export class PoliceScene {
     return area
       ? [{ kind: 'search', id: 'search', x: area.x, z: area.z, radius: area.radius, pinned: false }]
       : [];
+  }
+
+  /** The light of sirens and searchlights on the street. */
+  shine(into: LightGrid, dark: number): void {
+    this.lights.shine(into, dark);
+    this.helicopters.shine(into, dark);
   }
 
   update(

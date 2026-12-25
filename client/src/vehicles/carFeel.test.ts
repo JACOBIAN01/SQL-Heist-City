@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { PerspectiveCamera, Scene } from 'three';
 import {
   DEFAULT_VEHICLE_SETTINGS,
@@ -12,9 +12,9 @@ import { Particles } from '../render/Particles';
 import { StreetEffects } from '../render/StreetEffects';
 import { CarEffects } from './CarEffects';
 import { rollOf } from './CarModel';
-import { carAssetsFrom } from './carAssets';
+import type { CarAssets } from './carAssets';
 import { CHASE_RIG, ChaseCamera } from './ChaseCamera';
-import { motorbikeTemplate } from './motorbike';
+import { testCars } from './testCars';
 import { OwnCar } from './OwnCar';
 import { ON_THE_BAR, ON_THE_DRIVER, RemoteVehicles } from './RemoteVehicles';
 
@@ -37,7 +37,11 @@ const wire = (over: Partial<VehicleWire> = {}): VehicleWire => ({
   flags: 0,
   ...over,
 });
-const bikes = () => carAssetsFrom(motorbikeTemplate().clone(false));
+let assets: CarAssets;
+beforeAll(async () => {
+  assets = await testCars(['Motorbike']);
+});
+const bikes = () => assets;
 
 describe('ChaseCamera (41.2)', () => {
   const setup = () => {

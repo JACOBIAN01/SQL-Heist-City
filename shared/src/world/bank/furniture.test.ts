@@ -99,7 +99,7 @@ describe('furniture in the compiled bank', () => {
     expect(() => validateBank(withFurniture({ piece: 'Piano', storey: 0, x: 0, z: 0 }))).toThrow(
       /not a furniture piece/,
     );
-    expect(() => validateBank(withFurniture({ piece: 'Chair_1', storey: 7, x: 0, z: 0 }))).toThrow(
+    expect(() => validateBank(withFurniture({ piece: 'Chair_2', storey: 7, x: 0, z: 0 }))).toThrow(
       /missing storey/,
     );
     expect(() =>

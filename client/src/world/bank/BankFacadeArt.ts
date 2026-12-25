@@ -10,14 +10,14 @@ import {
 } from 'three';
 import { BANK_LAYOUTS, type BankLayout, type GameMap, type PlacedBank } from '@heist/shared';
 import { mergeByMaterial } from '../../render/mergeByMaterial';
-import { SURFACES, type BankMaterials, type BankSurface } from './bankMaterials';
+import type { BankMaterials, BankSurface } from './bankMaterials';
 
 /** Building skin: the outer face of the stone wall is at this distance from the footprint's edge. */
 const WALL_OUT = 0.2;
 /** Storey 0's top: the cornice runs here. */
 const CORNICE_Y = 3.0;
 
-/** A box whose texture repeats once per `SURFACES[surface].size` metres, so pilasters are not stretched. */
+/** A box whose picture is laid in metres, so pilasters are not stretched. */
 function solid(
   w: number,
   h: number,
@@ -27,7 +27,6 @@ function solid(
 ): Mesh {
   const geo = new BoxGeometry(w, h, d);
   const uv = geo.getAttribute('uv');
-  const size = SURFACES[surface].size;
   // Face order: +x, −x (d × h), +y, −y (w × d), +z, −z (w × h); four vertices each.
   const dims: [number, number][] = [
     [d, h],
@@ -38,8 +37,7 @@ function solid(
     [w, h],
   ];
   dims.forEach(([a, b], face) => {
-    for (let i = face * 4; i < face * 4 + 4; i++)
-      uv.setXY(i, (uv.getX(i) * a) / size, (uv.getY(i) * b) / size);
+    for (let i = face * 4; i < face * 4 + 4; i++) uv.setXY(i, uv.getX(i) * a, uv.getY(i) * b);
   });
   return new Mesh(geo, materials[surface]);
 }
@@ -55,7 +53,7 @@ function plaqueMaterial(name: string): MeshStandardMaterial {
     emissiveIntensity: 0.05,
   });
   const canvas = typeof document === 'undefined' ? undefined : document.createElement('canvas');
-  const g = canvas?.getContext('2d');
+  const g = canvas?.getContext('2d', { willReadFrequently: true });
   if (!canvas || !g) return material;
   canvas.width = 1024;
   canvas.height = 128;
@@ -126,10 +124,15 @@ export function buildFacade(
   put(solid(entrance.width, 0.04, 0.5, 'brass', materials), entrance.x, 0.02, -0.05);
   // Lintel and jambs: a heavy frame in cream stone.
   const frameH = entrance.height;
-  put(solid(entrance.width + 0.9, 0.4, 0.34, 'marble', materials), entrance.x, frameH + 0.2, 0.17);
+  put(
+    solid(entrance.width + 0.9, 0.4, 0.34, 'facadeStone', materials),
+    entrance.x,
+    frameH + 0.2,
+    0.17,
+  );
   for (const side of [-1, 1])
     put(
-      solid(0.3, frameH + 0.2, 0.3, 'marble', materials),
+      solid(0.3, frameH + 0.2, 0.3, 'facadeStone', materials),
       entrance.x + side * (doorHalf + 0.15),
       (frameH + 0.2) / 2,
       0.15,
@@ -149,18 +152,18 @@ export function buildFacade(
   }
 
   for (const x of spec?.pilasters ?? []) {
-    put(solid(0.62, 0.22, 0.3, 'marble', materials), x, 0.11, 0.15); // base
+    put(solid(0.62, 0.22, 0.3, 'facadeStone', materials), x, 0.11, 0.15); // base
     put(
-      solid(0.46, CORNICE_Y - 0.55, 0.22, 'marble', materials),
+      solid(0.46, CORNICE_Y - 0.55, 0.22, 'facadeStone', materials),
       x,
       0.22 + (CORNICE_Y - 0.55) / 2,
       0.11,
     ); // shaft
-    put(solid(0.66, 0.2, 0.32, 'marble', materials), x, CORNICE_Y - 0.43 + 0.1, 0.16); // capital
+    put(solid(0.66, 0.2, 0.32, 'facadeStone', materials), x, CORNICE_Y - 0.43 + 0.1, 0.16); // capital
   }
   if (spec?.pilasters?.length)
     // The cornice: a band along the whole front above the ground storey.
-    put(solid(layout.width + 0.7, 0.24, 0.42, 'marble', materials), 0, CORNICE_Y + 0.12, 0.21);
+    put(solid(layout.width + 0.7, 0.24, 0.42, 'facadeStone', materials), 0, CORNICE_Y + 0.12, 0.21);
 
   if (spec?.sign) {
     const plaque = new Mesh(new BoxGeometry(6.4, 0.8, 0.1), plaqueMaterial(layout.name));
@@ -199,7 +202,7 @@ export function buildFacade(
     display.position.set(site.x + x, 1.62, front + 0.385);
     root.add(display);
     glows.push({ material: screen, day: 0.6, night: 1.6 });
-    put(solid(0.4, 0.18, 0.1, 'deposit', materials), x - 0.04, 1.2, 0.43); // keypad
+    put(solid(0.4, 0.18, 0.1, 'darkSteel', materials), x - 0.04, 1.2, 0.43); // keypad
     put(solid(0.36, 0.05, 0.04, 'brass', materials), x, 0.88, 0.4); // card slot plate
     put(solid(0.3, 0.07, 0.06, 'brass', materials), x, 0.76, 0.41); // cash tray
   }

@@ -1,21 +1,30 @@
-import { Box3, PerspectiveCamera, Scene, Sphere, WebGLRenderer } from 'three';
+import { Box3, Group, Mesh, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
+import { uniform } from 'three/tsl';
+import { createRenderer } from '../render/createRenderer';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { visibility } from '../render/haze';
 import { addLighting } from '../render/lighting';
 import { skyAt } from '../render/dayNight';
-import { setNightGlow } from '../world/city/kitMaterials';
 import { computeViewport } from '../render/viewport';
 import { BANK_LAYOUTS, mapById } from '@heist/shared';
-import { loadCityKit } from '../world/city/CityKit';
+import { loadCity } from '../world/city/loadCity';
 import { createCityArt, DEFAULT_STREAM } from '../world/city/CityRenderer';
 import { layoutPreview } from '../world/city/kitPreview';
-import { loadInteriorKit } from '../world/bank/InteriorKit';
+import { createTreeMaterial } from '../world/nature/treeMaterial';
+import { createFurnitureMaterial } from '../world/street/furniture/furnitureMaterial';
+import { propGeometry } from '../world/street/furniture/propShapes';
+import { isTree, PROP_KINDS } from '../world/street/planStreet';
+import { BankPictures, createBankMaterials } from '../world/bank/bankMaterials';
+import { buildPiece } from '../world/bank/BankFurnitureArt';
+import { loadFurnishings, SCANS } from '../world/bank/furniture/furnishings';
+import { BUILT } from '../world/bank/furniture/pieces';
 
-// Standalone page (kit.html): every kit piece laid out on a grid, to check the build by eye.
-// ?piece=Name shows one piece close up; ?city[=seed] draws the whole city (?lod: as streamed
+// Standalone page (kit.html): all that stands in the streets laid out on a grid, to check it by eye.
+// ?piece=bench shows one thing close up; ?set=interior the furniture of the banks; ?city[=seed] draws the whole city (?lod: as streamed
 // from the centre), ?block=ix,iz one block of it.
 const params = new URLSearchParams(location.search);
-const info = document.getElementById('kit-info');
-const renderer = new WebGLRenderer({ antialias: true });
+const label = document.getElementById('kit-info');
+const { renderer } = await createRenderer({ plain: true });
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 const scene = new Scene();
@@ -26,13 +35,36 @@ lighting.apply(skyAt(Number(params.get('hour') ?? 11)));
 
 // ?set=interior shows the bank furniture instead (?piece=Name for one of them).
 const interiorSet = params.get('set') === 'interior';
-const furniture = interiorSet ? await loadInteriorKit() : undefined;
-const kit = await loadCityKit().catch((error: unknown) => {
-  if (info) info.textContent = `Kit failed to load: ${String(error)}`;
+const furniture = interiorSet ? await bankFurniture() : undefined;
+
+/** Everything the banks are furnished with: what is built here, and what was scanned. */
+async function bankFurniture(): Promise<Map<string, Object3D>> {
+  const pictures = new BankPictures();
+  const materials = createBankMaterials(pictures);
+  const [scans] = await Promise.all([loadFurnishings(), pictures.load()]);
+  const out = new Map<string, Object3D>();
+  for (const id of Object.keys(BUILT) as (keyof typeof BUILT)[])
+    out.set(id, buildPiece(id, materials));
+  for (const scan of SCANS)
+    out.set(scan, new Group().add(...scans[scan].map((p) => new Mesh(p.geometry, p.material))));
+  return out;
+}
+
+/** Things side by side, each on a spot of its own size. */
+function laidOut(things: ReadonlyMap<string, Object3D>): Object3D {
+  const info = (id: string) => {
+    const box = new Box3().setFromObject(things.get(id) as Object3D);
+    return { min: box.min.toArray(), size: box.getSize(new Vector3()).toArray() };
+  };
+  const createPiece = (id: string) => things.get(id) as Object3D;
+  return layoutPreview({ info, createPiece }, [...things.keys()], 24).root;
+}
+
+const parts = await loadCity().catch((error: unknown) => {
+  if (label) label.textContent = `The city failed to load: ${String(error)}`;
   throw error;
 });
 const only = params.get('piece');
-const ids = only ? [only] : kit.pieceIds;
 const block = params.get('block');
 const citySeed = params.get('city');
 const cityLayout =
@@ -42,9 +74,11 @@ let root;
 if (cityLayout) {
   // ?lod shows the city as the game streams it from the centre; otherwise everything in detail.
   const lod = params.has('lod');
-  const art = createCityArt(kit, cityLayout, BANK_LAYOUTS, {
+  const art = createCityArt(parts, cityLayout, BANK_LAYOUTS, {
     ...DEFAULT_STREAM,
-    ...(lod ? {} : { detailRange: Infinity, detailExit: Infinity, drawRange: Infinity }),
+    ...(lod
+      ? {}
+      : { detailRange: Infinity, detailExit: Infinity, primeRange: Infinity, drawRange: Infinity }),
   });
   art.prime(0, 0);
   root = art.root;
@@ -55,22 +89,28 @@ if (cityLayout) {
   const st = art.stats;
   summary = `${st.chunks} chunks · ${st.detailed} detailed · ${st.impostors} impostors · ${st.drawCalls} draw calls`;
 } else if (furniture) {
-  const pieces = only ? [only] : furniture.pieceIds;
-  root = layoutPreview(
-    { info: (id) => furniture.info(id), createPiece: (id) => furniture.create(id) },
-    pieces,
-    24,
-  ).root;
-  furniture.nightGlow.value = lighting.state.night;
-  summary = `${pieces.length} furniture pieces · ${pieces.reduce((n, id) => n + furniture.info(id).tris, 0)} triangles (front faces +z, toward the camera)`;
+  root = laidOut(new Map([...furniture].filter(([id]) => !only || only === id)));
+  summary = `${root.children.length} furniture pieces (front faces +z, toward the camera)`;
 } else {
-  root = layoutPreview(kit, ids).root;
-  summary = `${ids.length} pieces · ${ids.reduce((sum, id) => sum + kit.info(id).tris, 0)} triangles`;
+  const looks = {
+    thing: createFurnitureMaterial(uniform(lighting.state.night)),
+    tree: createTreeMaterial(),
+  };
+  const shapes = new Map(
+    PROP_KINDS.flatMap((kind) => {
+      if (kind === 'signal' || kind === 'sign' || (only && only !== kind)) return [];
+      const mesh = new Mesh(propGeometry(kind), isTree(kind) ? looks.tree : looks.thing);
+      mesh.castShadow = mesh.receiveShadow = true;
+      return [[kind as string, mesh] as const];
+    }),
+  );
+  root = laidOut(shapes);
+  summary = `${shapes.size} things that stand in the streets (front faces +z)`;
 }
 scene.add(root);
-setNightGlow(kit.materials, lighting.state.night);
-// The game's fog (60–170 m) would hide an overview framed from hundreds of metres away.
-if (cityLayout && !block) scene.fog = null;
+parts.setNight(lighting.state.night, lighting.state.hour);
+// An overview is framed from hundreds of metres away: through the game's haze it would look pale.
+if (cityLayout && !block) visibility.value = 1e6;
 
 // Frame everything from the front-right, a little above.
 const bounds = new Box3().setFromObject(root).getBoundingSphere(new Sphere());
@@ -82,7 +122,7 @@ controls.update();
 lighting.sun.target.position.copy(bounds.center);
 lighting.sun.position.copy(bounds.center).add({ x: 30, y: 50, z: 40 });
 
-if (info) info.textContent = summary;
+if (label) label.textContent = summary;
 
 const resize = (): void => {
   const v = computeViewport(window.innerWidth, window.innerHeight, window.devicePixelRatio);

@@ -6,7 +6,7 @@ describe('ViewAside', () => {
   const setup = () => {
     const camera = new PerspectiveCamera(60, 1600 / 900, 0.1, 100);
     const page = document.createElement('div');
-    const aside = new ViewAside(camera, page, () => ({ width: 1600, height: 900 }));
+    const aside = new ViewAside(camera, page, () => ({ width: 1600 }));
     /** Where something straight ahead lands across the window, 0 to 1. */
     const ahead = () => (new Vector3(0, 0, -10).project(camera).x + 1) / 2;
     const run = (covered: number) => {

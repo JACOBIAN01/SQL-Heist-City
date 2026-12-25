@@ -118,7 +118,7 @@ flowchart LR
 
 **Engineering proof points** (measured on a laptop; see [docs/performance.md](docs/performance.md)):
 - **Scale:** 100 real socket clients run at a **9.1 ms p99 tick** (budget 15 ms) using **2.2 KB/s per client** (budget 4). Interest management and delta compression cut bandwidth from 41 KB/s.
-- **First load:** **6.7 MB** for the whole city, banks and characters (budget 8 MB, enforced in CI).
+- **First load:** **6.7 MB** for the whole city, banks and characters (budget 25 MB, enforced in CI).
 - **Sandbox:** the SQLite authorizer allows SELECT/WITH only (plus a separate writable sandbox for write tasks), with a 2 s timeout in a worker and a row cap. `DROP`, `ATTACH`, `PRAGMA` and runaway recursive CTEs have dedicated tests.
 
 **Stack:** TypeScript (strict, ESM) · Three.js · CodeMirror 6 · Node 24 + `ws` · Express · React · PostgreSQL / `node:sqlite` · zod · Vitest. npm workspaces: `client/ server/ admin/ shared/`.
@@ -186,4 +186,4 @@ docs/     design docs (the source of truth)
 
 Start with [CLAUDE.md](CLAUDE.md), then [Architecture](docs/Architecture.md) · [RCSBE](docs/RCBSE.md) · [Gameplay](docs/gameplay.md) · [Questions](docs/questions.md) · [Design principles](docs/design-principles.md) · [Performance](docs/performance.md) · [Phases](docs/Phases.md).
 
-**Credits:** city, car and interior art by [Quaternius](https://quaternius.com) (CC0), people from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library (MIT); see [docs/credits.md](docs/credits.md). No licence has been chosen for the code yet.
+**Credits:** cars from [Mint](https://mint.gg) (CC0), surfaces and furniture from [Poly Haven](https://polyhaven.com) (CC0), people from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library (MIT); see [docs/credits.md](docs/credits.md). No licence has been chosen for the code yet.

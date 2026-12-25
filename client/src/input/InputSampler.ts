@@ -52,6 +52,8 @@ export class InputSampler {
   private stickY = 0;
   /** Takes the mouse and the look stick instead of the view, while a wheel is open. */
   private pointing: ((dx: number, dy: number) => void) | undefined;
+  /** The body stands still: the keys are for something else (the camera of photo mode). */
+  private still = false;
   /** The press that takes cover and the one that leaves it. */
   readonly cover = new CoverWish();
 
@@ -113,6 +115,11 @@ export class InputSampler {
     this.pointing = handler;
   }
 
+  /** While true the body gets no commands but the way it faces; `isHeld` still tells what is held. */
+  setStill(still: boolean): void {
+    this.still = still;
+  }
+
   /** Slows (or restores) mouse look, e.g. while a scope zooms the view in. */
   setLookScale(scale: number): void {
     this.lookScale = scale;
@@ -125,7 +132,7 @@ export class InputSampler {
 
   /** Whether the aim control (right mouse by default) is held. */
   get aiming(): boolean {
-    return this.isHeld('aim');
+    return !this.still && this.isHeld('aim');
   }
 
   /** Whether any key of the action, or a virtual control, is held. */
@@ -159,22 +166,23 @@ export class InputSampler {
 
   /** One command for this tick; `inCover` is whether the body has cover now. */
   sample(inCover = false): InputCommand {
-    const axis = (positive: Action, negative: Action) =>
-      (this.isHeld(positive) ? 1 : 0) - (this.isHeld(negative) ? 1 : 0);
+    const does = (action: Action) => !this.still && this.isHeld(action);
+    const axis = (positive: Action, negative: Action, stick: number) =>
+      this.still ? 0 : (does(positive) ? 1 : 0) - (does(negative) ? 1 : 0) + stick;
     let buttons = 0;
-    if (this.isHeld('jump')) buttons |= Button.Jump;
-    if (this.isHeld('crouch')) buttons |= Button.Crouch;
-    if (this.isHeld('sprint')) buttons |= Button.Sprint;
-    if (this.isHeld('fire')) buttons |= Button.Fire;
+    if (does('jump')) buttons |= Button.Jump;
+    if (does('crouch')) buttons |= Button.Crouch;
+    if (does('sprint')) buttons |= Button.Sprint;
+    if (does('fire')) buttons |= Button.Fire;
     if (this.aiming) buttons |= Button.Aim;
-    if (this.isHeld('reload')) buttons |= Button.Reload;
+    if (does('reload')) buttons |= Button.Reload;
     if (this.cover.sample(inCover)) buttons |= Button.Cover;
     const clamp = (v: number) => Math.max(-1, Math.min(1, v));
     this.seq = (this.seq + 1) & 0xffff;
     return {
       seq: this.seq,
-      moveX: axisToByte(clamp(axis('right', 'left') + this.stickX)),
-      moveY: axisToByte(clamp(axis('forward', 'back') + this.stickY)),
+      moveX: axisToByte(clamp(axis('right', 'left', this.stickX))),
+      moveY: axisToByte(clamp(axis('forward', 'back', this.stickY))),
       // Quantised to the wire resolution up front: prediction and the server then
       // simulate identical numbers (the decoded angle equals what we used here).
       yaw: quantiseYaw(this.yaw),

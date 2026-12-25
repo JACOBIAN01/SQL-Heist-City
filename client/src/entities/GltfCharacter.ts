@@ -10,11 +10,13 @@ import {
   SkinnedMesh,
   type AnimationClip,
   type Material,
-  type WebGLProgramParametersWithUniforms,
   type Mesh,
   type Object3D,
   type Texture,
 } from 'three';
+import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
+import { attribute, Fn, materialColor, select, varying, vec4 } from 'three/tsl';
+import { ShapedStandardMaterial, wornColour } from '../render/shapedMaterials';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   legsFor,
@@ -25,6 +27,11 @@ import {
 } from './animation';
 import { armClip, splitClip } from './aimLayers';
 import { ArmReach } from './ArmReach';
+import { FootPlant, type Floor } from './FootPlant';
+import { Gaze } from './Gaze';
+import type { Blow } from './ragdoll/Blows';
+import type { RagdollWorld } from './ragdoll/Ragdoll';
+import { canFall, RagdollPose } from './ragdoll/RagdollPose';
 import { RidingReach, type Grip } from './RidingReach';
 import { CarriedBag } from './CarriedBag';
 import { createPhone } from './PhoneModel';
@@ -32,7 +39,8 @@ import { GunHandling } from './GunHandling';
 import type { LookView } from '@heist/shared';
 import { createMask } from './masks';
 import { DressedLook } from './DressedLook';
-import type { CharacterRig } from './CharacterRig';
+import type { CharacterRig, GunPlace } from './CharacterRig';
+import { FLASH_NAME } from './GunModel';
 
 /** What makes one player look different from another. */
 export interface Look {
@@ -168,6 +176,8 @@ export class GltfCharacter implements CharacterRig {
     if (upper && lower && hand && clips.has(LONG_GUN_AIM))
       this.support = new ArmReach(upper, lower, hand);
     if (clips.has(SEATED)) this.holding = RidingReach.of(this.bones);
+    this.feet = FootPlant.of(this.bones);
+    this.gaze = Gaze.of(this.bones);
 
     this.dressed = DressedLook.of(model);
     const own = new Map<Material, Material>();
@@ -202,16 +212,24 @@ export class GltfCharacter implements CharacterRig {
   private grip: Grip | undefined;
   /** Hands on the handlebar; like `support`, only where a clip sits the body down on the seat. */
   private readonly holding: RidingReach | undefined;
+  private readonly feet: FootPlant | undefined;
+  private floor: Floor | undefined;
+  private readonly gaze: Gaze | undefined;
+  private lookYaw = 0;
+  private lookPitch = 0;
   private texting = false;
   private phoneModel: Object3D | undefined;
   /** The left hand on a long gun; only for characters whose arms are posed for one. */
   private readonly support: ArmReach | undefined;
   private readonly foregrip = new Vector3();
   private aimTimer = 0;
+  /** Nobody is in this body any more: it lies where gravity left it. */
+  private ragdoll: RagdollPose | undefined;
   /** Arms posed for the gun in use rather than for the handlebar. */
   private armed = false;
   private readonly gun = new GunHandling();
   private flashLeft = 0;
+  private shotFresh = false;
   private readonly backAt = new Vector3();
   private readonly bag = new CarriedBag();
   private readonly leftHandAt = new Vector3();
@@ -231,6 +249,7 @@ export class GltfCharacter implements CharacterRig {
   holdItem(item: Object3D | undefined): void {
     this.held?.removeFromParent();
     this.held = item;
+    this.shotFresh = false;
     if (!item) {
       if (this.aiming) this.setAiming(this.riding || this.texting);
       return;
@@ -239,6 +258,10 @@ export class GltfCharacter implements CharacterRig {
     this.object.add(item);
     if (this.aiming) this.playArms();
     this.poseGun();
+  }
+
+  private get flash(): Object3D | undefined {
+    return this.held?.getObjectByName(FLASH_NAME);
   }
 
   setCarrying(carrying: boolean): void {
@@ -253,6 +276,15 @@ export class GltfCharacter implements CharacterRig {
 
   setAimPitch(pitch: number): void {
     this.gun.setPitch(pitch);
+    this.lookPitch = pitch;
+  }
+
+  setGaze(yaw: number): void {
+    this.lookYaw = yaw;
+  }
+
+  standOn(floor: Floor): void {
+    this.floor = floor;
   }
 
   /** Swaps to the light body (~1.5k triangles instead of ~5k) far away; no-op for files without one. */
@@ -275,6 +307,25 @@ export class GltfCharacter implements CharacterRig {
     if (!this.aiming) this.setAiming(true);
     this.gun.fire();
     this.flashLeft = FLASH_SECONDS;
+    this.shotFresh = true;
+  }
+
+  takeShot(): boolean {
+    // A shot from the sling goes off, to the eye, when the gun is up.
+    if (!this.shotFresh || !this.gun.drawn) return false;
+    this.shotFresh = false;
+    return true;
+  }
+
+  gunPlace({ muzzle, breech, way }: GunPlace): boolean {
+    const gun = this.held;
+    const flash = this.flash;
+    if (!gun || !flash || !this.gun.drawn) return false;
+    flash.updateWorldMatrix(true, false);
+    flash.getWorldPosition(muzzle);
+    gun.localToWorld(breech.set(0.02, flash.position.y, -0.06));
+    way.set(0, 0, -1).transformDirection(gun.matrixWorld);
+    return true;
   }
 
   /** Aim button held: the gun comes up and stays up a moment after it is let go. */
@@ -432,6 +483,12 @@ export class GltfCharacter implements CharacterRig {
     for (const action of this.overlays.values()) action.stop();
   }
 
+  letGo(world: RagdollWorld, velocity: Vector3, blow?: Blow): boolean {
+    if (!canFall(this.bones)) return false;
+    this.ragdoll = new RagdollPose(this.object, this.bones, world, velocity, blow);
+    return true;
+  }
+
   stand(): void {
     if (!this.down) return;
     this.down.stop();
@@ -465,6 +522,8 @@ export class GltfCharacter implements CharacterRig {
     if (this.twisted) this.bones.get('spine_01')?.quaternion.copy(this.spineRest);
     this.twisted = false;
     this.support?.undo();
+    this.gaze?.undo();
+    this.feet?.undo();
     this.mixer.update(dtSeconds);
   }
 
@@ -488,6 +547,11 @@ export class GltfCharacter implements CharacterRig {
   }
 
   update(motion: MotionState, dtSeconds: number): void {
+    if (this.ragdoll) {
+      this.ragdoll.update(dtSeconds);
+      this.poseGun();
+      return;
+    }
     if (this.rising) {
       this.riseLeft -= dtSeconds;
       if (this.riseLeft <= 0) this.stand();
@@ -522,13 +586,21 @@ export class GltfCharacter implements CharacterRig {
         this.playArms();
     }
     this.gun.update(dtSeconds, this.aiming && this.aimTimer > 0);
-    this.flashLeft = Math.max(0, this.flashLeft - dtSeconds);
-    const flash = this.held?.getObjectByName('muzzle-flash');
-    // Only once the gun is up: a flash from the sling would be wrong.
+    // Only once the gun is up: a flash from the sling would be wrong, so the first one waits for it.
+    const { flash } = this;
+    if (flash?.visible) this.flashLeft = Math.max(0, this.flashLeft - dtSeconds);
     if (flash) flash.visible = this.flashLeft > 0 && this.gun.drawn;
     this.animate(dtSeconds);
     this.turnLegs(legs.turn, motion.lean ?? 0, dtSeconds);
     if (this.grip) this.holding?.apply(this.object, this.grip, this.held ? this.gun.blend : 0);
+    // From afar nobody sees where feet and eyes are.
+    if (this.far || this.riding || !this.floor) this.feet?.reset();
+    else this.feet?.apply(this.object, this.floor, motion.onGround, motion.speed, dtSeconds);
+    if (!this.far) {
+      // Down the sights the head is already behind the gun.
+      const share = this.texting ? 0 : this.aiming && !this.riding ? 0.35 : 1;
+      this.gaze?.apply(this.object, this.lookYaw, this.lookPitch, share, dtSeconds);
+    }
     this.poseGun();
   }
 
@@ -563,7 +635,7 @@ export class GltfCharacter implements CharacterRig {
     if (material.name !== 'body' || !(material instanceof MeshStandardMaterial)) return material;
     let copy = own.get(material);
     if (!copy) {
-      const body = material.clone();
+      const body = ShapedStandardMaterial.from(material);
       if (look.skin) body.map = look.skin;
       this.clothing = applyClothing(body, look);
       this.ownShirt = look.shirt;
@@ -579,7 +651,7 @@ export class GltfCharacter implements CharacterRig {
       this.dressed.wear(look);
       return;
     }
-    this.clothing?.uShirt.value.setHex(look.outfit ?? this.ownShirt);
+    this.clothing?.shirt.setHex(look.outfit ?? this.ownShirt);
     this.mask?.removeFromParent();
     this.mask = look.mask ? createMask(look.mask.shape, look.mask.color) : undefined;
     const head = this.bones.get(HEAD_BONE);
@@ -603,36 +675,33 @@ export class GltfCharacter implements CharacterRig {
   }
 }
 
-/** Shader hook: recolour vertices by region code. Exported for tests. */
-export function applyClothing(material: MeshStandardMaterial, look: Look) {
-  const uniforms = {
-    uShirt: { value: new Color(look.shirt) },
-    uTrousers: { value: new Color(look.trousers) },
-    uShoes: { value: new Color(look.shoes) },
+/** One set of nodes for every player; the colours are read from whoever is being drawn. */
+const clothed = Fn(() => {
+  const base = materialColor as unknown as Node<'vec4'>;
+  const region = varying(attribute<'float'>('_region', 'float')).add(0.5).floor();
+  const cloth = select(
+    region.lessThan(1.5),
+    wornColour('shirt'),
+    select(region.lessThan(2.5), wornColour('trousers'), wornColour('shoes')),
+  );
+  return vec4(select(region.greaterThan(0.5), cloth, base.rgb), base.a);
+})();
+
+/** The colours a painted body wears; changing one changes the picture. */
+export interface Clothing {
+  readonly shirt: Color;
+  readonly trousers: Color;
+  readonly shoes: Color;
+}
+
+/** Recolours a body by the region code of its vertices. Exported for tests. */
+export function applyClothing(material: MeshStandardNodeMaterial, look: Look): Clothing {
+  const clothing = {
+    shirt: new Color(look.shirt),
+    trousers: new Color(look.trousers),
+    shoes: new Color(look.shoes),
   };
-  // All players share one compiled program; only the uniform values differ.
-  material.customProgramCacheKey = () => 'heist-character-body';
-  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute float _region;\nvarying float vRegion;',
-      )
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRegion = _region;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying float vRegion;\nuniform vec3 uShirt;\nuniform vec3 uTrousers;\nuniform vec3 uShoes;',
-      )
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-        float region = floor(vRegion + 0.5);
-        if (region > 0.5) {
-          diffuseColor.rgb = region < 1.5 ? uShirt : (region < 2.5 ? uTrousers : uShoes);
-        }`,
-      );
-  };
-  return uniforms;
+  Object.assign(material.userData, clothing);
+  material.colorNode = clothed;
+  return clothing;
 }

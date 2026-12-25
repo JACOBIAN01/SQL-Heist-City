@@ -3,7 +3,7 @@ import {
   ConeGeometry,
   Group,
   Mesh,
-  MeshLambertMaterial,
+  MeshStandardMaterial,
   type BufferGeometry,
   type Scene,
 } from 'three';
@@ -15,7 +15,7 @@ type Strip = SpikesMessage['strips'][number];
 /** Strips of spikes on the road (44.5). */
 export class SpikeArt {
   private readonly root = new Group();
-  private readonly material = new MeshLambertMaterial({ color: 0xd8b13a });
+  private readonly material = new MeshStandardMaterial({ color: 0xd8b13a, roughness: 0.7 });
   private readonly shapes = new Map<number, BufferGeometry>();
 
   constructor(scene: Scene) {

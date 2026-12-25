@@ -54,8 +54,9 @@ Plain functions: binary codec, RNG helpers, result comparator, math.
 | **Command list (Phase 38)** | `ShutdownStep[]` in `server/src/lifecycle/GracefulShutdown.ts`, handed over by the game server and the admin | The stop order, the timeout and the "keep going after a failed step" rule live in one tested place instead of two entry points | New `{ name, run }` step in a service's list |
 | **Adapter / Decorator (Phase 5)** | `GameTransport` (+ `WebSocketGameTransport`, `DelayedTransport`), `PlayerConnection` over `ws`, `InputSampler` over DOM events | Game code sees bytes and commands, not sockets or DOM; latency can be simulated by wrapping | Wrap another transport |
 | **Object Pool (Phase 5)** | `Tracers`, `FallenBodies` (40.10) | Fixed set of objects reused for bullet trails and for people who were put down; no allocation mid-fight | — |
-| **Object Pool (Phases 41–42)** | `Particles`, `GroundMarks`, `BulletMarks`, `Casings` | Smoke, sparks, tyre marks, bullet holes and brass: one draw call each, a fixed worst case | — |
-| **Facade (Phases 41–42)** | `StreetEffects`, `Gunfire` | Cars, guns and explosions say what happened; which pools show it stays inside | — |
+| **Object Pool (Phases 41–42)** | `Puffs`, `Sparks`, `Flashes`, `GroundMarks`, `Marks`, `Bits`, `BrokenGlass`, `Casings` | Smoke, sparks, tyre marks, bullet holes and brass: one draw call each, a fixed worst case | — |
+| **Facade (Phases 41–42)** | `StreetEffects`, `Gunfire`, `Impacts` | Cars, guns and explosions say what happened; which pools show it stays inside | — |
+| **Strategy (Phase 62)** | `Target`: `HouseTarget`, `ShopFronts`, `CarTarget` | Houses, shops and cars keep their shapes in different ways; whoever shows a hit only asks where the bullet meets each of them | — |
 | **Decorator (Phase 42)** | `AimAssist` around the gamepad and touch target | Help for thumbs is wrapped round `look`; the adapters and the mouse do not know it exists | — |
 | **Interface segregation (Phase 41)** | `CarSystem` with a narrow `CarHost` | Cars are tested against a small fake instead of a whole Match | — |
 | **Command (Phase 45)** | `PhoneView`, `Hotkeys` | An app is the name of an action, so a key, a pad button, a touch and the phone end in one handler | One more line in `PHONE_APPS` |

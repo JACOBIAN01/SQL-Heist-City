@@ -1,7 +1,4 @@
-/**
- * Device pixel ratio above 2 costs a lot of fill-rate on integrated GPUs for
- * little visible gain, so we cap it to protect the 60 fps budget (rules.md §4).
- */
+/** Above 2 pixels per CSS pixel nobody sees the difference, and the graphics chip pays for it. */
 export const MAX_PIXEL_RATIO = 2;
 
 export interface Viewport {
@@ -11,23 +8,13 @@ export interface Viewport {
   aspect: number;
 }
 
-export function computeViewport(
-  width: number,
-  height: number,
-  devicePixelRatio: number,
-  /** A lower cap when frames are too slow (see QualityLadder). */
-  maxPixelRatio = MAX_PIXEL_RATIO,
-): Viewport {
+export function computeViewport(width: number, height: number, devicePixelRatio: number): Viewport {
   const safeWidth = Math.max(1, Math.floor(width));
   const safeHeight = Math.max(1, Math.floor(height));
   return {
     width: safeWidth,
     height: safeHeight,
-    pixelRatio: Math.min(
-      Math.max(devicePixelRatio, 1),
-      MAX_PIXEL_RATIO,
-      Math.max(1, maxPixelRatio),
-    ),
+    pixelRatio: Math.min(Math.max(devicePixelRatio, 1), MAX_PIXEL_RATIO),
     aspect: safeWidth / safeHeight,
   };
 }

@@ -1,83 +1,104 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
-import { BANK_1, BANK_LAYOUTS, placeFurniture, type GameMap } from '@heist/shared';
-import { buildBankFurniture, ceilingLightSpots, CEILING_LIGHT } from './BankFurnitureArt';
-import { interiorKitFrom } from './InteriorKit';
+import {
+  Box3,
+  BoxGeometry,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  Vector3,
+  type Object3D,
+} from 'three';
+import {
+  BANK_1,
+  BANK_LAYOUTS,
+  FURNITURE_PIECES,
+  placeFurniture,
+  type FurniturePieceId,
+  type GameMap,
+} from '@heist/shared';
+import { createBankMaterials } from './bankMaterials';
+import { buildBankFurnishings, buildBankFurniture, buildPiece } from './BankFurnitureArt';
+import { furnishingsFrom, SCANNED, SCANS } from './furniture/furnishings';
+import { BUILT } from './furniture/pieces';
 
-const shared = new MeshBasicMaterial();
+const materials = createBankMaterials();
+const map = { banks: [{ tier: 1, x: 10, z: -8 }] } as unknown as GameMap;
+const placed = placeFurniture(BANK_1, { x: 10, z: -8 });
 
-function kitWith(ids: readonly string[]) {
-  const scene = new Group();
-  for (const id of ids) {
-    const m = new Mesh(new BoxGeometry(), shared);
-    m.name = id;
-    scene.add(m);
+const scene = () => {
+  const root = new Group();
+  for (const name of SCANS) {
+    const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+    mesh.name = name;
+    root.add(mesh);
   }
-  return interiorKitFrom(scene, {
-    version: 1,
-    pieces: ids.map((id) => ({
-      id,
-      tris: 12,
-      min: [0, 0, 0],
-      max: [1, 1, 1],
-      size: [1, 1, 1],
-      glow: false,
-    })),
+  return root;
+};
+
+describe('the furniture of a bank', () => {
+  it('has something to show for every piece a layout places', () => {
+    for (const layout of BANK_LAYOUTS.values())
+      for (const { piece } of layout.furniture ?? []) {
+        const id = piece as FurniturePieceId;
+        expect(Boolean(BUILT[id]) !== Boolean(SCANNED[id]), piece).toBe(true);
+      }
   });
-}
 
-describe('buildBankFurniture', () => {
-  const map = { banks: [{ tier: 1, x: 10, z: -8 }] } as unknown as GameMap;
-  const placed = placeFurniture(BANK_1, { x: 10, z: -8 });
-  const kit = kitWith([...new Set(placed.map((p) => p.piece))]);
-  const storeyMeshes = (root: Group, storey: number) =>
-    (root.children[0]?.children.find((c) => c.userData.storey === storey)?.children ??
-      []) as Mesh[];
-  const tris = (m: Mesh) => (m.geometry.index?.count ?? 0) / 3;
-
-  it('merges each storey into one mesh with every piece in it, tagged with its bank and storey', () => {
-    expect(placed.length).toBeGreaterThan(0);
-    const root = buildBankFurniture(kit, map);
-    for (let storey = 0; storey < BANK_1.storeys; storey++) {
-      const here = placed.filter((p) => p.storey === storey);
-      const meshes = storeyMeshes(root, storey);
-      expect(meshes, `storey ${storey}`).toHaveLength(1); // the kit shares one material
-      expect(tris(meshes[0] as Mesh)).toBe(here.length * 12);
+  // Doors in their frames and lamps' shades may be a little wider than what blocks you.
+  it.each(Object.keys(BUILT) as FurniturePieceId[])('builds %s as large as it blocks', (id) => {
+    const { min, max } = FURNITURE_PIECES[id];
+    const box = new Box3().setFromObject(buildPiece(id, materials));
+    const slack = id === 'Light_Desk' ? 0.1 : 0.05;
+    for (const [i, axis] of (['x', 'y', 'z'] as const).entries()) {
+      expect(box.min[axis], `${axis} from`).toBeGreaterThan((min[i] as number) - slack);
+      expect(box.max[axis], `${axis} to`).toBeLessThan((max[i] as number) + slack);
     }
-    const group = root.children[0]?.children[0];
-    expect(group?.userData).toMatchObject({ bankTier: 1, storey: 0 });
+    const high = box.getSize(new Vector3()).y;
+    if (high > 0.2) expect(high).toBeCloseTo(max[1] - min[1], 1);
   });
 
-  it('puts every piece where the shared placement says', () => {
-    const root = buildBankFurniture(kit, map);
-    const mesh = storeyMeshes(root, 0)[0] as Mesh;
-    mesh.geometry.computeBoundingBox();
-    const here = placed.filter((p) => p.storey === 0);
-    const box = mesh.geometry.boundingBox;
-    expect(box?.min.x).toBeCloseTo(Math.min(...here.map((p) => p.x)) - 0.5, 0);
-    expect(box?.max.x).toBeCloseTo(Math.max(...here.map((p) => p.x)) + 0.5, 0);
+  it('is one group per storey, tagged for BankLod, with one mesh per material', () => {
+    const bank = buildBankFurniture(materials, map).children[0];
+    expect(bank?.children).toHaveLength(BANK_1.storeys);
+    bank?.children.forEach((group, storey) => {
+      expect(group.userData).toMatchObject({ bankTier: 1, storey });
+      const used = group.children.map((m) => (m as Mesh).material);
+      expect(new Set(used).size).toBe(used.length);
+    });
+  });
+});
+
+describe('the scanned furnishings', () => {
+  const root = buildBankFurnishings(furnishingsFrom(scene()), map);
+  const count = (scan: string) => {
+    let n = 0;
+    root.traverse((o: Object3D) => {
+      if (o instanceof InstancedMesh && o.name === scan) n += o.count;
+    });
+    return n;
+  };
+
+  it('stands a sofa wherever the layout has one, where it blocks you', () => {
+    const sofas = placed.filter((p) => p.piece === 'Couch_Medium1');
+    expect(count('sofa')).toBe(sofas.length);
+    const mesh = root.getObjectByName('sofa') as InstancedMesh;
+    const m = new Matrix4();
+    mesh.getMatrixAt(0, m);
+    const at = new Vector3().setFromMatrixPosition(m);
+    expect(at.x).toBeCloseTo(sofas[0]?.x ?? NaN);
+    expect(at.z).toBeCloseTo(sofas[0]?.z ?? NaN);
   });
 
-  it('hangs door leaves and ceiling lamps into their storeys when the kit has them', () => {
-    const rich = kitWith([...new Set(placed.map((p) => p.piece)), 'Door_1', CEILING_LIGHT]);
-    const plain = buildBankFurniture(kit, map);
-    const withExtras = buildBankFurniture(rich, map);
-    const count = (root: Group, storey: number) => tris(storeyMeshes(root, storey)[0] as Mesh);
-    // Storey 0: two leaves in the staff doorway, plus a grid of ceiling panels.
-    expect(count(withExtras, 0)).toBeGreaterThan(count(plain, 0) + 2 * 12);
+  it('hangs pictures on the walls and two cameras on every storey', () => {
+    expect(count('paintingWide') + count('paintingTall')).toBeGreaterThan(3);
+    expect(count('camera')).toBe(BANK_1.storeys * 2);
   });
 
-  it("puts the top storey's ceiling lamps on the top storey, not above the roof", () => {
-    const spots = ceilingLightSpots(BANK_1, { tier: 1, x: 10, z: -8 });
-    const storeys = new Set(spots.map((s) => s.storey));
-    expect([...storeys].sort()).toEqual([0, 1, 2]);
-    for (const s of spots) expect(s.y).toBeLessThanOrEqual((s.storey + 1) * BANK_1.storeyHeight);
-  });
-
-  it('skips pieces the kit lacks and maps without banks', () => {
-    const bare = buildBankFurniture(kitWith([]), map).children[0]?.children ?? [];
-    expect(bare).toHaveLength(0);
-    expect(buildBankFurniture(kitWith([]), {} as GameMap).children).toHaveLength(0);
-    expect(BANK_LAYOUTS.get(1)).toBe(BANK_1);
+  it('says which scan is missing', () => {
+    const less = scene();
+    less.remove(less.getObjectByName('clock') as Object3D);
+    expect(() => furnishingsFrom(less)).toThrow('clock');
   });
 });
