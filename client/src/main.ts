@@ -170,7 +170,14 @@ import { VehicleControls } from './vehicles/VehicleControls';
 import { createRenderer, graphicsDone, nextFrame } from './render/createRenderer';
 import { PhotoMode } from './photo/PhotoMode';
 import { PostFx } from './render/PostFx';
-import { pixelPlan, QUALITY_PRESETS, SHARPNESS, SharpnessControl } from './render/quality';
+import {
+  FIRST_SHARPNESS,
+  pixelPlan,
+  PLAIN_SHARPNESS,
+  QUALITY_PRESETS,
+  SHARPNESS,
+  SharpnessControl,
+} from './render/quality';
 import { addLighting } from './render/lighting';
 import { GridLighting, LightGrid } from './render/LightGrid';
 import { lightRoomNear, ringAlarm } from './render/rooms';
@@ -358,10 +365,10 @@ const storage = (() => {
   }
 })();
 /** Fewer pixels while frames run long, more when they do not. */
-const sharpness = new SharpnessControl(SHARPNESS, storage);
+const sharpness = new SharpnessControl(effects ? SHARPNESS : PLAIN_SHARPNESS, storage);
 /** The player's fixed picture quality; none means automatic. */
 let pinnedSharpness: number | undefined;
-const sharpParam = spot ? (params.get('sharp') ?? SHARPNESS[0]) : params.get('sharp');
+const sharpParam = spot ? (params.get('sharp') ?? FIRST_SHARPNESS) : params.get('sharp');
 /** While a photo is taken every pixel of the screen is drawn. */
 let sharpestNow = false;
 const resize = (): void => {
@@ -1006,7 +1013,8 @@ client.subscribe({
   closed: (reason) => {
     // The server said why (round under way, match full, out of date): show it and stay on screen.
     hint.hidden = false;
-    hint.textContent = `Disconnected: ${reason}. ${
+    invite?.remove();
+    hint.textContent = `Disconnected: ${reason.replace(/\.$/, '')}. ${
       /sign in|ticket/i.test(reason)
         ? 'Open the menu (remove everything after the address) to sign in.'
         : 'Reload the page to try again.'

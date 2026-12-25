@@ -1046,3 +1046,13 @@ Recordings are still wanted: the one large free library does not let programs fe
 | 65.6 | Last checks | everything CI runs, and the end-to-end tests | ✅ 3,513 tests and all nine end-to-end tests |
 | 65.7 | Student laptops | the match on a real MacBook Pro and a gaming laptop | needs the machines |
 | 65.8 | A bigger map? | decided | needs the owner |
+
+## Phase 66 — A sharp picture  ✅
+The owner played it and missed the sharpness: on their screen the game had stepped down to one pixel in eight.
+
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 66.1 | Never soft | the lowest step still looks crisp on a sharp screen, standing and turning | ✅ it draws 2.7 times the pixels of the old lowest step, for about 5 ms a frame |
+| 66.2 | Our own upscaler | the picture does not go soft as soon as the camera moves | ✅ |
+| 66.3 | Grain in the surfaces | walls, roads, clothes and leaves show the detail their pictures have | ✅ |
+| 66.4 | An empty match lets you in | whoever comes to a round everybody has left gets a new one | ✅ |

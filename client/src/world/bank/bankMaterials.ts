@@ -19,6 +19,7 @@ import {
   vec3,
 } from 'three/tsl';
 import { obeyBlackout } from '../../render/blackout';
+import { mipStep } from '../../render/mipBias';
 import { noMotion } from '../../render/noMotion';
 import { beaconGlow, lampGlow } from '../../render/rooms';
 import { hollows } from '../../render/wetGround';
@@ -198,7 +199,7 @@ function photographed(name: string, style: SurfaceStyle, from: BankPictures) {
   const turned = chance.x.greaterThan(0.5).select(vec2(flat.y, flat.x.negate()), flat);
   const place = turned.add(chance.yz.mul(17));
   // The step from one slab to the next is none for the picture: its size comes from the metres.
-  const [dx, dy] = [dFdx(flat), dFdy(flat)];
+  const [dx, dy] = [dFdx(flat).mul(mipStep), dFdy(flat).mul(mipStep)];
   const index = int(isInset.select(letIn.y, own).add(0.5)).toVar();
   const photo = from.colour.sample(place).depth(index).grad(dx, dy).toVar();
   const detail = from.relief.sample(place).depth(index).grad(dx, dy).toVar();

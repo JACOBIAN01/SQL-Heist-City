@@ -11,11 +11,13 @@ import { dof } from 'three/examples/jsm/tsl/display/DepthOfFieldNode.js';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { NearLight } from './NearLight';
 import { PictureLook, type Look } from './PictureLook';
+import { sharpened } from './Sharpen';
 import { SunRays } from './SunRays';
 import type { SunShadows } from './SunShadows';
 import { withClouds } from './sky/Clouds';
 import { skyEnvironment, type Lit } from './skyLight';
-import { taau } from 'three/examples/jsm/tsl/display/TAAUNode.js';
+import { Upscaler } from './Upscaler';
+import { biasFor, setMipBias } from './mipBias';
 
 /** Only light brighter than this blooms: the sun, lit windows at night, muzzle flashes. Sunlit sand and marble do not. */
 const BLOOM_THRESHOLD = 1.6;
@@ -78,7 +80,7 @@ export class PostFx {
       mirror: (direction, blur) => near.mirror(direction, blur),
       sky: (colour, direction) => withClouds(colour, direction),
     });
-    const sharp = taau(
+    const sharp = new Upscaler(
       this.scenePass.getTextureNode('output'),
       this.scenePass.getTextureNode('depth'),
       this.scenePass.getTextureNode('velocity'),
@@ -95,7 +97,7 @@ export class PostFx {
     const far = this.scenePass.getViewZNode();
     // Made only when a photo first asks for it: it takes textures of its own.
     let soft: Node<'vec4'> | undefined;
-    const plain = develop(sharp);
+    const plain = develop(sharpened(sharp as never));
     this.finished = (blurred) =>
       blurred ? (soft ??= develop(dof(sharp, far, distance, depth, blur))) : plain;
     this.pipeline = new RenderPipeline(renderer, plain);
@@ -118,6 +120,7 @@ export class PostFx {
   setScale(scale: number): void {
     this.scaleNow = this.scenePass ? scale : 1;
     this.scenePass?.setResolutionScale(this.scaleNow);
+    setMipBias(this.scenePass ? biasFor(this.scaleNow) : 0);
   }
 
   setNight(night: number): void {

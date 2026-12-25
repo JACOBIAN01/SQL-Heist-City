@@ -2,19 +2,28 @@ import { MAX_PIXEL_RATIO } from './viewport';
 
 /**
  * How many pixels are drawn per CSS pixel and side, sharpest first. The effects never change
- * (docs/rules.md: one look for everybody); the upscaler hides most of what is left out.
+ * (docs/rules.md: one look for everybody).
+ * Why it stops at 1.15: below that the picture goes soft and next to nothing gets faster, because
+ * most of a frame costs the same however few pixels it has (docs/performance.md).
  */
-export const SHARPNESS: readonly number[] = [1.6, 1.34, 1.15, 1, 0.85, 0.7];
+export const SHARPNESS: readonly number[] = [2, 1.6, 1.34, 1.15];
+/** Where a laptop nobody has played on yet begins. */
+export const FIRST_SHARPNESS = 1.6;
+
+/** Without the effects there is no upscaler and often no graphics chip either: there pixels are what costs. */
+export const PLAIN_SHARPNESS: readonly number[] = [1.6, 1.34, 1.15, 1, 0.85, 0.7];
 
 /** The player's fixed choices in the settings (Phase 22); "auto" is {@link SharpnessControl}. */
 export const QUALITY_PRESETS: Readonly<Record<'low' | 'medium' | 'high', number>> = {
-  low: 0.7,
-  medium: 1,
+  low: 1,
+  medium: 1.34,
   high: 2,
 };
 
 /** The finished picture has this many times the pixels, per side, that the scene is drawn with. */
 const UPSCALE = 1.25;
+/** And never fewer than this per CSS pixel: a sharp screen shows every one that is missing. */
+const LEAST_OUTPUT = 1.6;
 
 export interface PixelPlan {
   /** Pixels of the finished picture per CSS pixel. */
@@ -30,16 +39,18 @@ export interface PixelPlan {
  */
 export function pixelPlan(sharpness: number, devicePixelRatio: number): PixelPlan {
   const screen = Math.max(1, Math.min(devicePixelRatio, MAX_PIXEL_RATIO));
-  const output = Math.min(screen, Math.max(1, sharpness * UPSCALE));
+  const output = Math.min(screen, Math.max(LEAST_OUTPUT, sharpness * UPSCALE));
   return { output, scale: Math.min(1, sharpness / output) };
 }
 
-/** Frames this long on average are too slow (60 fps is 16.7 ms, with a little slack). */
-const BUDGET_MS = 18;
+/** Frames this long on average are too slow: under 42 a second, sharpness gives way to speed. */
+const BUDGET_MS = 24;
+/** Only this quick is there room to try a sharper picture (60 fps is 16.7 ms, with a little slack). */
+const ROOM_MS = 18;
 /** How long a stretch to average over (ms). Single spikes, a street being built, do not count. */
 const WINDOW_MS = 3000;
 /** Frames this long are far too slow: two steps at once, after half the time. */
-const FAR_OFF_MS = 25;
+const FAR_OFF_MS = 33;
 /** A frame this long (ms) is a stall, or a page that was out of sight; it says nothing of the picture. */
 const STALL_MS = 250;
 /** Good windows in a row before it tries to be sharper again, and the most it ever waits. */
@@ -66,7 +77,8 @@ export class SharpnessControl {
     private readonly steps: readonly number[] = SHARPNESS,
     private readonly kept?: Pick<Storage, 'getItem' | 'setItem'>,
   ) {
-    this.index = Math.max(0, steps.indexOf(Number(this.read())));
+    const known = steps.indexOf(Number(this.read()));
+    this.index = known >= 0 ? known : Math.max(0, steps.indexOf(FIRST_SHARPNESS));
   }
 
   get sharpness(): number {
@@ -87,6 +99,7 @@ export class SharpnessControl {
       return this.step(farOff ? 2 : 1, false);
     }
     this.trying = false;
+    if (mean > ROOM_MS) return false;
     if (++this.good < this.patience) return false;
     return this.step(-1, true);
   }

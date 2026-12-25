@@ -246,10 +246,13 @@ Three.js's `WebGPURenderer` (`render/createRenderer.ts`). A browser without WebG
 - `?view=cars` shows a street of them, one dented and one burnt out.
 
 ## Post-processing (Phases 8.6 and 53.5)
-`PostFx` (`render/PostFx.ts`): the scene with fewer pixels than the screen has → temporal upscaling (`TAAUNode`, which also smooths the edges) → bloom → sun rays.
+`PostFx` (`render/PostFx.ts`): the scene with fewer pixels than the screen has → temporal upscaling (which also smooths the edges) → sharpening → bloom → sun rays.
 - **Bloom:** a quarter of the screen's width and height, with a high threshold (1.6, brighter than sunlit marble), so only really bright things glow: the sun, lit windows at night, muzzle flashes. Its strength follows the sky's `night` factor, 0.2 by day and 0.8 at night.
-- **Sharpness** (`render/quality.ts`): pixels drawn per CSS pixel and side, from 1.6 down to 0.7. If frames average over 18 ms for 3 s it takes one step down, over 25 ms two steps after 1.5 s (the picture the upscaler makes gets smaller with it, `pixelPlan`); after four good stretches it tries one step up, and waits twice as long each time that was too much. The effects never change. The browser remembers the step for the next match.
-- **Pinning:** `?sharp=<number>` pins the sharpness and `?fx=off` draws without the effects. The player's quality setting pins it too (low 0.7, medium 1, high 2).
+- **Upscaler** (`render/Upscaler.ts`): Three.js's `TAAUNode` with our own way of working out a dot. The last picture is read with a curve (Catmull-Rom), so it stays sharp while the camera moves, and a frame counts for a dot only as far as one of its drawn dots lies near it.
+- **Crisp edges** (`render/Sharpen.ts`): AMD's RCAS over the upscaled picture, in squeezed light so the sun does not break it, and half as strong on grain. Out-of-focus photographs go without.
+- **Surfaces** (`render/mipBias.ts`): every surface reads its picture at the size that suits the finished picture, not the smaller one drawn. It is done once, where shaders are written; a shader with its own `grad` multiplies by `mipStep`.
+- **Sharpness** (`render/quality.ts`): pixels drawn per CSS pixel and side: 2, 1.6, 1.34 or 1.15, starting at 1.6. The finished picture never has fewer than 1.6 per CSS pixel. If frames average over 24 ms for 3 s it takes one step down, over 33 ms two steps after 1.5 s; after four good stretches under 18 ms it tries one step up, and waits twice as long each time that was too much. The effects never change. The browser remembers the step for the next match. Below 1.15 the picture goes soft and hardly anything is won (docs/performance.md). Without the effects the steps go from 1.6 to 0.7, since there pixels are what costs.
+- **Pinning:** `?sharp=<number>` pins the sharpness and `?fx=off` draws without the effects. The player's quality setting pins it too (low 1, medium 1.34, high 2).
 - **The camera's view offset belongs to the upscaler** (it shifts the picture by part of a pixel each frame). `ViewAside` uses the film offset.
 - **Looking at it:** `?view=<name>` stands at a fixed spot with nothing on screen but the picture (`render/cameraSpots.ts`); `npm run look -- --out <folder>` photographs and times them all.
 

@@ -1,5 +1,6 @@
 import { ACESFilmicToneMapping } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
+import { biasTextures } from './mipBias';
 import { makeShadersAside, type ShaderQueue } from './shaderQueue';
 import { shareShaders } from './sharedShaders';
 
@@ -48,6 +49,7 @@ export async function createRenderer({
   renderer.toneMapping = ACESFilmicToneMapping;
   await renderer.init();
   shareShaders(renderer);
+  if (effects) biasTextures(renderer);
   return effects
     ? { renderer, effects, shaders: makeShadersAside(renderer) }
     : { renderer, effects };

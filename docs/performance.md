@@ -369,3 +369,15 @@ These hold the sharpness still. Before the change, at 1.0× street took 21.5, tr
 Two later runs, with a car stolen, crashed and driven until it blew up, were slower: 31–43 fps, and 16–27 fps with the battery nearly empty and the file sync taking two cores or more. They are written down here because they happened, not because they say much about the game. No error was logged in any run.
 
 **Still to do on real machines:** the table under Phase 22.6 is empty. A MacBook Pro has from 10 to 40 graphics cores; this laptop has 7.
+
+## Phase 66: sharpness, and what it costs (2026-12-25)
+The same MacBook Air, at 1440 × 780 and two pixels per CSS pixel, mean time between frames:
+
+| View | before, 0.7× (lowest) | now, 1.15× (lowest) | before, 1.6× |
+|---|---|---|---|
+| street | 23.8 ms (42 fps) | 27.2 ms (37 fps) | 33.7 ms (30 fps) |
+| night | 24.5 ms (41 fps) | 29.9 ms (33 fps) | – |
+
+One frame of the street, measured alone: about 14 ms cost the same however few pixels are drawn. From 0.7× to 1.15× adds 3.2 ms, and a finished picture of 1.6 instead of 1 pixel per CSS pixel 2.2 ms. That is why the steps below 1.15× are gone: they made the picture soft and won very little.
+
+In a live match (no bots) it settled at 1.34× and 43–49 fps. The laptop was charging from nearly empty and syncing files all the while.
