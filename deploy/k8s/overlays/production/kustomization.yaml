@@ -4,6 +4,9 @@
 # remove the postgres and backup components and point DATABASE_URL at it.
 # HTTPS ends at Cloudflare, which passes requests to the ingress over http, so the Ingress asks for
 # no certificate. On a cluster that faces the internet itself, add ../../components/tls.
+# Both disks are on local-path (one node's own disk), because the cluster's Longhorn has no room
+# for new volumes (2026-12-26). There is no live copy, so the backup runs on another node than the
+# database. Moving to Longhorn later means new volumes: back up, recreate, restore.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: heist
@@ -40,6 +43,9 @@ patches:
       - op: replace
         path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
         value: 20Gi
+      - op: add
+        path: /spec/volumeClaimTemplates/0/spec/storageClassName
+        value: local-path
       - op: replace
         path: /spec/template/spec/containers/0/resources
         value:
@@ -48,3 +54,23 @@ patches:
             memory: 512Mi
           limits:
             memory: 2Gi
+  - target:
+      kind: PersistentVolumeClaim
+      name: heist-backups
+    patch: |-
+      - op: add
+        path: /spec/storageClassName
+        value: local-path
+  - target:
+      kind: CronJob
+      name: heist-backup
+    patch: |-
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/affinity
+        value:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              - topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: heist-postgres
