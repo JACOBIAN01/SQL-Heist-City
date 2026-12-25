@@ -20,18 +20,15 @@ Input: the models named in `docs/credits.md`, one `<name>.glb` each, from `https
 
 Wheels are found by their round outline. Windows are what is dark or very smooth above the belt line, evened out over both sides of the car. Lamps are outlined by hand in the `CARS` table at the top of the script: in the pictures many are missing or smeared.
 
-## Interior furniture
+## Bank furnishings
 ```
-node build-interior.mjs inbox/interior/Interior ../../client/public/interior/interior.glb
+node build-furnishings.mjs inbox/furnishings ../../client/public/interior/furnishings.glb
 ```
-Input: the `Interior` folder of Quaternius' free **Ultimate House Interior** pack (CC0, OBJ + MTL, hand-downloaded into `inbox/interior/`). Output: `interior.glb` (64 pieces, ~26k triangles, ~415 KB) and `interior.json` (each piece's bounds, triangles and whether it has lamps). Used for the bank interiors (Phase 11); the game loads it only when a bank interior is drawn.
-- **Pieces:** the ~60 listed in `PIECES` (columns, doors, windows, curtains, lights, chairs, couches, tables, drawers, shelves, plants, carpets, bins, washroom fittings). The pack's kitchens, beds and cutlery are left out.
-- **Scale:** the pack is about twice life size, so pieces are halved (doors come out 2.1 m, chairs 0.9 m). A few get their own scale: tables 0.65 (desk height), carpets and the mirror 1, the chandelier 0.8.
-- **Frame:** base at y = 0, centred on x and z, front facing +z (the pack's own convention, checked by eye in the preview). Ceiling lights hang from y = 0. Single doors keep their hinge at x = 0, so they can swing.
-- **Colours and lamps:** `.mtl` colours are baked into the vertices (one material for everything). The `Light` material gets a `_GLOW` flag, so lamps shine at night like the cars' (`client/src/render/bakedColourMaterial.ts`).
-- **Size:** no normals (flat-shaded), welded, positions quantised.
+Downloads the models in its `MODELS` table from Poly Haven (CC0) into the inbox and packs them into one file (3 MB): a node per model, in metres, base at y = 0, centred, front facing +z. `keep` is the share of triangles that stays, `size` the width of its colour picture (relief and shine get half). Panes of glass are left out. To add one: a line in `MODELS`, the same name in `SCANS` (`client/src/world/bank/furniture/furnishings.ts`), and a mention in `docs/credits.md`.
 
-Preview: `http://localhost:5173/kit.html?set=interior` (or `&piece=Couch_Large1`).
+Everything else in a bank (desks, shelves with books, tables, columns, doors, rugs, lamps, what lies on the desks) is built in code: `client/src/world/bank/furniture/`.
+
+Preview: `http://localhost:5173/kit.html?set=interior` (or `&piece=sofa`, `&piece=Drawer_3`).
 
 ## Surfaces (`build-surfaces.mjs`)
 Walls, roofs, roads, pavements and the land (Phases 58 and 60). The script downloads what it needs from Poly Haven (CC0) into the inbox, then packs it:

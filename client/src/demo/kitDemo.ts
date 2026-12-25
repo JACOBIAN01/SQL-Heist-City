@@ -1,4 +1,4 @@
-import { Box3, Mesh, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
+import { Box3, Group, Mesh, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
 import { uniform } from 'three/tsl';
 import { createRenderer } from '../render/createRenderer';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -14,7 +14,10 @@ import { createTreeMaterial } from '../world/nature/treeMaterial';
 import { createFurnitureMaterial } from '../world/street/furniture/furnitureMaterial';
 import { propGeometry } from '../world/street/furniture/propShapes';
 import { isTree, PROP_KINDS } from '../world/street/planStreet';
-import { loadInteriorKit } from '../world/bank/InteriorKit';
+import { BankPictures, createBankMaterials } from '../world/bank/bankMaterials';
+import { buildPiece } from '../world/bank/BankFurnitureArt';
+import { loadFurnishings, SCANS } from '../world/bank/furniture/furnishings';
+import { BUILT } from '../world/bank/furniture/pieces';
 
 // Standalone page (kit.html): all that stands in the streets laid out on a grid, to check it by eye.
 // ?piece=bench shows one thing close up; ?set=interior the furniture of the banks; ?city[=seed] draws the whole city (?lod: as streamed
@@ -32,7 +35,31 @@ lighting.apply(skyAt(Number(params.get('hour') ?? 11)));
 
 // ?set=interior shows the bank furniture instead (?piece=Name for one of them).
 const interiorSet = params.get('set') === 'interior';
-const furniture = interiorSet ? await loadInteriorKit() : undefined;
+const furniture = interiorSet ? await bankFurniture() : undefined;
+
+/** Everything the banks are furnished with: what is built here, and what was scanned. */
+async function bankFurniture(): Promise<Map<string, Object3D>> {
+  const pictures = new BankPictures();
+  const materials = createBankMaterials(pictures);
+  const [scans] = await Promise.all([loadFurnishings(), pictures.load()]);
+  const out = new Map<string, Object3D>();
+  for (const id of Object.keys(BUILT) as (keyof typeof BUILT)[])
+    out.set(id, buildPiece(id, materials));
+  for (const scan of SCANS)
+    out.set(scan, new Group().add(...scans[scan].map((p) => new Mesh(p.geometry, p.material))));
+  return out;
+}
+
+/** Things side by side, each on a spot of its own size. */
+function laidOut(things: ReadonlyMap<string, Object3D>): Object3D {
+  const info = (id: string) => {
+    const box = new Box3().setFromObject(things.get(id) as Object3D);
+    return { min: box.min.toArray(), size: box.getSize(new Vector3()).toArray() };
+  };
+  const createPiece = (id: string) => things.get(id) as Object3D;
+  return layoutPreview({ info, createPiece }, [...things.keys()], 24).root;
+}
+
 const parts = await loadCity().catch((error: unknown) => {
   if (label) label.textContent = `The city failed to load: ${String(error)}`;
   throw error;
@@ -62,14 +89,8 @@ if (cityLayout) {
   const st = art.stats;
   summary = `${st.chunks} chunks · ${st.detailed} detailed · ${st.impostors} impostors · ${st.drawCalls} draw calls`;
 } else if (furniture) {
-  const pieces = only ? [only] : furniture.pieceIds;
-  root = layoutPreview(
-    { info: (id) => furniture.info(id), createPiece: (id) => furniture.create(id) },
-    pieces,
-    24,
-  ).root;
-  furniture.nightGlow.value = lighting.state.night;
-  summary = `${pieces.length} furniture pieces · ${pieces.reduce((n, id) => n + furniture.info(id).tris, 0)} triangles (front faces +z, toward the camera)`;
+  root = laidOut(new Map([...furniture].filter(([id]) => !only || only === id)));
+  summary = `${root.children.length} furniture pieces (front faces +z, toward the camera)`;
 } else {
   const looks = {
     thing: createFurnitureMaterial(uniform(lighting.state.night)),
@@ -83,15 +104,7 @@ if (cityLayout) {
       return [[kind as string, mesh] as const];
     }),
   );
-  const info = (id: string) => {
-    const box = new Box3().setFromObject(shapes.get(id) as Mesh);
-    return { min: box.min.toArray(), size: box.getSize(new Vector3()).toArray() };
-  };
-  root = layoutPreview(
-    { info, createPiece: (id) => shapes.get(id) as Mesh },
-    [...shapes.keys()],
-    24,
-  ).root;
+  root = laidOut(shapes);
   summary = `${shapes.size} things that stand in the streets (front faces +z)`;
 }
 scene.add(root);

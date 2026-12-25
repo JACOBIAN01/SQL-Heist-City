@@ -3,16 +3,17 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { InstancedMesh, Mesh, type BufferGeometry, type Object3D, Scene } from 'three';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { BANK_LAYOUTS, cityMapById } from '@heist/shared';
 import { buildBankDecor } from './BankDecorArt';
 import { buildBankFacades } from './BankFacadeArt';
 import { buildBankFixtures } from './BankFixturesArt';
-import { buildBankFurniture } from './BankFurnitureArt';
+import { buildBankFurnishings, buildBankFurniture } from './BankFurnitureArt';
 import { buildBankShells } from './BankShellArt';
 import { BankLod } from './BankLod';
 import { createBankMaterials } from './bankMaterials';
-import { interiorKitFrom, type InteriorManifest } from './InteriorKit';
+import { furnishingsFrom } from './furniture/furnishings';
 import { VaultArt } from './VaultArt';
 
 /**
@@ -50,19 +51,24 @@ function drawn(
   return { calls, triangles };
 }
 
-async function realKit() {
-  // Vitest runs from the repo root or from client/; find the built kit either way.
-  const dir = ['client/public/interior', 'public/interior']
-    .map((d) => resolve(process.cwd(), d))
-    .find((d) => existsSync(resolve(d, 'interior.glb')));
-  if (!dir) throw new Error('interior kit not found (run tools/city/build-interior.mjs)');
-  const glb = readFileSync(resolve(dir, 'interior.glb'));
-  const manifest = JSON.parse(
-    readFileSync(resolve(dir, 'interior.json'), 'utf8'),
-  ) as InteriorManifest;
-  const buffer = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength);
-  const gltf = await new GLTFLoader().parseAsync(buffer, '');
-  return interiorKitFrom(gltf.scene, manifest);
+/** The furnishings as they are published, but without their pictures (there is no browser here). */
+async function realFurnishings() {
+  const file = ['client/public/interior', 'public/interior']
+    .map((d) => resolve(process.cwd(), d, 'furnishings.glb'))
+    .find(existsSync);
+  if (!file) throw new Error('furnishings.glb not found (run tools/city/build-furnishings.mjs)');
+  const glb = readFileSync(file);
+  const size = glb.readUInt32LE(12);
+  const json = JSON.parse(glb.toString('utf8', 20, 20 + size)) as Record<string, unknown>;
+  json.materials = (json.materials as { name: string }[]).map(({ name }) => ({ name }));
+  json.textures = json.images = json.samplers = [];
+  const text = Buffer.from(JSON.stringify(json).padEnd(size));
+  text.copy(glb, 20);
+  await MeshoptDecoder.ready;
+  const gltf = await new GLTFLoader()
+    .setMeshoptDecoder(MeshoptDecoder)
+    .parseAsync(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
+  return furnishingsFrom(gltf.scene);
 }
 
 /**
@@ -81,15 +87,16 @@ describe('bank art budget (11.10)', async () => {
   const map = cityMapById('city');
   if (!map?.banks) throw new Error('no city');
   const materials = createBankMaterials();
-  const kit = await realKit();
+  const furnishings = await realFurnishings();
   const scene = new Scene();
   const lod = new BankLod(map.banks, BANK_LAYOUTS);
   const parts: Object3D[] = [
     buildBankShells(map, materials),
     buildBankFixtures(map, materials),
-    buildBankDecor(map).root,
+    buildBankDecor(map, materials),
     buildBankFacades(map, materials).root,
-    buildBankFurniture(kit, map),
+    buildBankFurniture(materials, map),
+    buildBankFurnishings(furnishings, map),
     new VaultArt(map, materials).root,
   ];
   for (const p of parts) {

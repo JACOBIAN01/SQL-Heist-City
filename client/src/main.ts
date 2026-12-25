@@ -195,7 +195,7 @@ import {
   hideKitCovered,
   setClosedDoors,
 } from './world/MapRenderer';
-import { buildBankFurniture } from './world/bank/BankFurnitureArt';
+import { buildBankFurnishings, buildBankFurniture } from './world/bank/BankFurnitureArt';
 import { buildBankFacades } from './world/bank/BankFacadeArt';
 import { buildBankDecor } from './world/bank/BankDecorArt';
 import { BankLod } from './world/bank/BankLod';
@@ -203,7 +203,7 @@ import { buildBankFixtures } from './world/bank/BankFixturesArt';
 import { buildBankShells, insideDressedBank } from './world/bank/BankShellArt';
 import { BankPictures, createBankMaterials } from './world/bank/bankMaterials';
 import { VaultArt } from './world/bank/VaultArt';
-import { loadInteriorKit, type InteriorKit } from './world/bank/InteriorKit';
+import { loadFurnishings } from './world/bank/furniture/furnishings';
 import { loadCity, type LoadedCity } from './world/city/loadCity';
 import { skyAt } from './render/dayNight';
 import { Outskirts } from './world/outskirts/Outskirts';
@@ -281,10 +281,10 @@ if (bankMaterials) {
   scene.add(fixtures);
   bankLod.add(fixtures);
 }
-const decor = bankMaterials ? buildBankDecor(MAP) : undefined;
-if (decor) {
-  scene.add(decor.root);
-  bankLod.add(decor.root);
+if (bankMaterials) {
+  const decor = buildBankDecor(MAP, bankMaterials);
+  scene.add(decor);
+  bankLod.add(decor);
 }
 const facades = bankMaterials ? buildBankFacades(MAP, bankMaterials) : undefined;
 if (facades) scene.add(facades.root);
@@ -396,21 +396,19 @@ if (city)
     })
     .catch((error: unknown) => console.warn('city kit unavailable, drawing boxes', error))
     .finally(() => (cityOnItsWay = false));
-// Bank furniture, drawn with the interior kit once it arrives (solid pieces collide either way;
-// until then they show as plain boxes).
-let interiorKit: InteriorKit | undefined;
 /** Everything the game can start without; downloads begin once you are in the match. */
 const later = new BackgroundLoads();
 if (bankMaterials) later.add('bank pictures', () => bankPictures.load());
-if (MAP.banks?.length)
+if (bankMaterials)
+  // Until it stands there, solid furniture shows as plain boxes.
   later.add('bank furniture', async () => {
-    const kit = await loadInteriorKit();
-    interiorKit = kit;
-    kit.nightGlow.value = lighting.state.night;
-    const furniture = buildBankFurniture(kit, MAP);
-    scene.add(furniture);
-    bankLod.add(furniture);
+    const built = buildBankFurniture(bankMaterials, MAP);
+    scene.add(built);
+    bankLod.add(built);
     hideFurnitureBoxes(mapObject);
+    const scanned = buildBankFurnishings(await loadFurnishings(), MAP);
+    scene.add(scanned);
+    bankLod.add(scanned);
   });
 const predicted = new PredictedPlayer(player);
 const input = new InputSampler(window, undefined, bindings);
@@ -1689,9 +1687,7 @@ renderer.setAnimationLoop((now) => {
     cityArt?.overhead?.setNight(lighting.state.night);
     streetLife?.props.setNight(lighting.state.night, lighting.state.hour);
     outskirts?.setNight(lighting.state.night, hour);
-    if (interiorKit) interiorKit.nightGlow.value = lighting.state.night;
     facades?.setNight(lighting.state.night);
-    decor?.setNight(lighting.state.night);
   }
   // The signals show what the server's cars go by, as late as those cars are drawn.
   streetLife?.props.setClock(

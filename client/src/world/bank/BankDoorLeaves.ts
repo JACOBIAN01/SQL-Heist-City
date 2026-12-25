@@ -1,8 +1,6 @@
-import type { Mesh } from 'three';
 import { type BankLayout, type PlacedBank, type WallSpec } from '@heist/shared';
-import type { InteriorKit } from './InteriorKit';
 
-/** The kit's single door: hinge at its origin, the leaf running toward −x, 0.868 m wide and 2.094 m tall. */
+/** The single door: hinge at its origin, the leaf running toward −x, 0.868 m wide and 2.094 m tall. */
 export const DOOR_LEAF = 'Door_1';
 const LEAF_WIDTH = 0.868;
 const LEAF_HEIGHT = 2.094;
@@ -83,13 +81,4 @@ export function doorLeaves(layout: BankLayout, site: PlacedBank): LeafPlacement[
     }
   });
   return out;
-}
-
-/** One door leaf as a mesh of the kit's door, ready to merge. */
-export function leafMesh(kit: InteriorKit, l: LeafPlacement): Mesh {
-  const leaf = kit.create(DOOR_LEAF);
-  leaf.position.set(l.x, l.y, l.z);
-  leaf.rotation.y = l.yaw;
-  leaf.scale.set(l.sx, l.sy, l.sx);
-  return leaf;
 }

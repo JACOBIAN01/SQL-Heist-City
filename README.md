@@ -186,4 +186,4 @@ docs/     design docs (the source of truth)
 
 Start with [CLAUDE.md](CLAUDE.md), then [Architecture](docs/Architecture.md) · [RCSBE](docs/RCBSE.md) · [Gameplay](docs/gameplay.md) · [Questions](docs/questions.md) · [Design principles](docs/design-principles.md) · [Performance](docs/performance.md) · [Phases](docs/Phases.md).
 
-**Credits:** city, car and interior art by [Quaternius](https://quaternius.com) (CC0), people from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library (MIT); see [docs/credits.md](docs/credits.md). No licence has been chosen for the code yet.
+**Credits:** cars from [Mint](https://mint.gg) (CC0), surfaces and furniture from [Poly Haven](https://polyhaven.com) (CC0), people from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) library (MIT); see [docs/credits.md](docs/credits.md). No licence has been chosen for the code yet.

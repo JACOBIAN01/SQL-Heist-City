@@ -111,9 +111,6 @@ export function boardTable(
   return out;
 }
 
-/** Height of the desk top the client lays over a desk cabinet (BankDecorArt). */
-const DESK_TOP = 0.05;
-
 /**
  * Loose cash on every `every`-th desk (12.1): a pile on the desk top, on the
  * side away from the monitor. Derived from the furniture, so moving a desk
@@ -135,7 +132,7 @@ export function cashOnDesks(furniture: readonly FurnitureSpec[], every = 2): Cas
         storey: f.storey,
         x: f.x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
         z: f.z - lx * Math.sin(yaw) + lz * Math.cos(yaw),
-        y: piece.max[1] * scale + DESK_TOP,
+        y: piece.max[1] * scale,
       };
     });
 }

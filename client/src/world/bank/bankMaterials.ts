@@ -1,4 +1,4 @@
-import { Color, Vector2, Vector4 } from 'three';
+import { Color, Vector2, Vector4, type Texture } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import {
   cameraViewMatrix,
@@ -18,11 +18,13 @@ import {
   vec2,
   vec3,
 } from 'three/tsl';
+import { obeyBlackout } from '../../render/blackout';
 import { noMotion } from '../../render/noMotion';
 import { beaconGlow, lampGlow } from '../../render/rooms';
 import { hollows } from '../../render/wetGround';
 import type { SurfaceTextures } from '../city/building/surfaces';
 import { printNotes } from './bankNotes';
+import { printBooks, printPapers, printScreen } from './furniture/bankPrints';
 import { loadBankPictures, pictureOf, plainPictures, type BankPicture } from './bankPictures';
 
 /** How stone is cut: slabs of `w` × `h` m, every other row pushed along by `shift` of a slab. */
@@ -128,10 +130,19 @@ export const SURFACES = {
   doorSteel: { picture: 'brushed', tint: 0xd4d8dc, metal: 1, rough: 0.62, grain: 0.7 },
   darkSteel: { picture: 'brushed', tint: 0x4a5058, metal: 0.8, rough: 1.5, grain: 0.6 },
   gold: { picture: 'brushed', tint: 0xffc850, metal: 1, rough: 0.45, grain: 0.4 },
+  // Furniture: polished wood, leather, a woven rug, columns cut from one block, screens' cases.
+  walnut: { picture: 'walnut', tint: 0xb07a55, rough: 0.7, grain: 0.75 },
+  leatherGreen: { picture: 'leather', tint: 0x3f6b52, rough: 0.9, scale: 0.5 },
+  rugEdge: { picture: 'carpet', tint: 0x2a2438, relief: 1.6 },
+  rugGold: { picture: 'carpet', tint: 0xc79a54, relief: 1.6 },
+  columnStone: { picture: 'marbleCream' },
+  steelPlain: { picture: 'brushed', tint: 0xb8bdc2, metal: 1, rough: 0.8, grain: 0.8 },
+  plastic: { picture: 'plaster', tint: 0x1c1e22, rough: 0.6, relief: 0.3, grain: 0.1 },
 } as const satisfies Record<string, SurfaceStyle>;
 export type Photographed = keyof typeof SURFACES;
-/** Besides those: glowing lamps and warning lights, clear glass, and printed notes. */
-export type BankSurface = Photographed | 'lamp' | 'beacon' | 'glass' | 'cash';
+/** Besides those: what glows, what is clear, and what is printed. */
+export type BankSurface =
+  Photographed | 'lamp' | 'shade' | 'beacon' | 'glass' | 'cash' | 'books' | 'papers' | 'screen';
 export type BankMaterials = Readonly<Record<BankSurface, MeshStandardNodeMaterial>>;
 
 /** The pictures every bank material reads; the real ones take the place of the plain ones. */
@@ -232,6 +243,18 @@ function photographed(name: string, style: SurfaceStyle, from: BankPictures) {
   return m;
 }
 
+/** How bright a screen is. */
+const SCREEN_GLOW = 0.9;
+
+/** Something printed: its picture, or one plain colour where no picture can be drawn. */
+const printed = (name: string, map: Texture | undefined, plain: number, roughness: number) =>
+  new MeshStandardNodeMaterial({
+    name: `bank-${name}`,
+    color: map ? 0xffffff : plain,
+    roughness,
+    ...(map ? { map } : {}),
+  });
+
 /**
  * One material per surface, shared by every bank. They show plain colours until `pictures.load()`
  * has brought the photographs.
@@ -257,12 +280,21 @@ export function createBankMaterials(pictures = new BankPictures()): BankMaterial
     depthWrite: false,
   });
   out.glass.mrtNode = noMotion();
-  const map = printNotes();
-  out.cash = new MeshStandardNodeMaterial({
-    name: 'bank-cash',
-    color: map ? 0xffffff : 0x93a884,
-    roughness: 0.85,
-    ...(map ? { map } : {}),
+  // The green glass of a banker's lamp, lit from within.
+  out.shade = new MeshStandardNodeMaterial({
+    name: 'bank-shade',
+    color: 0x0d5a38,
+    roughness: 0.12,
   });
+  out.shade.emissiveNode = lampGlow().mul(vec3(0.004, 0.075, 0.028));
+  out.cash = printed('cash', printNotes(), 0x93a884, 0.85);
+  out.books = printed('books', printBooks(), 0x4a3a2c, 0.6);
+  out.papers = printed('papers', printPapers(), 0xe8e6de, 0.8);
+  const shown = printScreen();
+  out.screen = printed('screen', undefined, 0x05070a, 0.25);
+  out.screen.emissive.set(shown ? 0xffffff : 0x35506f);
+  out.screen.emissiveMap = shown ?? null;
+  out.screen.emissiveIntensity = SCREEN_GLOW;
+  obeyBlackout(out.screen);
   return out;
 }
