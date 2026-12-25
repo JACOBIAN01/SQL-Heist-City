@@ -364,7 +364,7 @@ let cityParts: LoadedCity | undefined;
 let cityOnItsWay = MAP.city !== undefined;
 const city = MAP.city;
 /** The country round the city: hills, the highway, the sea (Phase 47). */
-const outskirts = city?.outskirts && new Outskirts(city, city.outskirts);
+const outskirts = city?.outskirts && new Outskirts(city, city.outskirts, effects);
 if (outskirts) {
   outskirts.setNight(lighting.state.night, lighting.state.hour);
   scene.add(outskirts.root);

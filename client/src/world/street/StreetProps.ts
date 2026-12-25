@@ -166,16 +166,20 @@ export class StreetProps {
         geometry.setAttribute('aCell', own(4));
         return make(geometry, signs, count);
       };
+      const simpler = simplerShapes(kind);
+      const [least, ...rest] = simpler;
+      // Without a real graphics chip a tree is its middle shape even from close by.
+      const plain = !realLight && isTree(kind) ? least : undefined;
       this.simpler.set(
         kind,
-        simplerShapes(kind).map(({ from, geometry }, i) => {
+        (plain ? rest : simpler).map(({ from, geometry }, i) => {
           const mesh = makeOne(geometry);
           mesh.name = `street-${kind}-${i + 1}`;
           mesh.castShadow = isTree(kind) && i === 0;
           return { from, mesh };
         }),
       );
-      const mesh = makeOne(propGeometry(kind));
+      const mesh = makeOne(plain?.geometry ?? propGeometry(kind));
       mesh.castShadow = !CASTS_NONE.has(kind);
       mesh.receiveShadow = true;
       mesh.name = `street-${kind}`;

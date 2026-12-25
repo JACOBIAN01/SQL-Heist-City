@@ -27,7 +27,7 @@ export class Outskirts {
   readonly nightGlow = uniform(0);
   private readonly sea: Sea;
   private readonly farShore: FarShore;
-  private readonly grass: Grass;
+  private readonly grass: Grass | undefined;
   private readonly land: Mesh[] = [];
   private readonly material = createBakedColourMaterial({
     name: 'outskirts',
@@ -39,6 +39,8 @@ export class Outskirts {
   constructor(
     private readonly city: CityLayout,
     private readonly layout: OutskirtsLayout,
+    /** With all that needs a real graphics chip: blades of grass. */
+    rich = false,
   ) {
     const o = layout;
     this.root.name = 'outskirts';
@@ -50,8 +52,8 @@ export class Outskirts {
       this.root.add(mesh);
       this.land.push(mesh);
     }
-    this.grass = new Grass(city, o);
-    this.root.add(this.grass.mesh);
+    this.grass = rich ? new Grass(city, o) : undefined;
+    if (this.grass) this.root.add(this.grass.mesh);
     this.sea = new Sea(o);
     this.farShore = new FarShore(o);
     this.root.add(this.sea.mesh, this.farShore.mesh);
@@ -76,7 +78,7 @@ export class Outskirts {
 
   update(dtSeconds: number, rain: number, eye: { readonly x: number; readonly z: number }): void {
     this.sea.update(dtSeconds, rain);
-    this.grass.update(eye);
+    this.grass?.update(eye);
   }
 
   /** Photographs of the ground have arrived: until then it is painted in plain colours. */
