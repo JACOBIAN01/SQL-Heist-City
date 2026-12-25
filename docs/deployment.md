@@ -153,6 +153,10 @@ Python 3.12.0 built in (`deploy/runner/Dockerfile`), so the pod needs no interne
    Traefik nothing else is needed; with others, check the WebSocket timeout and the body-size limit.
 2. TLS: install cert-manager, then `kubectl apply -f deploy/k8s/cluster/issuer.yaml` (Let's Encrypt,
    HTTP-01 through the app's own Ingress, no e-mail needed).
+   **Production skips this step:** its hosts are behind Cloudflare, which holds the certificate and
+   reaches the ingress over http, so the production overlay leaves out `components/tls`. Cloudflare's
+   certificate covers one level (`*.example.org`), so give the admin a name on that level too:
+   `SITE_HOST=heist.example.org ADMIN_HOST=heist-admin.example.org`. Share `https://` links only.
 3. `kubectl apply -k deploy/k8s/cluster`: the `heist-staging` and `heist` namespaces and in each a
    `heist-deployer` account that can manage this app in its own namespace and nothing else; and the
    runners' privileged namespaces, where each deployer may roll out only its own runner. (Run it
