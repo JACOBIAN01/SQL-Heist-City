@@ -16,6 +16,7 @@ import {
   type SkinnedMesh,
 } from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { dropCopyOnceUploaded } from '../../render/dropCopy';
 import { LOD_SUFFIX } from '../../entities/GltfCharacter';
 import { DRESSED, dressedRegion, isHead } from '../../entities/clothRegions';
 import { sampleMoves, type Move, type MoveFrames, type MoveSamples, type Sex } from './moves';
@@ -134,6 +135,7 @@ function* baking(
     0,
     kept.findIndex((b) => b.name === 'hand_r'),
   );
+  const hands = handsOf(matrices, kept.length, hand);
   const inverse = first.skeleton.boneInverses[first.skeleton.bones.indexOf(kept[hand] as Bone)];
   const handBind = new Matrix4().copy(inverse ?? new Matrix4()).invert();
   return {
@@ -143,9 +145,9 @@ function* baking(
     moves: samples.moves,
     paint: painted ? new PaintedBody() : clothesOf(full.length > 0 ? full : light),
     handAt(row, out) {
-      const o = (row * kept.length + hand) * 12;
+      const o = row * 12;
       for (let r = 0; r < 3; r++)
-        for (let c = 0; c < 4; c++) out.elements[c * 4 + r] = matrices[o + r * 4 + c] as number;
+        for (let c = 0; c < 4; c++) out.elements[c * 4 + r] = hands[o + r * 4 + c] as number;
       out.elements[3] = out.elements[7] = out.elements[11] = 0;
       out.elements[15] = 1;
       return out.multiply(handBind);
@@ -282,6 +284,17 @@ function* pose(
   return out;
 }
 
+/** The matrix of one bone in every pose. Why a copy: it lets the other fifty go, 3 MB for each person. */
+function handsOf(matrices: Float32Array, bones: number, hand: number): Float32Array {
+  const rows = matrices.length / (bones * 12);
+  const out = new Float32Array(rows * 12);
+  for (let row = 0; row < rows; row++) {
+    const o = (row * bones + hand) * 12;
+    out.set(matrices.subarray(o, o + 12), row * 12);
+  }
+  return out;
+}
+
 function* textureOf(
   matrices: Float32Array,
   bones: number,
@@ -295,5 +308,6 @@ function* textureOf(
   const texture = new DataTexture(half, bones * 3, rows, RGBAFormat, HalfFloatType);
   texture.minFilter = texture.magFilter = NearestFilter;
   texture.needsUpdate = true;
+  dropCopyOnceUploaded(texture);
   return texture;
 }

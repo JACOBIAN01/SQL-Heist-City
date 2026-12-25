@@ -6,6 +6,7 @@ import {
   SRGBColorSpace,
 } from 'three';
 import { z } from 'zod';
+import { dropCopyOnceUploaded } from '../../../render/dropCopy';
 import type { Skin, Tint } from './CityGeometry';
 
 /** The photographed surfaces the city is built from (tools/city/build-surfaces.mjs). */
@@ -162,7 +163,9 @@ export async function loadPack<Name extends string>(
       put(relief, `${name}-d.avif`, hash, layer),
     ]),
   );
-  colour.needsUpdate = true;
-  relief.needsUpdate = true;
+  for (const texture of [colour, relief]) {
+    texture.needsUpdate = true;
+    dropCopyOnceUploaded(texture);
+  }
   return { manifest, textures: { colour, relief } };
 }

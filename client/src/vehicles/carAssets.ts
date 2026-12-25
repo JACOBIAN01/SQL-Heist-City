@@ -11,6 +11,7 @@ import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { VehicleKind } from '@heist/shared';
+import { dropCopyOnceUploaded } from '../render/dropCopy';
 import { CarModel, plain, type CarArt } from './CarModel';
 import { createCarMaterial } from './carMaterial';
 
@@ -172,6 +173,9 @@ export async function loadCarAssets(baseUrl = '/vehicles/'): Promise<CarAssets> 
       return carArt(model, layer, file.scene, about);
     }),
   );
-  colours.needsUpdate = details.needsUpdate = true;
+  for (const texture of [colours, details]) {
+    texture.needsUpdate = true;
+    dropCopyOnceUploaded(texture);
+  }
   return carAssetsFrom(arts, colours, details);
 }
