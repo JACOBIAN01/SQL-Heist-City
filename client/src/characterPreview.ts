@@ -11,7 +11,7 @@ import {
   type Object3D,
 } from 'three';
 import { createRenderer } from './render/createRenderer';
-import { MASK_SHAPES, type MaskShape } from '@heist/shared';
+import { MASK_SHAPES, WEAPON_IDS, type MaskShape } from '@heist/shared';
 import { CharacterModel, PALETTES } from './entities/CharacterModel';
 import type { CharacterRig } from './entities/CharacterRig';
 import {
@@ -21,12 +21,13 @@ import {
   gltfCharacterFactory,
 } from './entities/characterAssets';
 import { thresholdsFor, type MotionState } from './entities/animation';
-import { createGun } from './entities/GunModel';
+import { FLASH_NAME, createGun, loadGuns } from './entities/GunModel';
 import { loadCarAssets } from './vehicles/carAssets';
 import { DRIVER_BACK, SEAT_HEIGHT, ON_THE_BAR, ON_THE_DRIVER } from './vehicles/RemoteVehicles';
 
 // Development page: everybody you can be, seen from the front, wearing the look in the address.
-// ?pose=strafe|back|run|lean|dead|punch|down|fall shows how they move; &gun puts a rifle up.
+// ?pose=strafe|back|run|lean|dead|punch|down|fall shows how they move; &gun=<id> puts a gun up,
+// ?rack shows all of those (&flash as they fire).
 // &law shows the uniforms, &people=plain the plain figures; &clip=<name> plays one clip, &strip=<n> as n moments of it,
 // &side looks from the side, &back from behind; ?pose=ride sits on a motorbike (&behind as a passenger).
 const params = new URLSearchParams(location.search);
@@ -125,7 +126,24 @@ const POSES: Readonly<Record<string, MotionState>> = {
 const pose = params.get('pose') ?? '';
 const still: MotionState = POSES[pose] ?? { ...ground, speed: 0 };
 const gunUp = params.has('gun');
-if (gunUp) for (const rig of rigs) rig.holdItem(createGun('rifle'));
+if (gunUp || params.has('rack')) await loadGuns();
+if (gunUp) for (const rig of rigs) rig.holdItem(createGun(params.get('gun') || 'rifle'));
+if (params.has('rack')) {
+  // Every gun from its left side, and its flash with &flash.
+  for (const rig of rigs) rig.object.visible = false;
+  scene.background = new Color(0x9aa4ad);
+  WEAPON_IDS.forEach((id, i) => {
+    const gun = createGun(id);
+    if (!gun) return;
+    gun.rotation.y = -Math.PI / 2;
+    gun.position.set(0.12 - (i % 2) * 0.1, 1.95 - i * 0.29, 0);
+    const flash = gun.getObjectByName(FLASH_NAME);
+    if (flash) flash.visible = params.has('flash');
+    scene.add(gun);
+  });
+  camera.position.set(0, 1.4, -2.9);
+  camera.lookAt(0, 1.4, 0);
+}
 if (pose === 'ride') {
   const cars = await loadCarAssets();
   for (const rig of rigs) {

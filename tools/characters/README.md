@@ -89,3 +89,15 @@ The recipe needs the recordings it names from Rocketbox's `Assets/Animations`, e
 How it fits: Mesh2Motion's bones have the names and axes of our own, so its clips and ours are interchangeable. Rocketbox's differ (`rocketbox.mjs` has the list), and its people rest with their arms down instead of straight out. `build-rocketbox.mjs` keeps the person's joints and gives them our axes, set so that our clips land where they should. One animation file then serves every person built this way, and a new one costs only their own 400–565 kB. Strands of hair, beard edges and lashes are a cut-out texture on flat cards (a third draw call); the far copy leaves them out.
 
 `dressed-clips.json` says which clips to take. `speed` retimes a walk or run so its feet cover the ground at the pace `GltfCharacter` expects (the script measures it from the planted foot), `square` makes the chest face ahead whatever the legs do, `still` keeps one pose.
+
+## Guns
+
+`build-guns.mjs` makes `client/public/guns/guns.glb` from two scans by Poly Haven (CC0). Download the
+2K glTF of [service_pistol](https://polyhaven.com/a/service_pistol) and
+[bolt_action_rifle_7_62](https://polyhaven.com/a/bolt_action_rifle_7_62) into a folder each, then:
+
+```
+node build-guns.mjs --src <folder> --out ../../client/public/guns/guns.glb
+```
+
+Look at the result with `character.html?rack` (all guns, `&flash` as they fire) and `?gun=sniper`.

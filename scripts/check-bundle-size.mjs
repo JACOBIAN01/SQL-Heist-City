@@ -36,6 +36,7 @@ console.log(`${kb(total).padStart(9)}  total gzipped code (budget ${kb(BUDGET_BY
 const STREAMED = [
   join(publicDir, 'characters/dressed/law/'),
   join(publicDir, 'characters/dressed/fine/'),
+  join(publicDir, 'guns/'),
   ...laterStrangers(),
 ];
 /** Passers-by but the first few, read from the game's own list so that the two cannot drift apart. */
