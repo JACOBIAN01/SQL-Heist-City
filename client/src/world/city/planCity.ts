@@ -26,15 +26,6 @@ import {
   type WallQuad,
 } from './plan';
 
-/** Kit street pieces sit with the asphalt at y = −0.15; the game's street is y = 0. */
-const KIT_GROUND = 0.15;
-/** Road markings float this far above the asphalt (with polygon offset) so they never flicker. */
-const DECAL_LIFT = 0.02;
-const CROSSWALK = 'Decal_Crosswalk_Wide';
-const CROSSWALK_DEPTH = 4.67;
-const CENTRE_LINE = 'Decal_DoubleYellow_Straight';
-const CENTRE_LINE_LENGTH = 6;
-
 /** What the ground is made of. */
 const ASPHALT = { surface: 'asphaltFine' } as const;
 const PAVING = { surface: 'paving' } as const;
@@ -106,8 +97,6 @@ export function planChunk(
       y: 0,
       ...(lot.use === 'plaza' || lot.use === 'safehouse' ? PLAZA : PAVING),
     });
-
-  placements.push(...roadMarkings(city, block, bounds));
 
   // Buildings: the lots' shells, plus banks standing on this block.
   const buildings: ArtBuilding[] = block.lots.flatMap((l) =>
@@ -332,50 +321,6 @@ function ringFaces(r: Rect, facing: 'out' | 'in'): WallQuad[] {
     const [a, b] = facing === 'out' ? [to, from] : [from, to];
     return { from: a, to: b, bottom: 0, top: KERB_HEIGHT, ...KERB };
   });
-}
-
-/** Centre lines and crosswalks on the streets this chunk owns (west and north of the block; the outer ring at the edge). */
-function roadMarkings(city: CityLayout, block: CityBlock, bounds: Rect): Placement[] {
-  const out: Placement[] = [];
-  const o = block.outer;
-  const n = city.settings.blocks;
-  const lines = city.streetLinesX;
-  const y = KIT_GROUND + DECAL_LIFT;
-  // East–west streets (along x) at z = line; north–south ones (along z) at x = line.
-  const ew = [lines[block.iz] ?? 0, ...(block.iz === n - 1 ? [lines[n] ?? 0] : [])];
-  const ns = [lines[block.ix] ?? 0, ...(block.ix === n - 1 ? [lines[n] ?? 0] : [])];
-  for (const z of ew) {
-    out.push(...centreLine(o.minX, o.maxX, (t) => ({ x: t, z }), 0, y));
-    out.push({ piece: CROSSWALK, x: o.minX + CROSSWALK_DEPTH / 2, y, z, turn: 0 });
-    out.push({ piece: CROSSWALK, x: o.maxX - CROSSWALK_DEPTH / 2, y, z, turn: 0 });
-  }
-  for (const x of ns) {
-    out.push(...centreLine(o.minZ, o.maxZ, (t) => ({ x, z: t }), 1, y));
-    out.push({ piece: CROSSWALK, x, y, z: o.minZ + CROSSWALK_DEPTH / 2, turn: 1 });
-    out.push({ piece: CROSSWALK, x, y, z: o.maxZ - CROSSWALK_DEPTH / 2, turn: 1 });
-  }
-  return out.filter(
-    (p) => p.x >= bounds.minX && p.x <= bounds.maxX && p.z >= bounds.minZ && p.z <= bounds.maxZ,
-  );
-}
-
-/** Double yellow pieces end to end along a segment, between its crosswalks. */
-function centreLine(
-  from: number,
-  to: number,
-  at: (t: number) => { x: number; z: number },
-  turn: Turn,
-  y: number,
-): Placement[] {
-  const room = to - from - 2 * (CROSSWALK_DEPTH + 1);
-  const count = Math.max(0, Math.floor(room / CENTRE_LINE_LENGTH));
-  const start = (from + to) / 2 - (count * CENTRE_LINE_LENGTH) / 2 + CENTRE_LINE_LENGTH / 2;
-  return Array.from({ length: count }, (_, k) => ({
-    piece: CENTRE_LINE,
-    ...at(start + k * CENTRE_LINE_LENGTH),
-    y,
-    turn,
-  }));
 }
 
 function corners(r: Rect, inset: number): { x: number; z: number }[] {

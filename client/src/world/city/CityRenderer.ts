@@ -3,11 +3,14 @@ import type { BankLayout, CityLayout, Rect } from '@heist/shared';
 import { SHADOW_ONLY_LAYER } from '../../render/SunShadows';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import type { Skins } from './building/surfaces';
+import { StreetPaint } from '../street/paint/StreetPaint';
+import { planPaint, tagsOn } from '../street/paint/planPaint';
 import { Adverts } from './building/Adverts';
+import { sideOf } from './building/Face';
 import { houseTop } from './building/house';
 import type { CityKit } from './CityKit';
 import { buildBlockGeometry, buildPieces, buildShadowGeometry } from './chunkGeometry';
-import type { ChunkPlan } from './plan';
+import { turnAlong, turnNormal, type ChunkPlan } from './plan';
 import { planCity, planCityEdge } from './planCity';
 
 export interface StreamSettings {
@@ -210,5 +213,24 @@ export function createCityArt(
   bankLayouts: ReadonlyMap<number, BankLayout>,
   settings: StreamSettings = DEFAULT_STREAM,
 ): CityStreamer {
-  return new CityStreamer(parts, [...planCity(city, bankLayouts), ...planCityEdge(city)], settings);
+  const plans = planCity(city, bankLayouts);
+  const art = new CityStreamer(parts, [...plans, ...planCityEdge(city)], settings);
+  const paint = [...planPaint(city), ...tagsOn(bareWalls(plans), String(city.settings.seed))];
+  art.root.add(new StreetPaint(paint).mesh);
+  return art;
+}
+
+/** The walls that carry a painted advert: they have no windows, so there is room under it. */
+function bareWalls(plans: readonly ChunkPlan[]) {
+  return plans.flatMap((p) =>
+    p.houses.flatMap((h) =>
+      h.sides.flatMap((side) => {
+        if (!side.mural) return [];
+        const { x, z } = sideOf(h.rect, side.turn);
+        const [a, n] = [turnAlong(side.turn), turnNormal(side.turn)];
+        const { middle, width } = side.mural;
+        return [{ x: x + a.x * middle, z: z + a.z * middle, nx: n.x, nz: n.z, wide: width }];
+      }),
+    ),
+  );
 }

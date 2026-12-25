@@ -137,13 +137,4 @@ describe('planCity', () => {
     expect(front?.gap?.from).toBeCloseTo(door - BANK_1.entrance.width / 2);
     expect(front?.gap?.to).toBeCloseTo(door + BANK_1.entrance.width / 2);
   });
-
-  it('marks the roads: centre lines and a crosswalk at each end of every segment', () => {
-    const decals = plans.flatMap((p) => p.placements).filter((pl) => pl.piece.startsWith('Decal_'));
-    const segments = 2 * (city.settings.blocks + 1) * city.settings.blocks;
-    expect(decals.filter((d) => d.piece === 'Decal_Crosswalk_Wide')).toHaveLength(2 * segments);
-    expect(decals.filter((d) => d.piece === 'Decal_DoubleYellow_Straight').length).toBeGreaterThan(
-      segments * 5,
-    );
-  });
 });
