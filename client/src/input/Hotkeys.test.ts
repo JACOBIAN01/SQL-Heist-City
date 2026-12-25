@@ -15,6 +15,19 @@ describe('Hotkeys', () => {
     expect(handler.mock.calls).toEqual([['KeyF'], ['Digit1']]);
   });
 
+  it('does nothing while paused, by key or by button', () => {
+    const target = new EventTarget();
+    const handler = vi.fn();
+    const keys = new Hotkeys(target).onAction('map', handler);
+    keys.setPaused(true);
+    press(target, 'KeyM');
+    keys.trigger('map');
+    expect(handler).not.toHaveBeenCalled();
+    keys.setPaused(false);
+    press(target, 'KeyM');
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores key repeat', () => {
     const target = new EventTarget();
     const handler = vi.fn();

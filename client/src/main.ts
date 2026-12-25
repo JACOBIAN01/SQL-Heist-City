@@ -168,6 +168,7 @@ import { StreetEffects } from './render/StreetEffects';
 import { blow } from './render/wind';
 import { VehicleControls } from './vehicles/VehicleControls';
 import { createRenderer, graphicsDone, nextFrame } from './render/createRenderer';
+import { PhotoMode } from './photo/PhotoMode';
 import { PostFx } from './render/PostFx';
 import { pixelPlan, QUALITY_PRESETS, SHARPNESS, SharpnessControl } from './render/quality';
 import { addLighting } from './render/lighting';
@@ -346,9 +347,15 @@ const sharpness = new SharpnessControl();
 /** The player's fixed picture quality; none means automatic. */
 let pinnedSharpness: number | undefined;
 const sharpParam = spot ? (params.get('sharp') ?? SHARPNESS[0]) : params.get('sharp');
+/** While a photo is taken every pixel of the screen is drawn. */
+let sharpestNow = false;
 const resize = (): void => {
   const v = computeViewport(window.innerWidth, window.innerHeight, window.devicePixelRatio);
-  const wanted = sharpParam ? Number(sharpParam) : (pinnedSharpness ?? sharpness.sharpness);
+  const wanted = sharpestNow
+    ? window.devicePixelRatio
+    : sharpParam
+      ? Number(sharpParam)
+      : (pinnedSharpness ?? sharpness.sharpness);
   // Without the effects there is no upscaler: the browser stretches a smaller picture instead.
   const plan = pixelPlan(wanted, window.devicePixelRatio);
   renderer.setPixelRatio(effects ? plan.output : Math.min(v.pixelRatio, wanted));
@@ -955,6 +962,10 @@ client.subscribe({
   },
   snapshot: (snapshot) => {
     me.health(snapshot.self.hp);
+    if (photo.isOpen && snapshot.self.hp < (latestSelf?.hp ?? 0)) {
+      photo.close();
+      hud.toast(i18n.t('photo.hurt'));
+    }
     latestSelf = snapshot.self;
     me.hold(snapshot.self.weapon);
     const serverMs = (snapshot.tick * 1000) / client.tickRate;
@@ -1299,10 +1310,40 @@ const phone = new PhoneView(
   },
 );
 document.body.append(phone.root);
+/** Photo mode (64.5): the camera in your own hand, and the picture yours to keep. */
+const photo = new PhotoMode({
+  map: MAP,
+  i18n,
+  isKey: (action, code) => bindings.keys(action).includes(code),
+  isHeld: (action) => input.isHeld(action),
+  onToggle: (open) => {
+    document.body.classList.toggle('taking-photo', open);
+    if (open) phone.setOpen(false);
+    hotkeys.setPaused(open);
+    input.setStill(open);
+    input.setPointing(open ? photo.point : undefined);
+  },
+  develop: (look, focus) => {
+    postFx.setLook(look);
+    postFx.setFocus(focus);
+  },
+  effects: postFx.effects,
+  shutter: () => sound.play('shutter'),
+  sharpen: (on) => {
+    sharpestNow = on;
+    resize();
+  },
+  onSaved: () => hud.toast(i18n.t('photo.saved')),
+  canvas: renderer.domElement,
+});
+document.body.append(photo.root);
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (pointer.locked && e.button === 0) photo.shoot();
+});
 window.addEventListener(
   'keydown',
   (e) => {
-    if (e.repeat || isTyping(e.target) || !phone.key(e.code)) return;
+    if (e.repeat || isTyping(e.target) || !(photo.key(e.code) || phone.key(e.code))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   },
@@ -1344,6 +1385,10 @@ const hotkeys = new Hotkeys(window, bindings)
       n === 0 ? i18n.t('radio.off') : `♪ ${DEFAULT_AUDIO_SETTINGS.radioNames[n - 1] ?? ''}`,
     );
   })
+  .onAction('photo', () => {
+    if (feedback.isAlive && sqlPanel.state !== 'open')
+      photo.open(camera, drawPos, camera.rotation.y, camera.rotation.x);
+  })
   .onAction('mute', () => hud.toast(sound.toggleMute() ? 'Sound off' : 'Sound on'))
   .onAction('use', () => {
     if (!feedback.isAlive) return;
@@ -1381,7 +1426,8 @@ hotkeys
 window.addEventListener(
   'wheel',
   (e) => {
-    if (pointer.locked && e.deltaY !== 0) weaponHand.cycle(e.deltaY > 0 ? 1 : -1);
+    if (photo.isOpen) photo.zoom(Math.sign(e.deltaY));
+    else if (pointer.locked && e.deltaY !== 0) weaponHand.cycle(e.deltaY > 0 ? 1 : -1);
   },
   { passive: true },
 );
@@ -1550,7 +1596,8 @@ renderer.setAnimationLoop((now) => {
   stats.push(frameMs);
   renderer.info.reset();
   // A frame that also made a shader says nothing about how fast frames are.
-  if (!warmUp?.left && sharpness.push(frameMs) && !pinnedSharpness && !sharpParam) resize();
+  if (!warmUp?.left && !sharpestNow && sharpness.push(frameMs) && !pinnedSharpness && !sharpParam)
+    resize();
   aimAssist.update(frameMs / 1000);
   gamepad.update(frameMs / 1000);
   input.setViewLag(client.rttMs / 2 + INTERP_DELAY_MS);
@@ -1635,7 +1682,8 @@ renderer.setAnimationLoop((now) => {
   // Aiming: the view zooms to the held gun's zoom (a scope at 3× and more), and look slows with it.
   const held = weaponTable.get(WEAPON_IDS[me.held - 1]);
   const aiming = input.aiming && feedback.isAlive && !myCar.aboard && held !== undefined;
-  const fov = aimView.update(aiming ? held.aimZoom : 1, frameMs / 1000) * cameraFeel.fovScale;
+  const zoomed = aimView.update(aiming ? held.aimZoom : 1, frameMs / 1000) * cameraFeel.fovScale;
+  const fov = photo.isOpen ? photo.fov : zoomed;
   const aside = viewAside.update(sqlPanel.state === 'open' ? sqlPanel.width : 0, frameMs / 1000);
   if (aside || Math.abs(camera.fov - fov) > 1e-3) {
     camera.fov = fov;
@@ -1691,6 +1739,10 @@ renderer.setAnimationLoop((now) => {
     const at = killCam.killerId === undefined ? undefined : remotes.positionOf(killCam.killerId);
     if (at) killCam.place(camera, at, drawPos);
   } else downView.place(camera, drawPos, input.currentYaw, frameMs / 1000);
+  if (photo.isOpen) {
+    if (feedback.isAlive) photo.update(camera, drawPos, frameMs / 1000);
+    else photo.close();
+  }
   // Time of day from the match clock, so every player shares one sky (?hour=22 pins it).
   const hour =
     fixedHour ??
@@ -1856,6 +1908,7 @@ renderer.setAnimationLoop((now) => {
       covered,
     );
     postFx.render();
+    photo.afterFrame();
     if (covered) {
       // What may come into view later is made ready behind the game.
       const left = shaders?.inView ?? 0;
@@ -1879,6 +1932,7 @@ await Promise.race([
   wholeCity,
   new Promise((resolve) => setTimeout(resolve, document.hidden ? 5000 : 30_000)),
 ]);
+sound.prepare();
 covered = false;
 loading.done();
 clearStage?.();

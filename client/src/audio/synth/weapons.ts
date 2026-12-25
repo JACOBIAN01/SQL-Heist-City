@@ -145,6 +145,15 @@ export function dryFire(rng: Rng): Float32Array {
   return normalise(out, 0.4);
 }
 
+/** A camera's shutter: open, and shut. */
+export function shutter(rng: Rng): Float32Array {
+  const out = samples(0.22);
+  mixInto(out, clack(rng), 0.8);
+  mixInto(out, clack(rng), 1, after(0.075));
+  mixInto(out, envelope(highpass(noise(out.length, rng), 1800), 0.004, 0.03), 0.3, after(0.02));
+  return normalise(out, 0.45);
+}
+
 /** An empty case: it drops, bounces and rolls, each bounce sooner and softer. */
 export function casing(rng: Rng): Float32Array {
   const out = samples(0.9);

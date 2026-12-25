@@ -42,6 +42,20 @@ describe('GestureAudio', () => {
     expect(audio.loop('wind')).toBeDefined();
   });
 
+  it('is built before the first gesture, but not heard before it', () => {
+    const { audio, contexts } = setup();
+    audio.prepare();
+    audio.play('hit');
+    expect(contexts[0]?.state).toBe('suspended');
+    expect(contexts[0]?.sources).toHaveLength(0);
+    expect(audio.toggleMute()).toBe(true);
+    audio.start();
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0]?.state).toBe('running');
+    audio.play('hit');
+    expect(contexts[0]?.playing).toHaveLength(1);
+  });
+
   it('remembers muting between visits', () => {
     const first = setup();
     first.audio.start();

@@ -6,9 +6,11 @@ import {
   type PassNode,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { mrt, output, pass, vec4, velocity } from 'three/tsl';
+import { mrt, output, pass, uniform, vec4, velocity } from 'three/tsl';
+import { dof } from 'three/examples/jsm/tsl/display/DepthOfFieldNode.js';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { NearLight } from './NearLight';
+import { PictureLook, type Look } from './PictureLook';
 import { SunRays } from './SunRays';
 import type { SunShadows } from './SunShadows';
 import { withClouds } from './sky/Clouds';
@@ -22,6 +24,10 @@ const BLOOM_DAY = 0.2;
 const BLOOM_NIGHT = 0.8;
 /** Bloom is soft anyway: it is blurred at this share of the screen's width and height. */
 const BLOOM_SCALE = 0.25;
+
+/** How deep the sharp part is (m, as a share of how far away it is) and how wide the blur gets, at full blur. */
+const SHARP_DEPTH = 1.1;
+const WIDEST_BLUR = 5;
 
 /** Bloom strength for a night factor (0 day … 1 night): stronger after dark, when the windows glow. */
 export function bloomStrength(night: number): number {
@@ -42,6 +48,11 @@ export class PostFx {
   private readonly glow: ReturnType<typeof bloom> | undefined;
   private readonly near: NearLight | undefined;
   private scaleNow = 1;
+  private readonly look = new PictureLook();
+  private readonly focus = { distance: uniform(5), depth: uniform(5), blur: uniform(0) };
+  /** The finished picture, with what is out of focus sharp or blurred. */
+  private readonly finished: ((blurred: boolean) => Node<'vec4'>) | undefined;
+  private blurred = false;
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -73,11 +84,21 @@ export class PostFx {
       this.scenePass.getTextureNode('velocity'),
       camera,
     ).getTextureNode();
-    this.glow = bloom(sharp, BLOOM_DAY, BLOOM_RADIUS, BLOOM_THRESHOLD);
-    this.glow.setResolutionScale(BLOOM_SCALE);
-    const picture = sharp.add(this.glow) as unknown as Node<'vec4'>;
+    const glow = (this.glow = bloom(sharp, BLOOM_DAY, BLOOM_RADIUS, BLOOM_THRESHOLD));
+    glow.setResolutionScale(BLOOM_SCALE);
     const rays = shadows && new SunRays(this.scenePass, camera, shadows);
-    this.pipeline = new RenderPipeline(renderer, rays ? rays.over(picture) : picture);
+    const develop = (picture: unknown): Node<'vec4'> => {
+      const shining = glow.add(picture as Node<'vec4'>) as unknown as Node<'vec4'>;
+      return this.look.over(rays ? rays.over(shining) : shining);
+    };
+    const { distance, depth, blur } = this.focus;
+    const far = this.scenePass.getViewZNode();
+    // Made only when a photo first asks for it: it takes textures of its own.
+    let soft: Node<'vec4'> | undefined;
+    const plain = develop(sharp);
+    this.finished = (blurred) =>
+      blurred ? (soft ??= develop(dof(sharp, far, distance, depth, blur))) : plain;
+    this.pipeline = new RenderPipeline(renderer, plain);
   }
 
   get effects(): boolean {
@@ -101,6 +122,25 @@ export class PostFx {
 
   setNight(night: number): void {
     if (this.glow) this.glow.strength.value = bloomStrength(night);
+  }
+
+  setLook(look: Look): void {
+    this.look.set(look);
+  }
+
+  /** Blurs (0 to 1) what is nearer or farther than `distance` metres; undefined: all is sharp. */
+  setFocus(focus: { distance: number; blur: number } | undefined): void {
+    if (!this.pipeline || !this.finished) return;
+    if (focus) {
+      this.focus.distance.value = focus.distance;
+      this.focus.depth.value = Math.max(0.8, focus.distance * SHARP_DEPTH);
+      this.focus.blur.value = focus.blur * WIDEST_BLUR;
+    }
+    const blurred = focus !== undefined && focus.blur > 0;
+    if (blurred === this.blurred) return;
+    this.blurred = blurred;
+    this.pipeline.outputNode = this.finished(blurred);
+    this.pipeline.needsUpdate = true;
   }
 
   render(): void {

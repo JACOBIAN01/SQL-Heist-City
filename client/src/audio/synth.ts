@@ -5,7 +5,7 @@ import { seeded, SYNTH_RATE, type Rng } from './synth/dsp';
 import { station, STATIONS, type StationSpec } from './synth/radio';
 import { step, STEP_SURFACES, type StepSurface } from './synth/steps';
 import { rain, thunder, wind } from './synth/weather';
-import { casing, dryFire, explosion, gunshot, whizz } from './synth/weapons';
+import { casing, dryFire, shutter, explosion, gunshot, whizz } from './synth/weapons';
 
 /**
  * Every game sound, made from maths instead of recordings: plain sample
@@ -36,6 +36,7 @@ const RECIPES = {
   'shot-rifle': { make: (rng) => gunshot('rifle', rng), variants: 3 },
   'shot-sniper': { make: (rng) => gunshot('sniper', rng), variants: 2 },
   'dry-fire': { make: dryFire },
+  shutter: { make: shutter },
   casing: { make: casing, variants: 4 },
   whizz: { make: whizz, variants: 3 },
   hit: { make: hitTick },

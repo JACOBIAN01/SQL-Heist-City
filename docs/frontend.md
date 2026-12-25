@@ -51,6 +51,9 @@ Third-person over-the-shoulder; pointer lock; WASD, Shift sprint, Ctrl crouch, S
 - **What the body feels** (`render/CameraFeel.ts`, Phase 64.4): the view sways a centimetre with your steps, breathes when you stand, dips when you land, leans into bends and sidesteps, trembles near a car's top speed, and is pushed back by your own shots. It shows only; it never moves where you aim, and with "less motion" on 15% of it is left. The rig follows a crouch and a stair smoothly instead of jumping.
 - **Out cold** (`render/DownView.ts`): after the kill-cam the camera rises slowly over where you lie and turns round you until you are back.
 
+- **Photo mode** (`client/src/photo/`, Phase 64.5): L, or Camera on the phone. `PhotoMode` clears the screen, takes the keys and the mouse from the game (`InputSampler.setStill`, `Hotkeys.setPaused`) and gives them to `PhotoCamera`, which flies at most 4 m from your head and never behind a wall, so it cannot be used to spy. Six looks and a background blur; a picture is drawn with every pixel of the screen for twelve frames and saved as a JPEG in this browser, never sent anywhere. The game does not wait: being hit puts the camera away.
+- **Looks** (`render/PictureLook.ts`): the last step of `PostFx` sets colour, contrast, tint, darker corners and grain by uniforms, so changing one costs no shader. Play uses the plain look, with corners a shade darker. The blur is a second pipeline made when it is first asked for. Without the picture effects there are neither.
+
 ## SQL pop-up (key feature) — built in Phase 4
 Non-blocking right-side panel (~46% width on desktop, full screen under 760 px); the world keeps rendering and the player stays vulnerable. Code: `client/src/ui/sql/`, demo page `client/sql-demo.html` (spinning cube + real server).
 

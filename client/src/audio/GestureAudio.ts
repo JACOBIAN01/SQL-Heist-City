@@ -17,11 +17,14 @@ const MUTE_KEY = 'heist:muted';
 /**
  * Browsers only allow sound after the player has clicked or pressed a key.
  * Pattern: Proxy — Why: the game can report sounds from the first frame;
- * until the first gesture they go nowhere, then the real engine (and the
- * sounds, made on that first gesture so page load stays fast) takes over.
+ * until the first gesture they go nowhere, then the real engine takes over.
+ * It is built behind the loading screen (`prepare`): done on the first click
+ * it stopped the picture for up to a second.
  */
 export class GestureAudio implements AudioOut {
   private engine: AudioEngine | undefined;
+  /** Built, but not heard before the first gesture. */
+  private waiting: AudioEngine | undefined;
   private ctx: AudioContext | undefined;
   private mutedNow: boolean;
   private readonly channels: Record<Channel, number> = { master: 1, effects: 1, ambience: 1 };
@@ -39,26 +42,29 @@ export class GestureAudio implements AudioOut {
 
   /** Call from a click or key press. Safe to call on every one. */
   start(): void {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
-      return;
-    }
+    this.prepare();
+    this.engine ??= this.waiting;
+    if (this.ctx?.state === 'suspended') void this.ctx.resume();
+  }
+
+  /** Builds all that sound needs, without a sound; `start` does it too if this was not called. */
+  prepare(): void {
+    if (this.ctx) return;
     try {
       this.ctx = this.createContext();
     } catch (error) {
       console.warn('no audio in this browser', error);
       return;
     }
-    this.engine = new AudioEngine(
+    const engine = (this.waiting = new AudioEngine(
       this.ctx,
       new SynthSoundBank(this.ctx),
       this.settings,
       this.acoustics,
-    );
-    this.engine.setMuted(this.mutedNow);
+    ));
+    engine.setMuted(this.mutedNow);
     for (const [channel, volume] of Object.entries(this.channels))
-      this.engine.setChannelVolume(channel as Channel, volume);
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+      engine.setChannelVolume(channel as Channel, volume);
   }
 
   get started(): boolean {
@@ -71,7 +77,7 @@ export class GestureAudio implements AudioOut {
 
   toggleMute(): boolean {
     this.mutedNow = !this.mutedNow;
-    this.engine?.setMuted(this.mutedNow);
+    this.waiting?.setMuted(this.mutedNow);
     try {
       this.storage?.setItem(MUTE_KEY, this.mutedNow ? '1' : '0');
     } catch {
@@ -83,7 +89,7 @@ export class GestureAudio implements AudioOut {
   /** The player's volume for a group of sounds; kept for when sound starts. */
   setChannelVolume(channel: Channel, volume: number): void {
     this.channels[channel] = volume;
-    this.engine?.setChannelVolume(channel, volume);
+    this.waiting?.setChannelVolume(channel, volume);
   }
 
   get now(): number {
