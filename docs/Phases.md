@@ -1002,20 +1002,29 @@ The same game, sharper and steadier, ready for the light that follows.
 | 61.5 | Sharper players | more triangles and finer clothes close by | ✅ |
 | 61.6 | Final check | timings, end-to-end tests, documents | ✅ |
 
-## Phase 62 — Action  🟦
+## Phase 62 — Action  ✅
 | Sub | What | Done when | Status |
 |---|---|---|---|
 | 62.1 | Smoke, dust and fire | smoke is lit by the sun and by the fire under it, fades where it meets a wall, and throws light on the street | ✅ |
 | 62.2 | Guns | muzzle flash that lights the shooter and the wall, a wisp of smoke, cases that fall and roll; the guns themselves have real shapes | ✅ |
 | 62.3 | Hits | sparks from metal, dust from concrete, splinters from wood, and a mark that fits what was hit; no blood | ✅ |
 | 62.4 | Glass and debris | windows and windscreens break into pieces that fall; an explosion leaves pieces and a burnt patch | ✅ |
-| 62.5 | Final check | timings, end-to-end tests, documents | |
+| 62.5 | Final check | timings, end-to-end tests, documents | ✅ docs/performance.md; all nine end-to-end tests pass, with more time to wait for the first picture: players are drawn again without a graphics chip, and their shaders take a processor 10 s |
 
-## Phases 63–65
+## Phase 63 — Banks  🟦
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 63.1 | Surfaces | floors, walls and ceilings are photographed marble, wood, carpet, stone and steel; polished ones mirror the room | |
+| 63.2 | Rooms | skirting, panels, cornices and coffered ceilings with real depth; windows you look out of at the real street | |
+| 63.3 | Vaults | a heavy round door with its works to be seen, walls of deposit boxes, cash you would want | |
+| 63.4 | Alarm | turning red light that sweeps over walls, floor and people | |
+| 63.5 | Offices | real furniture and what lies on it: lamps, screens, papers, books, plants | |
+| 63.6 | Final check | timings, end-to-end tests, documents | |
+
+## Phases 64–65
 Their subphases are written when each one starts.
 
 | Phase | What you will see |
 |---|---|
-| 63 Banks | polished marble, vault doors, alarm lighting, full offices |
 | 64 Sound and camera | recorded 3D sound with echo, a cinematic camera, photo mode |
 | 65 Final check | real student laptops, a full match, the before-and-after album; decide on a bigger map |

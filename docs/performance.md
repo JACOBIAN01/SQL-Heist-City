@@ -301,3 +301,17 @@ Same laptop, sharpness 1.6× pinned, 60 frames each, 9 s after loading (so every
 | storm | 30.5 | 32.0 / 32.4 | 310 | 1,142 |
 
 Measured in turns with the crowd hidden, it takes 1.5–2 ms with 700 people in the city, and took 3.6 with 300 before two changes: bodies far away follow two bones instead of four, and nobody is drawn who is behind you and further than their shadow reaches. Baking a body took 80 ms at once and is now spread over frames; arriving people show up as 45 ms frames at worst. 18 MB more streams once play has started.
+
+## Phase 62 — action
+
+Sharpness 1.6 on the development laptop, 90 frames each. "Hail" is three bullets every frame into whatever stands there; "blast" is the two seconds after an explosion 5 m in front of you, with its smoke over most of the screen.
+
+| View | quiet (p50 / p95 ms) | hail | blast |
+|---|---|---|---|
+| street | 32.0 / 34.3 | 31.6 / 32.8 | 48.4 / 50.5 |
+| night | 40.3 / 41.5 | 40.2 / 41.0 | 57.9 / 60.1 (before the last saving) |
+| storm | 32.6 / 33.3 | 32.7 / 33.3 | 53.1 / 54.5 (before the last saving) |
+
+- Of the blast, smoke is 7–9 ms and flying glass, marks and broken windows about 5 ms. In play the picture gets less sharp for those moments (these runs hold it still).
+- Tracing one bullet against the houses takes about 0.1–0.3 ms, and at most ten a frame are traced.
+- The guns add 1.8 MB, fetched after play has started; the first load is 24.0 MB of 25.6.
