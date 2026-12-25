@@ -51,6 +51,7 @@ npm run load:bots -- --code http://127.0.0.1:2000   # 100 students submitting Py
 npm run look -- --out <folder>   # photographs and times the views the look is judged by (client on :5173)
 npm run fuzz:sql -w @heist/server -- --iterations 3000 --seed x   # SQL sandbox fuzzer (runs nightly with 10 000)
 deploy/k8s/local-up.sh                          # the Kubernetes manifests on minikube with locally built images
+npm run release        # put the latest main live over SSH, once CI has passed (asks first)
 SITE_HOST=heist.school.org deploy/k8s/deploy.sh production sha-<commit>   # deploy a GHCR tag (CI does this)
 ```
 - Production: one image on GHCR (`ghcr.io/jacobian01/sql-heist-city`, amd64+arm64; its first argument picks `server`, `admin`, `web` or `seed`) runs on Kubernetes from `deploy/k8s`; CI publishes and deploys (docs/deployment.md). The game server is a single pod (match state is in memory). Students' Python runs in a second image, `ghcr.io/jacobian01/sql-heist-city-runner` (Piston with Python, `deploy/runner`), in its own privileged namespace per environment (`deploy/k8s/runner`), published by `.github/workflows/runner.yml`.

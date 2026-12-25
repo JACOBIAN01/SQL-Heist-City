@@ -195,6 +195,12 @@ Give `production` required reviewers so a release waits for approval. Until `KUB
 deploy job only notes that it skipped, so CI stays green. The cluster's API server must be reachable
 from GitHub's runners (otherwise use a self-hosted runner inside the network).
 
+### Releasing from your own computer
+`npm run release` (`deploy/k8s/release.sh`) puts the latest `main` live: it waits for CI to finish,
+asks once, connects over SSH to the cluster's machine (`nst-cluster` in `~/.ssh/config`), runs
+`deploy.sh` there at exactly that commit, and checks the site from outside. It is how production is
+released while the cluster's API cannot be reached from GitHub. Release outside class time.
+
 ### Deploying, rolling back
 - **Staging:** merge to `main`.
 - **Production:** `git tag v1.2.0 && git push origin v1.2.0`, then approve the run.

@@ -34,6 +34,7 @@
     "db:migrate": "npm run db:migrate -w @heist/server --",
     "pg:dev": "node scripts/pg-dev.mjs",
     "runner:dev": "node scripts/runner-dev.mjs",
+    "release": "deploy/k8s/release.sh",
     "db:import-sqlite": "npm run db:import-sqlite -w @heist/server --"
   },
   "devDependencies": {
