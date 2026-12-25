@@ -109,8 +109,11 @@ function inOrder(device: Device, lineNow: () => number): void {
   };
 }
 
-/** Making shaders may hold up one frame this long (ms), and one more shader. */
-const TURN_MS = 1000;
+/**
+ * New shaders a frame. Counted and not timed: the processor does the work, about a third of a second
+ * each, only when the frame is drawn, long after the page was told that the shader is ready.
+ */
+const A_TURN = 2;
 
 /**
  * Makes shaders a few a frame once you play, and leaves out what still waits for its own. Why: without
@@ -122,27 +125,25 @@ export function makeShadersInTurns(
   renderer: WebGPURenderer,
   /** The same all through one frame. */
   frameNow: () => unknown = () => document.timeline.currentTime,
-  clock: () => number = () => performance.now(),
 ): ShaderQueue {
   const { _pipelines: pipelines } = renderer as unknown as { _pipelines: Pipelines };
   const make = pipelines.updateForRender.bind(pipelines);
   let frame: unknown;
-  let spent = 0;
+  let made = 0;
   let left = 0;
   let playing = false;
   pipelines.updateForRender = (renderObject) => {
     if (frame !== frameNow()) {
       frame = frameNow();
-      spent = left = 0;
+      made = left = 0;
     }
     if (pipelines.get(renderObject).pipeline) return make(renderObject);
-    if (playing && spent >= TURN_MS) {
+    if (playing && made >= A_TURN) {
       left++;
       return;
     }
-    const start = clock();
+    made++;
     make(renderObject);
-    spent += clock() - start;
   };
   return {
     get waiting() {
