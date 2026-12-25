@@ -26,8 +26,10 @@ spec:
           - path: /class
             pathType: Prefix
             backend: { service: { name: heist-game, port: { name: http } } }
+          # Prefix, not Exact: Traefik tries the longest rule first, and an exact match on a path this
+          # short is a shorter rule than the page's catch-all below, which then answers instead.
           - path: /lobby
-            pathType: Exact
+            pathType: Prefix
             backend: { service: { name: heist-game, port: { name: http } } }
           - path: /client-error
             pathType: Exact

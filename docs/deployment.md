@@ -165,6 +165,12 @@ Python 3.12.0 built in (`deploy/runner/Dockerfile`), so the pod needs no interne
    a free name from the address works: `heist.<ip-with-dashes>.sslip.io` and
    `admin.heist.<ip-with-dashes>.sslip.io`.
 
+**Storage.** Production's database and backups use the `local-path` StorageClass, each on one node's
+own disk, because the cluster's Longhorn had no room for new volumes (2026-12-26). If the database's
+node is down so is the game, and a lost disk means restoring last night's backup, which is kept on a
+different node. Once Longhorn has room, move both: a volume cannot change class, so dump the database,
+recreate the StatefulSet and its claims with `storageClassName: longhorn`, and restore.
+
 ### Secrets
 `deploy/k8s/make-secrets.sh staging.env you@school.org` writes a fresh env file (random hex values,
 nothing printed) with the keys of the `heist-secrets` Secret: `POSTGRES_PASSWORD`, `DATABASE_URL`,
