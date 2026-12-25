@@ -972,7 +972,7 @@ The same game, sharper and steadier, ready for the light that follows.
 | 58.7 | A skyline far off | another city across the water, lit at night | ✅ with a suspension bridge |
 | 58.8 | Final check | before and after, timed; end-to-end tests | ✅ all nine end-to-end tests pass; most views cost 1 to 4 ms more, the street from 0.6 to 1.1 million triangles less |
 
-## Phase 59 — Streets  🟦
+## Phase 59 — Streets  ✅
 | # | Subphase | Done when | Status |
 |---|---|---|---|
 | 59.1 | Paint and wear | stop lines, arrows, crossings, parking bays; cracks, patches, tar, oil, lids and drains; tags on walls | ✅ one draw call |
@@ -980,7 +980,7 @@ The same game, sharper and steadier, ready for the light that follows.
 | 59.3 | Overhead | power lines on poles, strings of lamps over the market | ✅ three draw calls |
 | 59.4 | In the air | steam from the lids, litter and leaves in the wind | ✅ moved by the graphics chip, two draw calls |
 | 59.5 | On the pavement | better lamps, benches, bins, hydrants, stalls; bus stops, meters, mail boxes, skips; shops sell what their sign says | ✅ |
-| 59.6 | Final check | before and after, timed; end-to-end tests | |
+| 59.6 | Final check | before and after, timed; end-to-end tests | ✅ docs/performance.md; 8 of 9 end-to-end tests passed in the full run, the city's draw budget timed out once while other work ran beside it and then passed twice on its own |
 
 ## Phases 60–65
 Their subphases are written when each one starts.

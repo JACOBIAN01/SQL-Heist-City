@@ -265,3 +265,15 @@ Same laptop and method, sharpness 1.6× pinned.
 | pier | 19.2 | 19.6 / 20.3 | 350 | 317 |
 
 The traffic view also has the car models of Phase 57 in it. A first visit opens after 11.3 s, a later one after 5.2 s.
+
+## Phase 59 — streets
+Same laptop, sharpness 1.6× pinned. macOS was indexing in the background, so the old and the new version were timed in turns.
+
+| View | Phase 58 (p50 ms) | Phase 59 (p50 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 23.7 | 27.4 | 252 | 883 |
+| night | 29.8 | 35.0 | 214 | 739 |
+
+Of the 3.7 ms by day, the paint on the road takes 1.6 (it is lit a second time over the road below it) and the furniture 1.9. Steam, litter, cables and shop windows are not measurable. The other views, not timed against the old version: junction 26.9, traffic 42.4, shops 32.6, golden 27.6, wetnight 39.5.
+
+For Phase 65: mix the paint into the road's own material, so that the road is lit once.
