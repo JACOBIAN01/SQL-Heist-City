@@ -188,6 +188,15 @@ export class RemotePlayers {
     }
   }
 
+  bodyOf(id: number): CharacterRig | undefined {
+    return this.remotes.get(id)?.model;
+  }
+
+  /** The bodies of the others, by player. */
+  *bodies(): Iterable<readonly [number, CharacterRig]> {
+    for (const [id, remote] of this.remotes) yield [id, remote.model];
+  }
+
   /**
    * Poses every remote and advances animation. `serverTimeMs` is the estimated
    * server clock now; each player is drawn `baseDelayMs` behind it, or 1.5 update

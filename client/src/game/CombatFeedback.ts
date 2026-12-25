@@ -49,6 +49,8 @@ export interface CombatFeedbackDeps {
   readonly nameOf: (id: number) => string;
   /** Cars, which stop bullets. */
   readonly cars?: () => Iterable<CarFootprint>;
+  /** The end of somebody's barrel, your own included, if their gun is up. */
+  readonly muzzleOf?: (id: number) => Vec3 | undefined;
   /** Last drawn position of another player, to start their trail from. */
   readonly positionOf: (id: number) => Vec3 | undefined;
 }
@@ -166,9 +168,13 @@ export class CombatFeedback {
       const d = rayCar(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, other, length);
       if (d !== undefined) length = Math.min(length, d);
     }
-    // Start a little ahead of and below the eye so the trail appears to leave the gun.
+    // With the gun not up yet: a little ahead of and below the eye, about where it will be.
     this.deps.tracers.add(
-      { x: origin.x + dir.x * 0.8, y: origin.y - 0.25 + dir.y * 0.8, z: origin.z + dir.z * 0.8 },
+      this.deps.muzzleOf?.(this.deps.myId()) ?? {
+        x: origin.x + dir.x * 0.8,
+        y: origin.y - 0.25 + dir.y * 0.8,
+        z: origin.z + dir.z * 0.8,
+      },
       { x: origin.x + dir.x * length, y: origin.y + dir.y * length, z: origin.z + dir.z * length },
     );
   }
@@ -185,7 +191,7 @@ export class CombatFeedback {
       const from = this.deps.positionOf(event.shooter);
       if (from) {
         this.deps.tracers.add(
-          { x: from.x, y: from.y + 1.4, z: from.z },
+          this.deps.muzzleOf?.(event.shooter) ?? { x: from.x, y: from.y + 1.4, z: from.z },
           { x: event.endX, y: event.endY, z: event.endZ },
         );
       }

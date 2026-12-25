@@ -1,17 +1,7 @@
-import {
-  AdditiveBlending,
-  DynamicDrawUsage,
-  InstancedBufferGeometry,
-  InstancedInterleavedBuffer,
-  InterleavedBufferAttribute,
-  Mesh,
-  PlaneGeometry,
-  type Scene,
-} from 'three';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { attribute, cameraPosition, positionGeometry, smoothstep, varying } from 'three/tsl';
+import type { Scene } from 'three';
+import { attribute, smoothstep } from 'three/tsl';
 import { glowOf } from './Puffs';
-import { noMotion } from '../noMotion';
+import { STREAK_STRIDE as STRIDE, sendStreaks, streakMesh } from './streaks';
 
 export interface Spark {
   readonly x: number;
@@ -31,7 +21,6 @@ const DRAG = 1.1;
 const BOUNCE = 0.38;
 /** A streak is as long as the way it goes in this time (s), about what an eye sees at once. */
 const TRAIL = 0.03;
-const STRIDE = 8;
 
 /**
  * Glowing splinters that fly in bows, bounce off the road and burn out (62.1): each a streak along
@@ -39,8 +28,7 @@ const STRIDE = 8;
  * Pattern: Object Pool — see Puffs.
  */
 export class Sparks {
-  readonly mesh: Mesh<InstancedBufferGeometry, MeshBasicNodeMaterial>;
-  private readonly own: InstancedInterleavedBuffer;
+  private readonly art: ReturnType<typeof streakMesh>;
   /** Per spark: place, speed, age, life, thickness, the floor under it. */
   private readonly facts: Float32Array;
   private next = 0;
@@ -51,53 +39,24 @@ export class Sparks {
     private readonly capacity = 500,
   ) {
     this.facts = new Float32Array(capacity * 10);
-    this.own = new InstancedInterleavedBuffer(new Float32Array(capacity * STRIDE), STRIDE);
-    this.own.setUsage(DynamicDrawUsage);
-    const square = new PlaneGeometry(2, 2);
-    const geometry = new InstancedBufferGeometry();
-    geometry.setIndex(square.index);
-    geometry.setAttribute('position', square.getAttribute('position'));
-    geometry.setAttribute('aAt', new InterleavedBufferAttribute(this.own, 4, 0));
-    geometry.setAttribute('aWay', new InterleavedBufferAttribute(this.own, 4, 4));
-    geometry.instanceCount = 0;
-    const m = new MeshBasicNodeMaterial({
-      name: 'sparks',
-      transparent: true,
-      depthWrite: false,
-      fog: false,
-      blending: AdditiveBlending,
-      side: 2,
+    this.art = streakMesh('sparks', capacity, () => {
+      // Place and thickness; speed and heat.
+      const at = attribute<'vec4'>('aA', 'vec4');
+      const way = attribute<'vec4'>('aB', 'vec4');
+      const half = way.xyz.mul(TRAIL / 2);
+      return {
+        tail: at.xyz.sub(half),
+        head: at.xyz.add(half),
+        thick: at.w,
+        colour: glowOf(way.w).mul(1.6),
+        alpha: smoothstep(0, 0.35, way.w),
+      };
     });
-    m.mrtNode = noMotion();
-    const at = attribute<'vec4'>('aAt', 'vec4');
-    const way = attribute<'vec4'>('aWay', 'vec4');
-    const along = way.xyz.normalize();
-    const away = at.xyz.sub(cameraPosition).toVar();
-    const across = along.cross(away.normalize()).normalize();
-    // Never thinner than about a dot, however far.
-    const thick = at.w.max(away.length().mul(0.0011));
-    m.positionNode = at.xyz.add(across.mul(positionGeometry.x.mul(thick))).add(
-      along.mul(
-        positionGeometry.y.mul(
-          way.xyz
-            .length()
-            .mul(TRAIL / 2)
-            .max(thick),
-        ),
-      ),
-    );
-    const flat = varying(positionGeometry.xy);
-    m.colorNode = glowOf(varying(way.w)).mul(1.6);
-    m.opacityNode = smoothstep(0.1, 1, flat.x.abs())
-      .oneMinus()
-      .mul(smoothstep(0.4, 1, flat.y.abs()).oneMinus())
-      .mul(varying(smoothstep(0, 0.35, way.w)));
-    this.mesh = new Mesh(geometry, m);
-    this.mesh.name = 'sparks';
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 7;
-    this.mesh.visible = false;
-    scene.add(this.mesh);
+    scene.add(this.art.mesh);
+  }
+
+  get mesh() {
+    return this.art.mesh;
   }
 
   get count(): number {
@@ -115,7 +74,7 @@ export class Sparks {
 
   update(dt: number): void {
     const { facts: f } = this;
-    const out = this.own.array as Float32Array;
+    const out = this.art.own.array as Float32Array;
     const slower = Math.exp(-DRAG * dt);
     let live = 0;
     for (let i = 0; i < this.capacity; i++) {
@@ -149,12 +108,7 @@ export class Sparks {
       out[w + 7] = 1.5 * (1 - age / life);
     }
     this.live = live;
-    this.mesh.visible = live > 0;
-    this.mesh.geometry.instanceCount = live;
-    if (live === 0) return;
-    this.own.clearUpdateRanges();
-    this.own.addUpdateRange(0, live * STRIDE);
-    this.own.needsUpdate = true;
+    sendStreaks(this.art, live);
   }
 
   dispose(): void {

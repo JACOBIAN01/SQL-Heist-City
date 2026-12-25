@@ -226,6 +226,26 @@ describe('GltfCharacter gun handling', () => {
     expect(flash.visible).toBe(false);
   });
 
+  it('tells once of each shot, when the gun is up, and where the barrel is then', () => {
+    const { c, gun } = armed();
+    const flash = new Group();
+    flash.name = 'muzzle-flash';
+    flash.position.set(0, 0.03, -0.5);
+    gun.add(flash);
+    const place = { muzzle: new Vector3(), breech: new Vector3(), way: new Vector3() };
+    c.fired();
+    c.update(still, 1 / 60);
+    expect(c.takeShot()).toBe(false); // still coming off the back
+    expect(c.gunPlace(place)).toBe(false);
+    for (let i = 0; i < 40; i++) c.update(still, 1 / 60);
+    expect(c.takeShot()).toBe(true);
+    expect(c.takeShot()).toBe(false);
+    expect(c.gunPlace(place)).toBe(true);
+    // The body looks down −z, and so does the barrel.
+    expect(place.way.z).toBeLessThan(-0.9);
+    expect(place.muzzle.z).toBeLessThan(place.breech.z - 0.3);
+  });
+
   it('stays at the ready while shooting, then lowers and slings the gun after a pause', () => {
     const { c } = armed();
     c.fired();

@@ -96,7 +96,7 @@ import {
   gltfCharacterFactory,
   portraitOf,
 } from './entities/characterAssets';
-import type { CharacterFactory } from './entities/CharacterRig';
+import type { CharacterFactory, CharacterRig, GunPlace } from './entities/CharacterRig';
 import { dressRehearsal } from './entities/dressRehearsal';
 import { BackgroundLoads } from './net/BackgroundLoads';
 import { SnapshotClock } from './net/SnapshotClock';
@@ -128,7 +128,7 @@ import { BankingProgress } from './heist/BankingProgress';
 import { CacheBeacons } from './heist/CacheBeacons';
 import { LootRenderer } from './heist/LootRenderer';
 import { HeistWorld } from './heist/HeistWorld';
-import { createGun } from './entities/GunModel';
+import { createGun, loadGuns, nextFlash } from './entities/GunModel';
 import { Interactions } from './heist/Interactions';
 import { HitboxDebug } from './entities/HitboxDebug';
 import { Tracers } from './render/Tracers';
@@ -759,13 +759,16 @@ const me = new OwnBody(scene, createRig(0), cameraFeel, spawn.yaw, Number(params
 const fallen = new FallenBodies(scene, createRig, () => new MapObstacles(() => MAP));
 /** Who was just hit by what: which way they fall. */
 const blows = new Blows((id) => (id === client.playerId ? drawPos : remotes.positionOf(id)));
+const guns = () => loadGuns().catch((error) => console.warn('guns unavailable', error));
 // Nobody joins a match to look at a view, and the street belongs in it.
+if (spot) void guns();
 if (spot) void callInTheStreet().then(sharpenThePlayers);
 let lawCalled = false;
 /** Play has started: now the guards and officers may take up the connection. */
 function callInTheLaw(): void {
   if (lawCalled || !players?.people) return;
   lawCalled = true;
+  void guns();
   void sharpenThePlayers().then(callInTheStreet);
   loadLaw().then(
     (bodies) => {
@@ -866,6 +869,17 @@ const gunfire = new Gunfire(
   () => vehicles.footprints(),
   () => camera.position,
 );
+const gunPlace: GunPlace = { muzzle: new Vector3(), breech: new Vector3(), way: new Vector3() };
+/** Everybody's shots of this frame, from where their guns are now. */
+function showShots(): void {
+  const show = (rig: CharacterRig, weapon: string | undefined) => {
+    if (!rig.takeShot?.() || !rig.gunPlace?.(gunPlace)) return;
+    nextFlash();
+    gunfire.shot(weapon, gunPlace);
+  };
+  show(me.rig, WEAPON_IDS[me.held - 1]);
+  for (const [id, rig] of remotes.bodies()) show(rig, WEAPON_IDS[remotes.weaponOf(id) - 1]);
+}
 const feedback = new CombatFeedback({
   hud,
   tracers,
@@ -879,12 +893,6 @@ const feedback = new CombatFeedback({
     const kick = weaponTable.get(weapon)?.recoil ?? 0;
     input.kick(kick);
     me.fired(kick);
-    if (!myCar.aboard)
-      gunfire.eject(
-        { x: drawPos.x, y: drawPos.y + 1.3, z: drawPos.z },
-        input.currentYaw,
-        drawPos.y,
-      );
   },
   onLocalPunch: () => me.punched(),
   onDryFire: () => audio.dryFire(),
@@ -898,6 +906,10 @@ const feedback = new CombatFeedback({
   myName: () => playerName,
   nameOf: (id) => remotes.nameOf(id),
   positionOf: (id) => remotes.positionOf(id),
+  muzzleOf: (id) => {
+    const rig = id === client.playerId ? me.rig : remotes.bodyOf(id);
+    return rig?.gunPlace?.(gunPlace) ? gunPlace.muzzle : undefined;
+  },
 });
 // The client opens nothing yet: it connects at the end of this file, once everything that reacts to
 // the server exists (the first messages arrive right after joining) and the city can be drawn.
@@ -1801,6 +1813,7 @@ renderer.setAnimationLoop((now) => {
   police.update(vehicles.drawn(), camera.position, frameMs / 1000);
   carEffects.update(vehicles.drawn(), camera.position, frameMs / 1000);
   carDebris.update(frameMs / 1000);
+  showShots();
   gunfire.update(frameMs / 1000);
   street.update(frameMs / 1000, camera.position);
   lighting.follow((driven && vehicles.modelOf(myCar.carId)?.object) ?? me.rig.object);

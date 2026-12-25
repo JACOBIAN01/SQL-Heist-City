@@ -26,7 +26,8 @@ export class StreetEffects {
   /** The green light of healing: no fire, and lit by nothing. */
   readonly glow: Particles;
   readonly marks: GroundMarks;
-  private readonly floor: NonNullable<StreetAround['floor']>;
+  /** The height of what lies under a place. */
+  readonly floor: NonNullable<StreetAround['floor']>;
 
   constructor(
     scene: Scene,
@@ -174,6 +175,57 @@ export class StreetEffects {
       );
     }
     if (count > 5) this.flashes.add(x, y, z, count * 0.9, 5, 0.12);
+  }
+
+  /** What comes out of a gun: a light, a jet of hot gas, a few grains of powder, and a wisp of smoke. */
+  muzzle(at: Place, way: Place, blast: number): void {
+    const { rng } = this;
+    const { x, y, z } = at;
+    this.flashes.add(x + way.x * 0.3, y + 0.1, z + way.z * 0.3, 42 * blast, 8 + 2 * blast, 0.08);
+    for (let i = 0; i < 2 + blast; i++) {
+      const push = 0.6 + rng() * 3 * blast;
+      this.smoke.add({
+        x: x + way.x * 0.12,
+        y: y + way.y * 0.12,
+        z: z + way.z * 0.12,
+        vx: way.x * push + this.spread(0.25),
+        vy: way.y * push + this.spread(0.25) + 0.15,
+        vz: way.z * push + this.spread(0.25),
+        life: 0.5 + rng() * 0.7,
+        size: 0.09 + 0.03 * blast,
+        grow: 4.5,
+        color: 0xc9c6c0,
+        alpha: 0.2,
+        drag: 7,
+        lift: 0.35,
+      });
+    }
+    // What is left in the barrel curls up out of it.
+    this.puff(x, y, z, 0xd2d0cc, 0.13, {
+      size: 0.05,
+      grow: 6,
+      life: 1.5,
+      vy: 0.35,
+      spread: 0.06,
+      lift: 0.2,
+    });
+    const floor = this.floor(x, y, z);
+    for (let i = 0; i < 2 * blast; i++) {
+      const push = 6 + rng() * 10;
+      this.hot.add(
+        {
+          x,
+          y,
+          z,
+          vx: way.x * push + this.spread(2),
+          vy: way.y * push + this.spread(2),
+          vz: way.z * push + this.spread(2),
+          life: 0.05 + rng() * 0.12,
+          thick: 0.003,
+        },
+        floor,
+      );
+    }
   }
 
   /** Somebody patched themselves up: green light rising round them. */

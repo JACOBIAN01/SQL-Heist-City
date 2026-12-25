@@ -6,6 +6,14 @@ import type { Blow } from './ragdoll/Blows';
 import type { RagdollWorld } from './ragdoll/Ragdoll';
 import type { Grip } from './RidingReach';
 
+/** Where a gun that is up is, in the world. */
+export interface GunPlace {
+  /** The end of the barrel, where the cases come out, and the way the barrel points. */
+  readonly muzzle: Vector3;
+  readonly breech: Vector3;
+  readonly way: Vector3;
+}
+
 /**
  * What the game needs from a player's body: something to put in the scene and
  * a way to pose it from motion. The procedural placeholder and the glTF human
@@ -20,6 +28,10 @@ export interface CharacterRig {
   holdItem(item: Object3D | undefined): void;
   /** This player just fired: a soldier draws, aims and kicks (rigs without the animation ignore it). */
   fired(): void;
+  /** Whether a shot went off since this was last asked (the flash is showing). */
+  takeShot?(): boolean;
+  /** Fills in where the gun is; false while it is not up. */
+  gunPlace?(into: GunPlace): boolean;
   /** Aiming down the sights: keep the gun up while this is called, without firing. */
   raise(): void;
   /** Shows or hides the cash bag this player carries. */

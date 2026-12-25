@@ -68,7 +68,7 @@ describe('Sparks', () => {
     const heights: number[] = [];
     for (let i = 0; i < 60; i++) {
       s.update(1 / 60);
-      const at = s.mesh.geometry.getAttribute('aAt') as unknown as {
+      const at = s.mesh.geometry.getAttribute('aA') as unknown as {
         data: { array: Float32Array };
       };
       heights.push(at.data.array[1] as number);

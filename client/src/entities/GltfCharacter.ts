@@ -38,7 +38,8 @@ import { GunHandling } from './GunHandling';
 import type { LookView } from '@heist/shared';
 import { createMask } from './masks';
 import { DressedLook } from './DressedLook';
-import type { CharacterRig } from './CharacterRig';
+import type { CharacterRig, GunPlace } from './CharacterRig';
+import { FLASH_NAME } from './GunModel';
 
 /** What makes one player look different from another. */
 export interface Look {
@@ -227,6 +228,7 @@ export class GltfCharacter implements CharacterRig {
   private armed = false;
   private readonly gun = new GunHandling();
   private flashLeft = 0;
+  private shotFresh = false;
   private readonly backAt = new Vector3();
   private readonly bag = new CarriedBag();
   private readonly leftHandAt = new Vector3();
@@ -246,6 +248,7 @@ export class GltfCharacter implements CharacterRig {
   holdItem(item: Object3D | undefined): void {
     this.held?.removeFromParent();
     this.held = item;
+    this.shotFresh = false;
     if (!item) {
       if (this.aiming) this.setAiming(this.riding || this.texting);
       return;
@@ -254,6 +257,10 @@ export class GltfCharacter implements CharacterRig {
     this.object.add(item);
     if (this.aiming) this.playArms();
     this.poseGun();
+  }
+
+  private get flash(): Object3D | undefined {
+    return this.held?.getObjectByName(FLASH_NAME);
   }
 
   setCarrying(carrying: boolean): void {
@@ -299,6 +306,25 @@ export class GltfCharacter implements CharacterRig {
     if (!this.aiming) this.setAiming(true);
     this.gun.fire();
     this.flashLeft = FLASH_SECONDS;
+    this.shotFresh = true;
+  }
+
+  takeShot(): boolean {
+    // A shot from the sling goes off, to the eye, when the gun is up.
+    if (!this.shotFresh || !this.gun.drawn) return false;
+    this.shotFresh = false;
+    return true;
+  }
+
+  gunPlace({ muzzle, breech, way }: GunPlace): boolean {
+    const gun = this.held;
+    const flash = this.flash;
+    if (!gun || !flash || !this.gun.drawn) return false;
+    flash.updateWorldMatrix(true, false);
+    flash.getWorldPosition(muzzle);
+    gun.localToWorld(breech.set(0.02, flash.position.y, -0.06));
+    way.set(0, 0, -1).transformDirection(gun.matrixWorld);
+    return true;
   }
 
   /** Aim button held: the gun comes up and stays up a moment after it is let go. */
@@ -559,9 +585,9 @@ export class GltfCharacter implements CharacterRig {
         this.playArms();
     }
     this.gun.update(dtSeconds, this.aiming && this.aimTimer > 0);
-    this.flashLeft = Math.max(0, this.flashLeft - dtSeconds);
-    const flash = this.held?.getObjectByName('muzzle-flash');
-    // Only once the gun is up: a flash from the sling would be wrong.
+    // Only once the gun is up: a flash from the sling would be wrong, so the first one waits for it.
+    const { flash } = this;
+    if (flash?.visible) this.flashLeft = Math.max(0, this.flashLeft - dtSeconds);
     if (flash) flash.visible = this.flashLeft > 0 && this.gun.drawn;
     this.animate(dtSeconds);
     this.turnLegs(legs.turn, motion.lean ?? 0, dtSeconds);
