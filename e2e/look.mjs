@@ -38,6 +38,8 @@ try {
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: Number(values.scale),
     });
+    // Nobody else is there, and the dev server must not reload the page halfway through.
+    await page.routeWebSocket(/./, () => {});
     const errors = [];
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
     page.on('response', (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
