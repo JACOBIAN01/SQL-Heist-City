@@ -20,6 +20,8 @@ export interface ShaderQueue {
   readonly waiting: number;
   /** Those of them that something in view, or the picture itself, waits for. */
   readonly inView: number;
+  /** Those of them that are passes over the whole picture (or over the sky's). */
+  readonly passes: number;
 }
 
 /** Shaders the driver works on at once: it has no order of its own, so the rest wait here. */
@@ -53,7 +55,7 @@ export function makeShadersAside(renderer: WebGPURenderer): ShaderQueue {
     _pipelines: Pipelines;
     backend?: { device?: Device };
   };
-  const queue = { waiting: 0, inView: 0 };
+  const queue = { waiting: 0, inView: 0, passes: 0 };
   const asked: Promise<unknown>[] = [];
   let line = 1;
   if (backend?.device) inOrder(backend.device, () => line);
@@ -61,15 +63,18 @@ export function makeShadersAside(renderer: WebGPURenderer): ShaderQueue {
     line = lineOf(renderObject);
     pipelines.getForRender(renderObject, asked);
     const seen = line < LATER ? 1 : 0;
+    const pass = line === 0 ? 1 : 0;
     line = 1;
     if (asked.length === 0) return;
     const done = () => {
       queue.waiting--;
       queue.inView -= seen;
+      queue.passes -= pass;
     };
     for (let p = asked.pop(); p; p = asked.pop()) {
       queue.waiting++;
       queue.inView += seen;
+      queue.passes += pass;
       void p.then(done, done);
     }
   };

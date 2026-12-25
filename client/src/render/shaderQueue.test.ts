@@ -53,7 +53,7 @@ describe('makeShadersAside', () => {
     ask('seen', {});
     ask('picture', { isQuadMesh: true });
     expect(made).toHaveLength(6);
-    expect([queue.waiting, queue.inView]).toEqual([9, 8]);
+    expect([queue.waiting, queue.inView, queue.passes]).toEqual([9, 8, 1]);
     for (let i = 0; i < 3; i++) {
       ready[i]?.();
       await new Promise((resolve) => setTimeout(resolve));

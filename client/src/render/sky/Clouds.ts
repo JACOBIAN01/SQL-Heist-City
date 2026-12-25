@@ -251,8 +251,12 @@ export class Clouds {
   private readonly rough = texture(none());
   private strip = 0;
   private done = 0;
+  private asked = false;
 
-  constructor() {
+  constructor(
+    /** Shaders of passes that are not made yet. */
+    private readonly passesLeft: () => number = () => 0,
+  ) {
     const material = new NodeMaterial();
     material.name = 'clouds';
     material.fragmentNode = march();
@@ -283,6 +287,7 @@ export class Clouds {
     hurry: boolean,
   ): void {
     now.drift.value.addScaledVector(WIND, seconds);
+    if (!this.ready && !this.prepared(renderer)) return;
     const last = this.strip === 0;
     if (last) {
       // One picture shows one moment, or its strips would not fit together.
@@ -302,6 +307,26 @@ export class Clouds {
     this.strip += strips;
     now.blend.value = Math.min(1, this.strip / FRAMES);
     if (this.strip >= FRAMES) this.turn(renderer);
+  }
+
+  /**
+   * Asks for both shaders once and says when they are there. Why: a pass whose shader is not ready
+   * draws nothing but still clears its picture, and an empty picture is a black sky.
+   */
+  private prepared(renderer: WebGPURenderer): boolean {
+    if (this.asked) return this.passesLeft() === 0;
+    this.asked = true;
+    state = RendererUtils.resetRendererState(renderer, state);
+    for (const [target, quad] of [
+      [this.targets[2], this.quad],
+      [this.targets[3], this.smooth],
+    ] as const) {
+      renderer.setRenderTarget(target as RenderTarget);
+      quad.render(renderer);
+    }
+    renderer.setRenderTarget(null);
+    RendererUtils.restoreRendererState(renderer, state);
+    return false;
   }
 
   /** The picture just finished becomes the one the sky moves toward. */
