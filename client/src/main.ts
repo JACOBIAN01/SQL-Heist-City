@@ -83,10 +83,12 @@ import { FallenBodies } from './entities/FallenBodies';
 import { Blows } from './entities/ragdoll/Blows';
 import { MapObstacles } from './entities/ragdoll/MapObstacles';
 import { RemotePlayers } from './entities/RemotePlayers';
+import { sharpen } from './entities/sharpen';
 import {
   inUniform,
   loadCharacters,
   FIRST_STRANGERS,
+  loadFiner,
   loadLaw,
   loadStranger,
   STREET,
@@ -658,6 +660,20 @@ async function callInTheStreet(): Promise<void> {
     }
   }
 }
+/** The players grow sharper while the match runs, you first: it is your back you look at. */
+async function sharpenThePlayers(): Promise<void> {
+  if (!players?.people) return;
+  const { people, bodies } = players;
+  const mine = myPerson ?? people[Math.abs(mySeed) % people.length];
+  for (const person of [...people].sort((a, b) => Number(b === mine) - Number(a === mine))) {
+    const body = bodies[people.indexOf(person)];
+    try {
+      if (body) sharpen(body, await loadFiner(person));
+    } catch (error) {
+      console.warn(`no finer ${person}`, error);
+    }
+  }
+}
 const leagueView = new LeagueView(i18n);
 document.body.appendChild(leagueView.root);
 /** How everyone looks, as the server last said (cosmetics). */
@@ -739,13 +755,13 @@ const fallen = new FallenBodies(scene, createRig, () => new MapObstacles(() => M
 /** Who was just hit by what: which way they fall. */
 const blows = new Blows((id) => (id === client.playerId ? drawPos : remotes.positionOf(id)));
 // Nobody joins a match to look at a view, and the street belongs in it.
-if (spot) void callInTheStreet();
+if (spot) void callInTheStreet().then(sharpenThePlayers);
 let lawCalled = false;
 /** Play has started: now the guards and officers may take up the connection. */
 function callInTheLaw(): void {
   if (lawCalled || !players?.people) return;
   lawCalled = true;
-  void callInTheStreet();
+  void sharpenThePlayers().then(callInTheStreet);
   loadLaw().then(
     (bodies) => {
       law = bodies;

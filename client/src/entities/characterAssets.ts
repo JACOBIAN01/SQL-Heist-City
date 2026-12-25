@@ -113,6 +113,10 @@ export async function loadPeople(): Promise<CharacterAssets> {
   };
 }
 
+/** The same person with every triangle and four times the texture, for once play has started. */
+export const loadFiner = async (person: Person, gltf = new GLTFLoader()): Promise<Object3D> =>
+  (await gltf.loadAsync(`${BASE}dressed/fine/${person}.glb`)).scene;
+
 /** The plain man and woman the game had before: a much smaller download, and no uniforms to follow. */
 export async function loadPlainFigures(): Promise<CharacterAssets> {
   const gltf = new GLTFLoader();

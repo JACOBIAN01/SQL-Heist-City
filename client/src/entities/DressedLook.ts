@@ -135,7 +135,7 @@ function restyle(
 }
 
 /** Marks what each vertex belongs to, once for everybody who shares the geometry. */
-function markTop(mesh: SkinnedMesh): void {
+export function markTop(mesh: SkinnedMesh): void {
   const { geometry } = mesh;
   if (geometry.hasAttribute('region')) return;
   const regionOf = dressedRegion(mesh);

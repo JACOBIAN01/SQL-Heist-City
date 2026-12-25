@@ -998,8 +998,8 @@ The same game, sharper and steadier, ready for the light that follows.
 | 61.1 | The crowd | 23 people instead of 4, sharper close by, 23 recorded moves for men and 23 for women, one move melting into the next | ✅ |
 | 61.2 | Things to do | they talk in pairs, sit on benches, wait for the bus, look at phones and cross with the lights | ✅ |
 | 61.3 | Falling | whoever is put down falls over what is there, the way they were hit; no blood | ✅ |
-| 61.4 | Players' feet | feet stand on steps, kerbs and slopes; heads look round | |
-| 61.5 | Sharper players | more triangles and finer clothes close by | |
+| 61.4 | Players' feet | feet stand on steps, kerbs and slopes; heads look round | ✅ |
+| 61.5 | Sharper players | more triangles and finer clothes close by | ✅ |
 | 61.6 | Final check | timings, end-to-end tests, documents | |
 
 ## Phases 62–65

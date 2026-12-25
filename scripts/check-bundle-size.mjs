@@ -33,7 +33,11 @@ console.log(`${kb(total).padStart(9)}  total gzipped code (budget ${kb(BUDGET_BY
 // Assets: counted as stored (models and WebP barely compress). All of them are in the first load but
 // those the game only asks for once play has started (docs/rules.md: the rest streams), and the
 // plain figures, which stand in when the people cannot be loaded (entities/characterAssets.ts).
-const STREAMED = [join(publicDir, 'characters/dressed/law/'), ...laterStrangers()];
+const STREAMED = [
+  join(publicDir, 'characters/dressed/law/'),
+  join(publicDir, 'characters/dressed/fine/'),
+  ...laterStrangers(),
+];
 /** Passers-by but the first few, read from the game's own list so that the two cannot drift apart. */
 function laterStrangers() {
   const code = readFileSync(join(publicDir, '../src/entities/characterAssets.ts'), 'utf8');
