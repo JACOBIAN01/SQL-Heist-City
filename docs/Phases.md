@@ -1026,9 +1026,9 @@ Recordings are still wanted: the one large free library does not let programs fe
 
 | Sub | What | Done when | Status |
 |---|---|---|---|
-| 64.1 | Better sounds | guns with a crack, a boom and a roll; bullets that hiss past; cases that ring; engines with gears; six kinds of floor | |
-| 64.2 | Sound in space | each ear hears for itself; streets, halls and vaults echo as they should; walls and distance dull what is behind them; far shots come late | |
-| 64.3 | The city's own sound | traffic behind the houses, birds, crickets, people talking, the hum of a bank's rooms | |
+| 64.1 | Better sounds | guns with a crack, a boom and a roll; bullets that hiss past; cases that ring; engines with gears; six kinds of floor | ✅ |
+| 64.2 | Sound in space | each ear hears for itself; streets, halls and vaults echo as they should; walls and distance dull what is behind them; far shots come late | ✅ |
+| 64.3 | The city's own sound | traffic behind the houses, birds, crickets, people talking, the hum of a bank's rooms | ✅ |
 | 64.4 | Camera | it leans, lands, shakes and speeds up with you, and all of it can be turned off | |
 | 64.5 | Photo mode | hide the screen, move the camera round yourself, choose a look and save the picture; the world does not wait | |
 | 64.6 | Final check | timings, end-to-end tests, documents | |

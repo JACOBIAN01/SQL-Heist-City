@@ -46,4 +46,4 @@ Inside the banks, thirteen more, all CC0 1.0: from [ambientCG](https://ambientcg
 Sofas, chairs, plants, clocks, pictures, cameras and notebooks in the banks are models by [Poly Haven](https://polyhaven.com), CC0 1.0: `sofa_02`, `sofa_03`, `dining_chair_02`, `potted_plant_01`, `potted_plant_02`, `wall_clock`, `vintage_grandfather_clock_01`, `security_camera_01`, `binder_notebook`, `fancy_picture_frame_01`, `fancy_picture_frame_02`, `hanging_picture_frame_02`, `hanging_picture_frame_03`. Modified: fewer triangles, smaller pictures, panes of glass removed, packed into one file (`tools/city/README.md`). Desks, shelves, tables, doors, columns, rugs and lamps are built in code.
 
 ## Sounds
-None from outside: every sound is generated in code (`client/src/audio/synth.ts`) as a stand-in until recordings are chosen. Recordings added later get their source and licence listed here.
+None from outside: every sound is generated in code (`client/src/audio/synth/`) as a stand-in until recordings are chosen. Recordings added later get their source and licence listed here.

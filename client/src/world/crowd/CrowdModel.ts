@@ -610,6 +610,13 @@ export class CrowdModel {
     this.knock(w, vx, vz, DIVE_SECONDS + 0.4);
   }
 
+  /** How many people are within `radius` metres. */
+  count(at: { x: number; z: number }, radius: number): number {
+    let n = 0;
+    for (const w of this.walkers) if (Math.hypot(w.x - at.x, w.z - at.z) < radius) n++;
+    return n;
+  }
+
   /** The people within `radius` metres of the viewer. */
   *near(viewer: { x: number; z: number }, radius: number): IterableIterator<PedPose> {
     for (let id = 0; id < this.walkers.length; id++) {

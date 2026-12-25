@@ -1,4 +1,4 @@
-import { SOUND_NAMES, SYNTH_RATE, synthesise, type SoundName } from './synth';
+import { SOUND_NAMES, SYNTH_RATE, synthesise, variantsOf, type SoundName } from './synth';
 
 /** The part of an AudioContext a bank needs to turn samples into playable buffers. */
 export interface BufferFactory {
@@ -7,8 +7,8 @@ export interface BufferFactory {
 
 /**
  * Where sounds come from.
- * Pattern: Strategy — Why: the stand-in sounds are generated in code; real
- * recordings can replace them later as another bank (decoding files)
+ * Pattern: Strategy — Why: the sounds are generated in code; real
+ * recordings can take their place as another bank (decoding files)
  * without anything that plays sounds changing.
  */
 export interface SoundBank {
@@ -17,30 +17,34 @@ export interface SoundBank {
   variations(name: SoundName): number;
 }
 
-/** Every sound made in code (see synth.ts), rendered once into buffers. */
+/** Every sound made in code (see synth.ts), put into a buffer the first time it is played. */
 export class SynthSoundBank implements SoundBank {
-  private readonly buffers = new Map<SoundName, AudioBuffer[]>();
+  private readonly buffers = new Map<string, AudioBuffer>();
+  private readonly names: ReadonlySet<SoundName>;
 
-  constructor(factory: BufferFactory, names: readonly SoundName[] = SOUND_NAMES) {
-    for (const name of names) {
-      this.buffers.set(
-        name,
-        synthesise(name).map((pcm) => {
-          const buffer = factory.createBuffer(1, pcm.length, SYNTH_RATE);
-          buffer.getChannelData(0).set(pcm);
-          return buffer;
-        }),
-      );
-    }
+  constructor(
+    private readonly factory: BufferFactory,
+    names: readonly SoundName[] = SOUND_NAMES,
+  ) {
+    this.names = new Set(names);
   }
 
   get(name: SoundName, variation: number): AudioBuffer | undefined {
-    const list = this.buffers.get(name);
-    if (!list?.length) return undefined;
-    return list[((variation % list.length) + list.length) % list.length];
+    const count = this.variations(name);
+    if (!count) return undefined;
+    const which = ((variation % count) + count) % count;
+    const key = `${name}/${which}`;
+    let buffer = this.buffers.get(key);
+    if (!buffer) {
+      const pcm = synthesise(name)[which] as Float32Array;
+      buffer = this.factory.createBuffer(1, pcm.length, SYNTH_RATE);
+      buffer.getChannelData(0).set(pcm);
+      this.buffers.set(key, buffer);
+    }
+    return buffer;
   }
 
   variations(name: SoundName): number {
-    return this.buffers.get(name)?.length ?? 0;
+    return this.names.has(name) ? variantsOf(name) : 0;
   }
 }

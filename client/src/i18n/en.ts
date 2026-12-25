@@ -400,6 +400,7 @@ export const en = {
   'caption.thunder': 'Thunder',
   'caption.thunder-far': 'Thunder',
   'caption.shout': 'Somebody shouts',
+  'caption.whizz': 'A bullet passes close',
   'caption.cash': 'Cash',
   'caption.bank': 'Cash banked',
   'caption.engine': 'Car engine',

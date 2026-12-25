@@ -8,7 +8,8 @@ import {
   type Point,
 } from './AudioEngine';
 import { SynthSoundBank } from './SoundBank';
-import type { SoundName } from './synth';
+import type { Acoustics } from './acoustics';
+import { SYNTH_RATE, type SoundName } from './synth';
 
 /** Remembered mute choice (a per-browser convenience). */
 const MUTE_KEY = 'heist:muted';
@@ -27,9 +28,11 @@ export class GestureAudio implements AudioOut {
 
   constructor(
     private readonly settings: AudioSettings,
-    private readonly createContext: () => AudioContext = () => new AudioContext(),
+    private readonly createContext: () => AudioContext = () =>
+      new AudioContext({ sampleRate: SYNTH_RATE }),
     private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = safeStorage(),
     startMuted = false,
+    private readonly acoustics?: Acoustics,
   ) {
     this.mutedNow = startMuted || readMuted(storage);
   }
@@ -46,7 +49,12 @@ export class GestureAudio implements AudioOut {
       console.warn('no audio in this browser', error);
       return;
     }
-    this.engine = new AudioEngine(this.ctx, new SynthSoundBank(this.ctx), this.settings);
+    this.engine = new AudioEngine(
+      this.ctx,
+      new SynthSoundBank(this.ctx),
+      this.settings,
+      this.acoustics,
+    );
     this.engine.setMuted(this.mutedNow);
     for (const [channel, volume] of Object.entries(this.channels))
       this.engine.setChannelVolume(channel as Channel, volume);

@@ -6,13 +6,16 @@ import {
   type GameEvent,
   type GameMap,
   type VaultView,
-  type VehicleKind,
   type VehicleSettings,
-  VehicleFlag,
 } from '@heist/shared';
+import { Ambience } from './Ambience';
 import type { AudioOut, LoopHandle, Point } from './AudioEngine';
-import { FootstepTracker, surfaceAt } from './Footsteps';
+import { CarAudio, type HeardCar } from './CarAudio';
+import { FootstepTracker } from './Footsteps';
+import { Ground } from './Ground';
 import type { SoundName } from './synth';
+
+export type { HeardCar };
 
 /** Somebody else, as last drawn. */
 export interface HeardPlayer {
@@ -20,20 +23,6 @@ export interface HeardPlayer {
   readonly x: number;
   readonly y: number;
   readonly z: number;
-  readonly flags: number;
-}
-
-/** A car, as last known. */
-export interface HeardCar {
-  readonly id: number;
-  readonly kind: VehicleKind;
-  readonly x: number;
-  readonly z: number;
-  readonly speed: number;
-  readonly driver: number;
-  /** Sideways (m/s): sliding tyres howl. */
-  readonly slide: number;
-  /** {@link VehicleFlag} bits. */
   readonly flags: number;
 }
 
@@ -56,6 +45,10 @@ export interface HearingFrame {
   readonly cars: Iterable<HeardCar>;
   /** How hard it is raining, 0 to 1 (Phase 29.5). */
   readonly rain?: number;
+  /** How dark it is, 0 to 1. */
+  readonly night?: number;
+  /** How many people are near enough to be heard talking. */
+  readonly people?: number;
 }
 
 export interface GameAudioDeps {
@@ -71,30 +64,20 @@ export interface GameAudioDeps {
 }
 
 /** Your own footsteps, a little under everyone else's so they do not tire. */
-const OWN_STEP_VOLUME = 0.55;
-/** Engine pitch: idle playback rate, and how much higher at top speed. */
-const ENGINE_IDLE_RATE = 0.75;
-const ENGINE_RATE_SPAN = 1.6;
-/** Tyres howl when the car slides faster than this (m/s). */
-const SKID_FROM = 2.5;
-/** Heavier impacts (m/s lost) give a full-volume crash. */
-const CRASH_FULL = 12;
+const OWN_STEP_VOLUME = 0.7;
 /** The empty-gun click repeats no faster than this (s) while the trigger is held. */
 const DRY_FIRE_GAP = 0.3;
 /** Passers-by cry out at most this often (s), heard this far (m). */
 const SHOUT_GAP = 0.5;
 const SHOUT_RANGE = 45;
-/** A helicopter: how far it is heard (m), how loud near by, and its blades' beats a second. */
-const ROTOR_RANGE = 140;
-const ROTOR_REACH = 30;
-const ROTOR_BEATS = 9;
-/** Far-off sirens: how far away (m), how loud and how long (s). */
-const SIREN_DISTANCE = 140;
-const SIREN_REACH = 60;
-const SIREN_VOLUME = 0.6;
-const SIREN_SECONDS = 9;
 /** A gun is fired from about chest height. */
 const GUN_HEIGHT = 1.4;
+/** A bullet going by nearer than this (m) is heard; it flies this fast (m/s). */
+const WHIZZ_RANGE = 5;
+const BULLET_SPEED = 700;
+/** Empty cases ring on the ground after this long (s), heard this near (m). */
+const CASING_AFTER = 0.32;
+const CASING_RANGE = 14;
 /** A punch carries about as far as a loud footstep (m). */
 const PUNCH_RANGE = 25;
 
@@ -104,8 +87,6 @@ interface Alarm {
   ends: number;
 }
 
-/** Rain is a hiss, so it can be a lot louder than the wind for the same feel. */
-const RAIN_GAIN = 3;
 /** Stations on the car radio. */
 const RADIO_STATIONS = 3;
 
@@ -120,34 +101,67 @@ export class GameAudio {
   private time = 0;
   private readonly myFeet: FootstepTracker;
   private readonly feet = new Map<number, FootstepTracker>();
-  private readonly engines = new Map<number, LoopHandle>();
-  private readonly carLoops = new Map<'skid' | 'siren', LoopHandle>();
-  private readonly carSpeeds = new Map<number, number>();
+  private readonly ground: Ground;
+  private readonly cars: CarAudio;
+  private readonly ambience: Ambience;
   private readonly alarms = new Map<string, Alarm>();
   private vaultsSeen: Map<string, number> | undefined;
-  private wind: LoopHandle | undefined;
-  private rain: LoopHandle | undefined;
   private station = 0;
   private radio: { station: number; loop: LoopHandle | undefined } | undefined;
-  private siren: { loop: LoopHandle | undefined; ends: number } | undefined;
-  private nextSiren: number;
   private lastDryFire = -Infinity;
   private lastShout = -Infinity;
-  private rotorLoop: LoopHandle | undefined;
   private hp: number | undefined;
   private purse: { carried: number; banked: number } | undefined;
   private listenerAt: Point = { x: 0, y: 0, z: 0 };
+  private meAt: Point = { x: 0, y: 0, z: 0 };
   private readonly random: () => number;
 
   constructor(private readonly deps: GameAudioDeps) {
     this.random = deps.random ?? Math.random;
     this.myFeet = new FootstepTracker(deps.settings);
-    this.nextSiren = this.sirenGap();
+    this.ground = new Ground(deps.map);
+    this.cars = new CarAudio(deps.out, deps.settings, deps.vehicles);
+    this.ambience = new Ambience(deps.out, deps.settings, this.random);
   }
 
   /** Your own gun, heard at once (the server's echo of it is not played again). */
   localShot(weapon: string): void {
     this.deps.out.play(shotSound(weapon), { echo: true, rate: this.jitter(0.04) });
+    this.casing(this.meAt);
+  }
+
+  /** The empty case hits the ground; on grass and carpet nobody hears it. */
+  private casing(feet: Point): void {
+    if (this.distance(feet) > CASING_RANGE) return;
+    const on = this.ground.surfaceAt(feet.x, feet.y, feet.z);
+    if (on === 'grass' || on === 'carpet') return;
+    this.deps.out.play('casing', {
+      at: { x: feet.x, y: feet.y, z: feet.z },
+      range: CASING_RANGE,
+      volume: 0.8,
+      delay: CASING_AFTER * this.jitter(0.2),
+      rate: this.jitter(0.08),
+    });
+  }
+
+  /** A bullet that passes close by hisses at the point where it was nearest. */
+  private whizz(from: Point, to: Point): void {
+    const l = this.listenerAt;
+    const [dx, dy, dz] = [to.x - from.x, to.y - from.y, to.z - from.z];
+    const long = Math.hypot(dx, dy, dz);
+    if (long < WHIZZ_RANGE) return;
+    const t = ((l.x - from.x) * dx + (l.y - from.y) * dy + (l.z - from.z) * dz) / long ** 2;
+    // Fired past you, not beside you, and not stopped before it got here.
+    if (t * long < WHIZZ_RANGE || t > 1) return;
+    const at = { x: from.x + dx * t, y: from.y + dy * t, z: from.z + dz * t };
+    const d = this.distance(at);
+    if (d > WHIZZ_RANGE) return;
+    this.deps.out.play('whizz', {
+      at,
+      volume: 1 - (0.6 * d) / WHIZZ_RANGE,
+      delay: (t * long) / BULLET_SPEED,
+      rate: this.jitter(0.12),
+    });
   }
 
   /** Trigger pulled on an empty gun. */
@@ -220,6 +234,11 @@ export class GameAudio {
       echo: true,
       rate: this.jitter(0.04),
     });
+    this.casing(from);
+    this.whizz(
+      { x: from.x, y: from.y + GUN_HEIGHT, z: from.z },
+      { x: event.endX, y: event.endY, z: event.endZ },
+    );
   }
 
   /** Your own health from the server: losing some hurts. */
@@ -265,27 +284,26 @@ export class GameAudio {
   }
 
   update(frame: HearingFrame): void {
-    const { out, settings } = this.deps;
+    const { out } = this.deps;
     this.time += frame.dt;
-    this.listenerAt = frame.listener.at;
+    const ear = (this.listenerAt = frame.listener.at);
+    this.meAt = frame.me;
     out.setListener(frame.listener.at, frame.listener.forward, frame.listener.up);
-    const wind = (this.wind ??= out.loop('wind', { volume: settings.ambienceVolume }));
-    const wet = Math.max(0, Math.min(1, frame.rain ?? 0));
-    if (wet > 0.02) {
-      this.rain ??= out.loop('rain', { volume: 0 });
-      this.rain?.setVolume(settings.ambienceVolume * RAIN_GAIN * wet);
-      // A storm also blows harder.
-      wind?.setVolume(settings.ambienceVolume * (1 + wet));
-    } else if (this.rain) {
-      this.rain.stop();
-      this.rain = undefined;
-      wind?.setVolume(settings.ambienceVolume);
-    }
     this.radioSound(frame.me.driving && frame.me.alive);
     this.footsteps(frame);
-    this.carSounds(frame.cars);
+    this.cars.update(frame.cars, ear, frame.dt);
     this.alarmBells();
-    this.distantSirens();
+    this.ambience.update(
+      {
+        rain: Math.max(0, Math.min(1, frame.rain ?? 0)),
+        night: frame.night ?? 0,
+        country: this.ground.countryAt(ear.x, ear.z),
+        indoors: this.ground.floorAt(ear) !== undefined,
+        people: frame.people ?? 0,
+      },
+      ear,
+      frame.dt,
+    );
   }
 
   /** The next station on the car radio (0 is off, then 1…3 and round); the dial keeps its place between drives. */
@@ -330,7 +348,7 @@ export class GameAudio {
   }
 
   private step(at: Point, crouching: boolean, volume: number, range: number | undefined): void {
-    const surface = surfaceAt(this.deps.map, at.x, at.y, at.z);
+    const surface = this.ground.surfaceAt(at.x, at.y, at.z);
     this.deps.out.play(`step-${surface}`, {
       at,
       ...(range !== undefined ? { range } : {}),
@@ -339,108 +357,9 @@ export class GameAudio {
     });
   }
 
-  /** Running engines (the nearest few), and a crash when a car suddenly loses speed. */
-  private carSounds(cars: Iterable<HeardCar>): void {
-    const { out, settings, vehicles } = this.deps;
-    const running: { car: HeardCar; d: number }[] = [];
-    const known = new Set<number>();
-    let skidding: { car: HeardCar; d: number } | undefined;
-    let wailing: { car: HeardCar; d: number } | undefined;
-    for (const car of cars) {
-      known.add(car.id);
-      const at = { x: car.x, y: 0.6, z: car.z };
-      const d = this.distance(at);
-      if (Math.abs(car.slide) > SKID_FROM && d < (skidding?.d ?? settings.engineRange))
-        skidding = { car, d };
-      if (car.flags & VehicleFlag.Siren && d < (wailing?.d ?? settings.alarmRange))
-        wailing = { car, d };
-      const last = this.carSpeeds.get(car.id);
-      this.carSpeeds.set(car.id, car.speed);
-      const lost =
-        last === undefined
-          ? 0
-          : Math.sign(last) !== Math.sign(car.speed) && car.speed !== 0
-            ? Math.abs(last - car.speed)
-            : Math.abs(last) - Math.abs(car.speed);
-      if (lost >= settings.crashSpeedDrop && d <= settings.crashRange)
-        out.play('crash', {
-          at,
-          range: settings.crashRange,
-          reach: settings.crashReach,
-          volume: Math.min(1, lost / CRASH_FULL),
-        });
-      if ((car.driver !== 0 || car.speed !== 0) && d <= settings.engineRange)
-        running.push({ car, d });
-    }
-    for (const id of this.carSpeeds.keys()) if (!known.has(id)) this.carSpeeds.delete(id);
-    this.nearestLoop('skid', skidding?.car, settings.engineRange, settings.engineReach);
-    this.nearestLoop('siren', wailing?.car, settings.alarmRange, settings.alarmReach);
-    running.sort((a, b) => a.d - b.d);
-    const loud = new Set(running.slice(0, settings.maxEngines).map((r) => r.car.id));
-    for (const [id, loop] of this.engines)
-      if (!loud.has(id)) {
-        loop.stop();
-        this.engines.delete(id);
-      }
-    for (const { car } of running) {
-      if (!loud.has(car.id)) continue;
-      const at = { x: car.x, y: 0.6, z: car.z };
-      const pace = Math.min(1, Math.abs(car.speed) / vehicles.kinds[car.kind].maxSpeed);
-      let loop = this.engines.get(car.id);
-      if (!loop) {
-        loop = out.loop('engine', {
-          at,
-          range: settings.engineRange,
-          reach: settings.engineReach,
-          volume: 0.5,
-        });
-        if (!loop) continue;
-        this.engines.set(car.id, loop);
-      }
-      loop.move(at);
-      loop.setRate(ENGINE_IDLE_RATE + ENGINE_RATE_SPAN * pace);
-      loop.setVolume(0.5 + 0.5 * pace);
-    }
-  }
-
-  /** The nearest helicopter: an engine chopped up by its blades. */
+  /** The nearest helicopter, if one is in the air. */
   rotor(at: Point | undefined): void {
-    if (!at || this.distance(at) > ROTOR_RANGE) {
-      this.rotorLoop?.stop();
-      this.rotorLoop = undefined;
-      return;
-    }
-    const spot = { x: at.x, y: at.y, z: at.z };
-    this.rotorLoop ??= this.deps.out.loop('engine', {
-      at: spot,
-      range: ROTOR_RANGE,
-      reach: ROTOR_REACH,
-      volume: 0.5,
-    });
-    this.rotorLoop?.move(spot);
-    this.rotorLoop?.setRate(0.62);
-    this.rotorLoop?.setVolume(0.35 + 0.5 * Math.abs(Math.sin(this.time * Math.PI * ROTOR_BEATS)));
-  }
-
-  /** One loop of a kind at a time, on the nearest car making it. */
-  private nearestLoop(
-    name: 'skid' | 'siren',
-    car: HeardCar | undefined,
-    range: number,
-    reach: number,
-  ): void {
-    const playing = this.carLoops.get(name);
-    if (!car) {
-      playing?.stop();
-      this.carLoops.delete(name);
-      return;
-    }
-    const at = { x: car.x, y: 0.6, z: car.z };
-    if (playing) playing.move(at);
-    else {
-      const loop = this.deps.out.loop(name, { at, range, reach, volume: 0.6 });
-      if (loop) this.carLoops.set(name, loop);
-    }
+    this.cars.rotor(at, this.listenerAt);
   }
 
   /** Where a vault's door is heard from: its console, at head height. */
@@ -482,33 +401,6 @@ export class GameAudio {
   /** Panners never fall fully silent; out of range the bell is turned right down. */
   private alarmVolume(at: Point): number {
     return this.distance(at) <= this.deps.settings.alarmRange ? 1 : 0;
-  }
-
-  /** Now and then a siren somewhere far off in the city, passing by. */
-  private distantSirens(): void {
-    if (this.siren && this.time >= this.siren.ends) {
-      this.siren.loop?.stop();
-      this.siren = undefined;
-    }
-    if (this.time < this.nextSiren) return;
-    this.nextSiren = this.time + this.sirenGap();
-    const angle = this.random() * Math.PI * 2;
-    const l = this.listenerAt;
-    const at = {
-      x: l.x + Math.cos(angle) * SIREN_DISTANCE,
-      y: 2,
-      z: l.z + Math.sin(angle) * SIREN_DISTANCE,
-    };
-    this.siren?.loop?.stop();
-    this.siren = {
-      loop: this.deps.out.loop('siren', { at, reach: SIREN_REACH, volume: SIREN_VOLUME }),
-      ends: this.time + SIREN_SECONDS,
-    };
-  }
-
-  private sirenGap(): number {
-    const { sirenMinSeconds: min, sirenMaxSeconds: max } = this.deps.settings;
-    return min + this.random() * Math.max(0, max - min);
   }
 
   private distance(at: Point): number {

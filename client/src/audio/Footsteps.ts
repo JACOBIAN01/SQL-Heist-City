@@ -1,17 +1,7 @@
-import {
-  colliderGridFor,
-  strideAt,
-  type Aabb,
-  type AudioSettings,
-  type GameMap,
-  type MapBox,
-} from '@heist/shared';
-import type { StepSurface } from './synth';
+import { strideAt, type AudioSettings } from '@heist/shared';
 
 /** Moving further than this (m) between two looks is a teleport (respawn, lift), not walking. */
 const TELEPORT = 3;
-/** How close (m) the feet must be to a box's top to be standing on it. */
-const ON_TOP = 0.08;
 
 /**
  * Paces one body's footsteps: one step every stride of ground covered, the
@@ -56,29 +46,4 @@ export class FootstepTracker {
     this.travelled -= stride;
     return true;
   }
-}
-
-const near: Aabb[] = [];
-
-/** What a body standing at (x, y, z) has under its feet. */
-export function surfaceAt(map: GameMap, x: number, y: number, z: number): StepSurface {
-  if (y < ON_TOP) return 'concrete';
-  const n = colliderGridFor(map).query(x, z, x, z, near);
-  for (let i = 0; i < n; i++) {
-    const b = near[i] as MapBox;
-    if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
-    if (Math.abs(b.maxY - y) > ON_TOP) continue;
-    switch (b.kind) {
-      case 'crate':
-      case 'cover':
-        return 'metal';
-      case 'interior':
-      case 'step':
-      case 'building':
-        return 'tile';
-      default:
-        return 'concrete';
-    }
-  }
-  return 'concrete';
 }

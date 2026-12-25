@@ -17,6 +17,7 @@ export const CAPTION_TEXT: Readonly<Partial<Record<SoundName, string>>> = {
   thunder: 'Thunder',
   'thunder-far': 'Thunder',
   shout: 'Somebody shouts',
+  whizz: 'A bullet passes close',
   cash: 'Cash',
   bank: 'Cash banked',
   engine: 'Car engine',

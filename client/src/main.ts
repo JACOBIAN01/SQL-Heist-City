@@ -25,6 +25,7 @@ import {
   type KillEvent,
 } from '@heist/shared';
 import { GameAudio, type HeardCar } from './audio/GameAudio';
+import { CityAcoustics } from './audio/acoustics';
 import { GestureAudio } from './audio/GestureAudio';
 import { CaptionedAudio } from './audio/CaptionedAudio';
 import { CaptionView } from './ui/hud/CaptionView';
@@ -829,11 +830,16 @@ const hitboxes = params.has('debug')
   ? new HitboxDebug(scene, DEFAULT_COMBAT_SETTINGS, DEFAULT_MOVEMENT_SETTINGS)
   : undefined;
 const playerName = params.get('name') ?? 'Player';
-// Sound: silent until the first click or key press (browsers insist), then made in code. ?mute starts muted.
-const sound = new GestureAudio(DEFAULT_AUDIO_SETTINGS, undefined, undefined, params.has('mute'));
-prepareSounds((work) =>
-  'requestIdleCallback' in window ? requestIdleCallback(work) : setTimeout(work, 50),
+// Sound: made in code on a thread of its own; silent until the first click or key press (browsers
+// insist). ?mute starts muted.
+const sound = new GestureAudio(
+  DEFAULT_AUDIO_SETTINGS,
+  undefined,
+  undefined,
+  params.has('mute'),
+  new CityAcoustics(MAP),
 );
+prepareSounds(new Worker(new URL('./audio/soundWorker.ts', import.meta.url), { type: 'module' }));
 for (const gesture of ['pointerdown', 'keydown'] as const)
   window.addEventListener(gesture, () => sound.start());
 const hud0 = new CaptionView(document.body, undefined, undefined, undefined, i18n.t);
@@ -1518,6 +1524,8 @@ document.body.appendChild(overlay);
 const earForward = new Vector3();
 const earUp = new Vector3();
 /** Cars as audio hears them: the one you drive where your prediction has it, the rest as last sent. */
+/** People this near (m) are heard talking. */
+const EARSHOT = 24;
 function* heardCars(): Iterable<HeardCar> {
   for (const car of vehicles.states()) {
     if (car.id === myCar.carId && myCar.state) {
@@ -1715,6 +1723,8 @@ renderer.setAnimationLoop((now) => {
   });
   audio.update({
     rain: weather.rain,
+    night: lighting.state.night,
+    people: streetLife?.crowd.count(camera.position, EARSHOT) ?? 0,
     dt: frameMs / 1000,
     listener: { at: camera.position, forward: earForward, up: earUp },
     me: {
