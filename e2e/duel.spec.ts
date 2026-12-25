@@ -11,7 +11,8 @@ const contexts: BrowserContext[] = [];
 test.afterEach(() => Promise.all(contexts.splice(0).map((c) => c.close())));
 
 async function student(browser: Browser, name: string, code: string): Promise<Page> {
-  const context = await browser.newContext();
+  // A small window: fewer pixels for the processor to draw, twice over.
+  const context = await browser.newContext({ viewport: { width: 800, height: 450 } });
   contexts.push(context);
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] pageerror`, e.message));
@@ -86,12 +87,14 @@ test('SQL Quick Draw: two students face the same question and the first correct 
   // Ana answers first.
   await panel(ana).locator('.cm-content').click();
   await ana.keyboard.type('SELECT first_name, last_name FROM employees;');
-  await panel(ana)
-    .getByRole('button', { name: /Submit/ })
-    .click();
-
-  await expect(ana.locator('[data-role="duel"]')).toContainText('You were faster!');
-  await expect(ben.locator('[data-role="duel"]')).toContainText('Ana Duel was faster.');
+  // Watched on both pages at once: the words make way for the next draw after a moment.
+  await Promise.all([
+    expect(ana.locator('[data-role="duel"]')).toContainText('You were faster!'),
+    expect(ben.locator('[data-role="duel"]')).toContainText('Ana Duel was faster.'),
+    panel(ana)
+      .getByRole('button', { name: /Submit/ })
+      .click(),
+  ]);
   // Ben's question is taken away: the draw is over.
   await expect(panel(ben)).toBeHidden();
   // The next draw opens by itself, with the score kept.
