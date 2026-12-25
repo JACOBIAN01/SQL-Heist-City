@@ -1,4 +1,5 @@
 import { Quaternion, Vector3, type Object3D } from 'three';
+import { turnBone } from './turnBone';
 
 /** An arm never locks quite straight. */
 const LONGEST = 0.995;
@@ -81,7 +82,7 @@ export class ArmReach {
     // …then the shoulder swings the whole arm onto it.
     from.setFromMatrixPosition(this.hand.matrixWorld).sub(a).normalize();
     this.turn.setFromUnitVectors(from, goal.normalize());
-    this.turnBy(this.upper, this.turn);
+    turnBone(this.upper, this.turn);
 
     this.lower.getWorldQuaternion(this.parent).invert();
     this.hand.quaternion.copy(this.handTurn).premultiply(this.parent);
@@ -89,14 +90,6 @@ export class ArmReach {
   }
 
   private rotate(bone: Object3D, axis: Vector3, angle: number): void {
-    this.turnBy(bone, this.turn.setFromAxisAngle(axis, angle));
-  }
-
-  /** Turns a bone by a turn given in world space. */
-  private turnBy(bone: Object3D, turn: Quaternion): void {
-    if (bone.parent) bone.parent.getWorldQuaternion(this.parent);
-    else this.parent.identity();
-    bone.quaternion.premultiply(this.parent).premultiply(turn).premultiply(this.parent.invert());
-    bone.updateWorldMatrix(false, true);
+    turnBone(bone, this.turn.setFromAxisAngle(axis, angle));
   }
 }

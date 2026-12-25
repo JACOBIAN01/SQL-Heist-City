@@ -137,6 +137,21 @@ if (pose === 'ride') {
     rig.ride?.(params.has('behind') ? ON_THE_DRIVER : ON_THE_BAR);
   }
 }
+if (pose === 'step') {
+  // One foot on a kerb, one in the gutter; each looks another way.
+  rigs.forEach((rig, i) => {
+    const { x } = rig.object.position;
+    const kerb = new Mesh(
+      new BoxGeometry(0.6, 0.15, 1.3),
+      new MeshBasicMaterial({ color: 0x8a8a86 }),
+    );
+    kerb.position.set(x - 0.3, 0.075, 0);
+    scene.add(kerb);
+    rig.object.position.y = 0.15;
+    rig.standOn?.({ floorAt: (at) => (at < x ? 0.15 : 0) });
+    rig.setGaze?.((i - 3) * 0.4);
+  });
+}
 /** Each falls another way: shot from in front, behind and the side, in the head, on the run, by a car. */
 const SHOVES = [
   ['chest', 0, 4.2, 0],

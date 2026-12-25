@@ -241,6 +241,7 @@ export class RemotePlayers {
       remote.model.reload?.(alive && (pose.flags & Flag.Reloading) !== 0);
       remote.model.phone?.(alive && (pose.flags & Flag.Phone) !== 0);
       remote.model.setAimPitch(pose.pitch);
+      remote.model.setGaze?.(pose.yaw - remote.model.object.rotation.y);
       if (viewer) {
         const d = Math.hypot(pose.x - viewer.x, pose.z - viewer.z);
         const far = d > (remote.far ? FAR_EXIT : FAR_ENTER);

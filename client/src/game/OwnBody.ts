@@ -172,6 +172,7 @@ export class OwnBody {
       );
     rig.object.rotation.y = (seat?.yaw ?? this.facing.yaw) + this.extraTurn;
     rig.setAimPitch(frame.pitch);
+    rig.setGaze?.(frame.yaw - rig.object.rotation.y);
     const speed = Math.hypot(body.vx, body.vz);
     rig.update(
       {

@@ -26,6 +26,8 @@ import {
 } from './animation';
 import { armClip, splitClip } from './aimLayers';
 import { ArmReach } from './ArmReach';
+import { FootPlant, type Floor } from './FootPlant';
+import { Gaze } from './Gaze';
 import type { Blow } from './ragdoll/Blows';
 import type { RagdollWorld } from './ragdoll/Ragdoll';
 import { canFall, RagdollPose } from './ragdoll/RagdollPose';
@@ -172,6 +174,8 @@ export class GltfCharacter implements CharacterRig {
     if (upper && lower && hand && clips.has(LONG_GUN_AIM))
       this.support = new ArmReach(upper, lower, hand);
     if (clips.has(SEATED)) this.holding = RidingReach.of(this.bones);
+    this.feet = FootPlant.of(this.bones);
+    this.gaze = Gaze.of(this.bones);
 
     this.dressed = DressedLook.of(model);
     const own = new Map<Material, Material>();
@@ -206,6 +210,11 @@ export class GltfCharacter implements CharacterRig {
   private grip: Grip | undefined;
   /** Hands on the handlebar; like `support`, only where a clip sits the body down on the seat. */
   private readonly holding: RidingReach | undefined;
+  private readonly feet: FootPlant | undefined;
+  private floor: Floor | undefined;
+  private readonly gaze: Gaze | undefined;
+  private lookYaw = 0;
+  private lookPitch = 0;
   private texting = false;
   private phoneModel: Object3D | undefined;
   /** The left hand on a long gun; only for characters whose arms are posed for one. */
@@ -259,6 +268,15 @@ export class GltfCharacter implements CharacterRig {
 
   setAimPitch(pitch: number): void {
     this.gun.setPitch(pitch);
+    this.lookPitch = pitch;
+  }
+
+  setGaze(yaw: number): void {
+    this.lookYaw = yaw;
+  }
+
+  standOn(floor: Floor): void {
+    this.floor = floor;
   }
 
   /** Swaps to the light body (~1.5k triangles instead of ~5k) far away; no-op for files without one. */
@@ -477,6 +495,8 @@ export class GltfCharacter implements CharacterRig {
     if (this.twisted) this.bones.get('spine_01')?.quaternion.copy(this.spineRest);
     this.twisted = false;
     this.support?.undo();
+    this.gaze?.undo();
+    this.feet?.undo();
     this.mixer.update(dtSeconds);
   }
 
@@ -546,6 +566,14 @@ export class GltfCharacter implements CharacterRig {
     this.animate(dtSeconds);
     this.turnLegs(legs.turn, motion.lean ?? 0, dtSeconds);
     if (this.grip) this.holding?.apply(this.object, this.grip, this.held ? this.gun.blend : 0);
+    // From afar nobody sees where feet and eyes are.
+    if (this.far || this.riding || !this.floor) this.feet?.reset();
+    else this.feet?.apply(this.object, this.floor, motion.onGround, motion.speed, dtSeconds);
+    if (!this.far) {
+      // Down the sights the head is already behind the gun.
+      const share = this.texting ? 0 : this.aiming && !this.riding ? 0.35 : 1;
+      this.gaze?.apply(this.object, this.lookYaw, this.lookPitch, share, dtSeconds);
+    }
     this.poseGun();
   }
 

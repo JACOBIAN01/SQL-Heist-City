@@ -457,7 +457,7 @@ const thresholds = thresholdsFor(
 const players = await loadCharacters(params.get('people') === 'plain');
 /** Guards and officers in uniform, once downloaded. */
 let law: LawBodies | undefined;
-const createRig: CharacterFactory = players
+const buildRig: CharacterFactory = players
   ? inUniform(gltfCharacterFactory(players, thresholds), () => law, players.clips, thresholds)
   : (seed) =>
       new CharacterModel(
@@ -468,6 +468,13 @@ const createRig: CharacterFactory = players
         },
         thresholds,
       );
+/** The boxes of the city, as falling bodies and feet meet them. */
+const underfoot = new MapObstacles(() => MAP);
+const createRig: CharacterFactory = (seed, wish) => {
+  const rig = buildRig(seed, wish);
+  rig.standOn?.(underfoot);
+  return rig;
+};
 const remotes = new RemotePlayers(scene, createRig);
 // Cars: the server owns them; this draws them, and predicts the one you drive.
 const liveWorld = new LiveWorld();

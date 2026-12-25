@@ -1,6 +1,7 @@
 import type { Object3D, Vector3 } from 'three';
 import type { LookView, Person, Uniform } from '@heist/shared';
 import type { AnimationName, MotionState } from './animation';
+import type { Floor } from './FootPlant';
 import type { Blow } from './ragdoll/Blows';
 import type { RagdollWorld } from './ragdoll/Ragdoll';
 import type { Grip } from './RidingReach';
@@ -25,6 +26,10 @@ export interface CharacterRig {
   setCarrying(carrying: boolean): void;
   /** Where the player aims up or down (radians, positive up), so a drawn gun points there. */
   setAimPitch(pitch: number): void;
+  /** Which way they look, away from where the body faces (rad, positive left): the head follows. */
+  setGaze?(yaw: number): void;
+  /** The ground their feet are to stand on; without one it is flat. */
+  standOn?(floor: Floor): void;
   /** Far from the camera: draw the light version of the body, if the rig has one. */
   setFar(far: boolean): void;
   /** Wears an earned cosmetic look (shirt colour, mask); an empty look takes everything off (Phase 26.3). */

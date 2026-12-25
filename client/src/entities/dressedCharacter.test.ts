@@ -117,6 +117,68 @@ describe.each(PEOPLE)('the crew: %s', (who) => {
     expect(meshes.every((m) => m.primitives.length === 1)).toBe(true);
   });
 
+  it('puts one foot on a kerb and the other in the gutter, and bends the knee for it', () => {
+    const flat = person();
+    settle(flat);
+    const c = person();
+    // The kerb runs along under the left foot (−x, facing −z); the body stands on it.
+    c.standOn({ floorAt: (x) => (x < 0 ? 0.15 : 0) });
+    c.object.position.y = 0.15;
+    settle(c);
+    expect(at(c, 'foot_l').y).toBeCloseTo(at(flat, 'foot_l').y + 0.15, 2);
+    expect(at(c, 'foot_r').y).toBeCloseTo(at(flat, 'foot_r').y, 2);
+    expect(at(c, 'pelvis').y).toBeCloseTo(at(flat, 'pelvis').y, 1);
+  });
+
+  it('climbs a step instead of jumping onto it, and takes a wall for no step at all', () => {
+    const c = person();
+    let step = 0;
+    c.standOn({ floorAt: () => step });
+    settle(c);
+    const before = at(c, 'pelvis').y;
+    step = c.object.position.y = 0.3;
+    c.update(still, 1 / 60);
+    expect(at(c, 'pelvis').y - before).toBeLessThan(0.06);
+    settle(c);
+    expect(at(c, 'pelvis').y - before).toBeCloseTo(0.3, 2);
+    step = 2;
+    settle(c);
+    expect(at(c, 'pelvis').y - before).toBeCloseTo(0.3, 2);
+  });
+
+  it('lies the feet along a slope', () => {
+    const c = person();
+    c.standOn({ floorAt: (_x, _y, z) => -z * 0.3 });
+    settle(c);
+    const flat = person();
+    settle(flat);
+    const rise = (who: GltfCharacter) => at(who, 'ball_l').y - at(who, 'foot_l').y;
+    expect(rise(c) - rise(flat)).toBeGreaterThan(0.02);
+  });
+
+  it('turns the head to where they look, but not right round, and not the body', () => {
+    const c = person();
+    settle(c);
+    const facing = () => {
+      c.object.updateMatrixWorld(true);
+      const head = c.object.getObjectByName('Head') as Object3D;
+      const ahead = new Vector3(0, 0, 1).transformDirection(head.matrixWorld);
+      return Math.atan2(-ahead.x, -ahead.z);
+    };
+    const rest = facing();
+    const chest = at(c, 'hand_l');
+    c.setGaze(0.8);
+    settle(c);
+    expect(facing() - rest).toBeCloseTo(0.8, 1);
+    expect(at(c, 'hand_l').distanceTo(chest)).toBeLessThan(0.05);
+    c.setGaze(-1.6);
+    settle(c);
+    expect(facing() - rest).toBeCloseTo(-1.15, 1);
+    c.setGaze(Math.PI);
+    settle(c);
+    expect(facing() - rest).toBeCloseTo(0, 1);
+  });
+
   it('stands on the ground, upright, whichever set the clip is from', () => {
     const c = person();
     settle(c);
