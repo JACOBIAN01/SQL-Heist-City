@@ -38,7 +38,7 @@ src/
 
 ## Rendering approach ("real-life look, light cost")
 - Art direction: stylised-realistic, muted palette, strong lighting, haze for depth.
-- City from the Quaternius kit (`city-kit.md`): kit pieces merged per chunk per material (2 materials: opaque texture array chosen per vertex, and decals; `world/city/CityKit.ts`, preview page `kit.html`), fake-interior windows on non-bank buildings, chunks as impostors until their detail is built. Gameplay never reads art meshes: the layout's boxes do.
+- City built in code from photographed surfaces (`world/city/building/`), one material and one draw call per block, blocks as stand-ins until their detail is built; preview page `kit.html`. Gameplay never reads art meshes: the layout's boxes do.
 - One sun with shadows to 320 m; the shade is lit by the sky's own colours, rooms by their lamps (Phase 54).
 - Sky gradient + sun disc; day/night by lerping light, haze, emissive windows/streetlights.
 - Post (Phases 53–54): temporal upscaling, bloom, light between near things with contact shadows, reflections and sun rays, worked out at a third of the scene's width and height.
@@ -102,13 +102,13 @@ Unit (Vitest): codec, interpolation, prediction. UI: Playwright smoke for pop-up
 - **World:** loot bags bob in the world, players carrying cash wear a bag on their back (snapshot flag), vault doors are separate meshes hidden when the vault opens, glowing pads mark lifts, consoles and safehouses.
 
 ## City art (Phase 8.3)
-The generated city (`map.city`, see backend.md "The city") is drawn from kit pieces, client side only. Collisions never depend on it.
-1. **Plan:** `planCity(layout, BANK_LAYOUTS)` → one `ChunkPlan` per block. A plan is pure data: kit placements (piece, position, quarter turn, chosen window interior), horizontal `GroundQuad`s and vertical `WallQuad`s. It is seeded from the city seed, so every client draws the same facades. A chunk owns its block plus the streets to its north and west; the last row and column also own the outer ring.
+The generated city (`map.city`, see backend.md "The city") is drawn client side only. Collisions never depend on it.
+1. **Plan:** `planCity(layout, BANK_LAYOUTS)` → one `ChunkPlan` per block. A plan is pure data: horizontal `GroundQuad`s and vertical `WallQuad`s. It is seeded from the city seed, so every client draws the same facades. A chunk owns its block plus the streets to its north and west; the last row and column also own the outer ring.
    - **Ground:** asphalt (the chunk minus the block), sidewalk tops at kerb height with kerb faces on both edges, paving in alleys and lots, and marble on plazas and safehouses. All of it uses world-space UVs, so the tiling has no seams.
-   - **Road markings:** double-yellow centre lines and a wide crosswalk at both ends of every street segment.
-   - **Props:** planters on plazas.
+   - **Road markings:** see Streets.
+   - **Plazas:** trees, benches and planters are street props (`planStreet`, see Streets).
 2. **Houses (Phase 58):** a plan holds a `HousePlan` for every building: its plot, how many storeys are drawn, its style, which sides look onto a street, where shops stand and what a neighbour hides. See "Buildings" below.
-3. **Merge:** `buildBlockGeometry` writes ground, kerbs and houses of a chunk into one geometry, `buildPieces` the few kit pieces left (planters, road markings). `createCityArt` puts each chunk in a group named `chunk-ix-iz` whose `userData.bounds` holds the ground it covers.
+3. **Merge:** `buildBlockGeometry` writes ground, kerbs and houses of a chunk into one geometry. `createCityArt` puts each chunk in a group named `chunk-ix-iz` whose `userData.bounds` holds the ground it covers.
 
 The game starts with plain boxes and swaps in the city when its surfaces have arrived (`hideKitCovered` hides `shell`/`kerb` boxes and the plain ground). If they fail to load, the boxes stay. Preview: `kit.html?city` (whole city) or `kit.html?block=0,0` (one block; Bank 1 is in block 0,0 of the default seed).
 
@@ -136,6 +136,15 @@ A trap in the shader: three.js works a value out where it is first used. If that
 - **Shops** (`ShopFronts.ts`, `shopGoods.ts`): the room behind the glass has walls to match the sign: books, clothes on rails, a counter with a menu, machines, tools on hooks, heaps of fruit, pictures.
 - **Names and signs** are cells of one sheet (`signSheet.ts`); each post carries the cell it shows.
 
+## Nature and coast (Phase 60)
+`world/nature/` grows what is green, `world/outskirts/` has the land and the sea.
+- **Wind (`render/wind.ts`):** one wind for everything. `blow` runs once a frame; `swayAt(place, far, tremble)` says how much something there leans: gusts travel over the land, a storm blows harder, and with less motion it is still.
+- **Trees (`growTree.ts`, `leafSheet.ts`, `treeMaterial.ts`):** plane, maple, pine, palm and bush, grown from a fixed seed: trunk, limbs, twigs, and cards with a handful of leaves each. The leaves are drawn in code. Each kind has three shapes (up to 38 m, up to 120 m, beyond), and each tree its own height, turn and green. They are street props, so a car still knocks them over. A corner carries how far the wind bends it and how much it trembles.
+- **Land (`landMaterial.ts`):** photographs instead of plain colours, in the same texture arrays as the city: turf, bare earth in patches, rock where it is steep, sand, asphalt, paving. Which one a corner has is in `aGround`. Until the photographs arrive the land has its plain colours.
+- **Grass (`Grass.ts`):** 52,000 tufts of five blades in a square of 50 m that goes with the camera; the graphics chip places them. A small map says how high the land is and where grass grows. It is not drawn in the city.
+- **Sea (`sea.ts`, `shore.ts`):** a net, fine near the beach, that really rises and falls: waves crowd together as it gets shallow, steepen, and break into foam. `shore.ts` holds the clock of the waves for both sides: how far each runs up the sand, the foam it leaves, and how wet the sand stays. A storm makes the waves higher.
+- Only to look at: nobody is slowed by grass or carried by a wave, and the server knows none of it.
+
 ## Streaming and LOD (Phase 8.4)
 `CityStreamer` (`CityRenderer.ts`, Proxy) draws only what the camera needs:
 - **Detail range:** 110 m in full detail; `primeRange` (90 m) is what must be ready before the first frame.
@@ -145,7 +154,7 @@ A trap in the shader: three.js works a value out where it is first used. If that
 
 A city without country round it (`outskirts: 0`) gets a ring of houses 20 m deep just outside its wall, facing in (`planCityEdge`), and the wall boxes are hidden.
 
-**Round the city (Phase 47, `world/outskirts/`):** `terrain.ts` makes the land as four meshes with vertex colours, its heights from the same `hillAt` the ground is driven on and its grid lined up with the road edges, so roads are part of it and nothing overlaps. `sea.ts` is one plane whose shine moves. `FarShore.ts` is another city across the water with a suspension bridge, boxes with painted windows in one draw call (58.7). `shapes.ts` has the pier, ramps, lane lines, fence and parasols; `planCountry.ts` places trees, lamps and benches, which are street props like those in the city. About a dozen draw calls and under 80,000 triangles in all. Measured live at 60 fps (a 2020+ Mac): 80–180 draw calls, 100,000–280,000 triangles.
+**Round the city (Phase 47, `world/outskirts/`):** `terrain.ts` makes the land as four meshes, its heights from the same `hillAt` the ground is driven on and its grid lined up with the road edges, so roads are part of it and nothing overlaps. `FarShore.ts` is another city across the water with a suspension bridge, boxes with painted windows in one draw call (58.7). `shapes.ts` has the pier, ramps, lane lines, fence and parasols; `planCountry.ts` places trees, lamps and benches, which are street props like those in the city. About a dozen draw calls and under 130,000 triangles, the grass not counted. How land, grass and sea look: "Nature and coast".
 
 **Dressed crew (Phase 48):** players are six people in real clothes from Rocketbox (5,000–5,700 triangles, 1,500 far away, 2–3 draw calls; 3.2 MB for all six and their clips). The plain figures they replaced (0.8 MB) are not downloaded unless these fail. Players choose their person in the wardrobe (`person` in their look; `RemotePlayers.setLooks` and `beMyself` change the body); for those who have not, the player number picks one, and your own body becomes that person on joining (`OwnBody.become`), so you look to yourself as you look to others. They are on the same skeleton, so `GltfCharacter` drives them unchanged; clips their file has (idle, walk, jog, sprint, rifle arms, a seat) replace ours by name, the rest are ours. `ArmReach` (two-bone inverse kinematics) keeps the left hand on a long gun. On a motorbike `RidingReach` slides them up the seat, bends the back until both arms reach what the seat's `Grip` names (the handlebar, or the driver's waist) and keeps the head up; the right hand leaves it for the gun. `DressedLook` shows what they have earned: the top is dyed where the cloth resembles the garment's own colour (`garment` in the body material, written by the build tool), and bandana, balaclava and party mask are drawn in the head's shader, measured from the tip of the nose, so they fit anybody and cost no draw call (a visor and the red nose are small meshes on the head bone). A material is copied only for who wears something. `dressRehearsal` draws every person and mask once in the first frame, behind the loading screen: without it the first mask anybody put on froze the game for 0.45 s. Passers-by and drivers are four others (`STREET`, 1,500 triangles and two colour textures, 0.8 MB for all four), so nobody in the street looks like a player. `PedestrianPaint` is the part of the crowd's shader that differs. `PaintedBody` colours by region; `RealClothes` reads their head and body textures (one draw call per body, four for the crowd) and dyes top and trousers per passer-by, the top in the colour of their far-away figure. Whole pieces of cloth are dyed (`dressedRegion` in `bakePedestrian`), never skin, hands or shoes. Bank guards, officers and SWAT (`dressed/law/`, 1.5 MB) are fetched when play has started (`callInTheLaw`), so the first load does not grow; `npm run size` counts them apart. The server says who wears what (`uniform` in the join event, never the name). `inUniform` gives the body; whoever is already standing there is changed on the spot (`RemotePlayers.redress`), and until then, or if the files fail, they look like anybody. `CrowdRenderer.setOfficer` puts an officer at the wheel of patrol cars. Drivers use the recorded seat (`SEAT`), lowered to fit under the roof, legs folded up to the car floor.
 
@@ -165,7 +174,7 @@ Preview: `kit.html?city&lod` shows the city as streamed from its centre, with no
   Nights keep at least 0.5 ambient so they stay playable.
 - **Applying it:** `Lighting.apply(state)` sets the sun, the sky's colours and the haze (see The light).
 - **The dome:** `SkyDome` draws a gradient around the camera with a sun disc and halo by day, and a moon and stars by night. It is one draw call, and ignores the haze.
-- **Lit windows:** at night the fake-interior window layers of the lit offices glow. The kit shader adds `uNightGlow` × texture as emission for the layers in `uLitLayers`; the dark-office layer stays dark.
+- **Lit windows:** at night the rooms behind the glass shine; how many are awake goes by the hour (`roomsAwake`).
 - **Cost:** the game re-applies the sky only when the hour has moved by 0.005 h (about 10 s of a 30-minute day).
 
 `?at=x,z[,y[,yaw]]` starts the player at a spot (offline, with `?server=1`; a live server puts you back) to look at a place.
