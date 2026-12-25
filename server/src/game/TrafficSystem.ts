@@ -7,6 +7,7 @@ import {
   roadLines,
   safeSpeed,
   signalAt,
+  STOP_LINE,
   turnLeft,
   turnRight,
   wrap,
@@ -23,8 +24,8 @@ import type { Vehicle, VehicleFleet } from './VehicleFleet';
 
 /** What the city itself drives. */
 const TRAFFIC_KINDS = ['sedan', 'sports', 'suv'] as const;
-/** How far ahead of the car's front the junction's stop line is, and how close it dares to stop to one. */
-const STOP_MARGIN = 1.5;
+/** Where a car gives way to the highway, before the junction (m). At a light it is {@link STOP_LINE}. */
+const GIVE_WAY = 1.5;
 /** Cars and people within this many metres ahead are in the way; people also this far to the side. */
 const LOOK_AHEAD = 16;
 const LANE_HALF_WIDTH = 2.2;
@@ -266,7 +267,7 @@ export class TrafficSystem {
       const crossesHighway = this.isHighway(!d.lane.vertical, index);
       const crossHalf =
         crossesHighway && this.highway ? this.highway.half : this.city.settings.streetWidth / 2;
-      const gap = toCentre - crossHalf - half - STOP_MARGIN;
+      const gap = toCentre - crossHalf - half - (crossesHighway ? GIVE_WAY : STOP_LINE.stop);
       const i = d.lane.vertical ? d.lane.line : index;
       const j = d.lane.vertical ? index : d.lane.line;
       const key = `${i},${j}`;
@@ -432,7 +433,7 @@ export class TrafficSystem {
       const inside = Math.abs(along) <= box;
       if (inside && Math.abs(facing) < 0.8) return false; // turning or crossing
       // Two that both turn left pass in front of each other; one stuck in a queue is not coming.
-      const coming = Math.abs(car.state.speed) > 1 || along < box + 6;
+      const coming = Math.abs(car.state.speed) > 1 || along < box + 4.5 + STOP_LINE.stop;
       if (d.turn === 'left' && turn !== 'left' && along > 0 && facing < -0.8 && coming)
         return false;
     }

@@ -340,7 +340,7 @@ A wide card, one at a time, for the few things worth it: the getaway, the cash c
 
 Every street runs on past the last block to a four-lane highway ring. South of it lie a promenade, a beach with a pier, and the sea; on the other sides hills rise to about 14 m, with a fence at the edge of the world. Cars and people climb them; a car that leaves the ground flies, and leans as it lands. `city.outskirts` sets how far the world goes on (134 m by default; 0 gives the old walled city, and a map can ask for it as `city~outskirts=0`).
 
-Traffic drives the highway at 15 m/s without stopping; whoever comes from a street waits for a gap. Cars that nobody is near join the road again in the haze where players are, so a few dozen keep every street busy. Police cars come from the highway too.
+Traffic lights stand at every junction inside the ring and show what the self-driving cars obey; they wait behind the stop line, so the crossing stays free. Traffic drives the highway at 15 m/s without stopping; whoever comes from a street waits for a gap. Cars that nobody is near join the road again in the haze where players are, so a few dozen keep every street busy. Police cars come from the highway too.
 
 **Jumps (47.3):** eight wooden ramps stand about, marked on both maps. Landing one at the wheel, straight and in one piece, at least 8 m on, pays $400 once a round per ramp, and $2,500 more for the last of the eight (`heist.stunts`). At full speed a sedan flies about 35 m.
 

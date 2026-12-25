@@ -400,9 +400,9 @@ function streetSpawns(lines: readonly number[]): SpawnPoint[] {
 }
 
 /** Car centres sit this far from the street's centre line: against the kerb, clear of the lane spawns. */
-const PARKING_OFFSET = 4.8;
+export const PARKING_OFFSET = 4.8;
 /** Where along a 64 m segment (from its start line) the parking slots are: clear of crosswalks and spawns. */
-const PARKING_SLOTS = [13, 22.5, 41.5, 51];
+export const PARKING_SLOTS: readonly number[] = [13, 22.5, 41.5, 51];
 const PARKED_KINDS: readonly VehicleKind[] = [
   'sedan',
   'sedan',
