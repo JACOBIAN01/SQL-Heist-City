@@ -11,7 +11,7 @@ import { fitSkeleton, ourBone, readFbx, readSkeleton } from './rocketbox.mjs';
 
 // usage: node build-rocketbox.mjs <folder with the .fbx and .tga files> <name> <skeleton.glb> <out.glb> [--no-strands] [--street]
 // --no-strands leaves out the loose hair: on an afro its cards cut dark lines into a cap that is fine without.
-// --street makes a passer-by: the light body alone, as the crowd never shows more than that.
+// --street makes a passer-by: no loose hair, and hands without joints, half closed as hands hang.
 const flags = process.argv.slice(2).filter((a) => a.startsWith('--'));
 const [folder, name, skeletonFile, outFile] = process.argv
   .slice(2)
@@ -22,7 +22,7 @@ if (!outFile)
   );
 const street = flags.includes('--street');
 const noStrands = street || flags.includes('--no-strands');
-const TRIANGLES = 5000;
+const TRIANGLES = street ? 6000 : 5000;
 const FAR_TRIANGLES = 1500;
 /** Texture sides: clothes fill the screen when a player is close, skin shading does not need as much. */
 const COLOUR_SIZE = 1024;
@@ -72,7 +72,9 @@ const doc = new Document();
 const buffer = doc.createBuffer();
 const nodes = new Map();
 const gltfScene = doc.createScene(name);
-const order = [...fitted.values()];
+const isFinger = (bone) => /^(thumb|index|middle|ring|pinky)_/.test(bone);
+/** A passer-by's hand is one piece: far fewer joints to work out for every one of a crowd. */
+const order = [...fitted.values()].filter((bone) => !street || !isFinger(bone.name));
 const inverses = [];
 for (const bone of order) {
   const node = doc.createNode(bone.name === 'head' ? 'Head' : bone.name);
@@ -100,11 +102,39 @@ const skin = doc
 for (const bone of order) skin.addJoint(nodes.get(bone.name));
 const jointIndex = new Map(order.map((bone, i) => [bone.name, i]));
 
+/**
+ * How each finger joint of a passer-by moves the skin while they are being built: hands rest open and
+ * flat, and hang half closed. Turned about the axis that points across the knuckles.
+ */
+const CURL = { thumb: 0.12, index: 0.3, middle: 0.38, ring: 0.44, pinky: 0.5 };
+const curled = new Map();
+if (street)
+  for (const side of ['_l', '_r']) {
+    const at = (bone) => fitted.get(bone + side).at;
+    const across = at('index_01').clone().sub(at('pinky_01')).normalize();
+    const along = at('middle_01').clone().sub(at('hand')).normalize();
+    const palm = new Vector3().crossVectors(across, along);
+    // The thumb lies on the palm's side: fingers close toward it.
+    if (palm.dot(at('thumb_03').clone().sub(at('middle_01'))) < 0) across.negate();
+    for (const [finger, angle] of Object.entries(CURL)) {
+      let m = new Matrix4();
+      for (const joint of ['_01', '_02', '_03']) {
+        const p = at(finger + joint);
+        m = m
+          .clone()
+          .multiply(new Matrix4().makeTranslation(p))
+          .multiply(new Matrix4().makeRotationAxis(across, angle))
+          .multiply(new Matrix4().makeTranslation(p.clone().negate()));
+        curled.set(finger + joint + side, m);
+      }
+    }
+  }
+
 // The face's bones are not ours: their share of a vertex goes to the bone above them.
 const slot = skeleton.bones.map((bone) => {
   for (let b = bone; b; b = b.parent) {
     const ours = b.isBone && ourBone(b.name);
-    if (ours) return jointIndex.get(ours);
+    if (jointIndex.has(ours)) return jointIndex.get(ours);
   }
   return jointIndex.get('pelvis');
 });
@@ -150,6 +180,42 @@ const KINDS = {
   pistol: { size: HEAD_SIZE / 4, roughness: 0.6 },
   opacity: { size: HEAD_SIZE, roughness: 0.75, strands: true },
 };
+/**
+ * A passer-by has face and clothes on one sheet: 1024² of clothes and beside them 512² of face.
+ * Why: four pictures a person are more than some graphics cards take beside the city's own.
+ */
+const SHEET = { body: [0, 0, 2 / 3, 1], head: [2 / 3, 0, 1 / 3, 1 / 2] };
+const sheets = new Map();
+async function sheet(sort, width, height, quality) {
+  const parts = await Promise.all(
+    Object.entries(SHEET).map(async ([kind, [x, y, w, h]]) => {
+      const from = materials.find((m) => kindOf(m) === kind);
+      return {
+        input: await readTga(join(folder, `${from.name}_${sort}.tga`))
+          .removeAlpha()
+          .resize(Math.round(w * width), Math.round(h * height), {
+            kernel: 'lanczos3',
+            fit: 'fill',
+          })
+          .png()
+          .toBuffer(),
+        left: Math.round(x * width),
+        top: Math.round(y * height),
+      };
+    }),
+  );
+  const background = sort === 'normal' ? { r: 128, g: 128, b: 255 } : { r: 90, g: 80, b: 75 };
+  return doc
+    .createTexture(`${name}_${sort}`)
+    .setMimeType('image/webp')
+    .setImage(
+      await sharp({ create: { width, height, channels: 3, background } })
+        .composite(parts)
+        .webp({ quality, effort: 6, smartSubsample: true })
+        .toBuffer(),
+    );
+}
+
 const kindOf = (material) =>
   new RegExp(`_(${Object.keys(KINDS).join('|')})`).exec(material.name)[1];
 doc.createExtension(EXTTextureWebP).setRequired(true);
@@ -206,6 +272,9 @@ await MeshoptSimplifier.ready;
 /** One mesh each: three.js renames the parts of a shared one, and the game goes by the `_LOD` name. */
 const parts = [];
 const v = new Vector3();
+const STAYS = new Matrix4();
+const closed = new Matrix4();
+const curlOf = skeleton.bones.map((bone) => curled.get(ourBone(bone.name)));
 let [full, near, distant] = [0, 0, 0];
 for (const [m, material] of materials.entries()) {
   const picked = [];
@@ -213,6 +282,9 @@ for (const [m, material] of materials.entries()) {
     if (g.materialIndex === m) for (let i = g.start; i < g.start + g.count; i++) picked.push(i);
   if (picked.length === 0 || (noStrands && KINDS[kindOf(material)].strands)) continue;
   const n = picked.length;
+  const place = street ? SHEET[kindOf(material)] : [0, 0, 1, 1];
+  // On a sheet nothing may reach over the edge of its part.
+  const wrap = (t) => (street && (t < 0 || t > 1) ? t - Math.floor(t) : t);
   const [pos, nor, tex] = [
     new Float32Array(n * 3),
     new Float32Array(n * 3),
@@ -221,11 +293,20 @@ for (const [m, material] of materials.entries()) {
   const [jnt, wgt] = [new Uint8Array(n * 4), new Float32Array(n * 4)];
   picked.forEach((from, i) => {
     v.fromBufferAttribute(position, from).applyMatrix4(upright);
-    v.multiplyScalar(CM / scale).toArray(pos, i * 3);
+    v.multiplyScalar(CM / scale);
+    closed.elements.fill(0);
+    for (let k = 0; k < 4; k++) {
+      const move = curlOf[skinIndex.getComponent(from, k)] ?? STAYS;
+      const w = skinWeight.getComponent(from, k);
+      for (let e = 0; e < 16; e++) closed.elements[e] += move.elements[e] * w;
+    }
+    v.applyMatrix4(closed).toArray(pos, i * 3);
     v.fromBufferAttribute(normal, from)
       .transformDirection(upright)
+      .transformDirection(closed)
       .toArray(nor, i * 3);
-    tex.set([uv.getX(from), 1 - uv.getY(from)], i * 2);
+    const [x, y, w, h] = place;
+    tex.set([x + wrap(uv.getX(from)) * w, y + wrap(1 - uv.getY(from)) * h], i * 2);
     const share = new Map();
     for (let k = 0; k < 4; k++) {
       const w = skinWeight.getComponent(from, k);
@@ -243,13 +324,21 @@ for (const [m, material] of materials.entries()) {
   const look = doc
     .createMaterial(`rocketbox_${kind}`)
     .setMetallicFactor(0)
-    .setRoughnessFactor(roughness)
-    .setBaseColorTexture(await texture(`${material.name}_color.tga`, size, 82, strands));
-  if (strands) look.setAlphaMode('MASK').setAlphaCutoff(0.4).setDoubleSided(true);
-  else if (!street)
-    look.setNormalTexture(
-      await texture(`${material.name}_normal.tga`, Math.min(size, NORMAL_SIZE), 80),
-    );
+    .setRoughnessFactor(roughness);
+  if (street) {
+    if (sheets.size === 0) {
+      sheets.set('color', await sheet('color', 1536, 1024, 82));
+      sheets.set('normal', await sheet('normal', 768, 512, 80));
+    }
+    look.setBaseColorTexture(sheets.get('color')).setNormalTexture(sheets.get('normal'));
+  } else {
+    look.setBaseColorTexture(await texture(`${material.name}_color.tga`, size, 82, strands));
+    if (strands) look.setAlphaMode('MASK').setAlphaCutoff(0.4).setDoubleSided(true);
+    else
+      look.setNormalTexture(
+        await texture(`${material.name}_normal.tga`, Math.min(size, NORMAL_SIZE), 80),
+      );
+  }
   const accessor = (type, array) =>
     doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
   const prim = doc
@@ -277,7 +366,7 @@ const solid = parts.filter((p) => !p.strands);
 for (const { prim } of parts) full += count(prim);
 const solidCount = solid.reduce((n, { prim }) => n + count(prim), 0);
 const meshes = parts.map((p) => p.mesh);
-for (const { prim, kind, mesh } of solid) {
+for (const { prim, kind } of solid) {
   const light = doc.createPrimitive().setMaterial(prim.getMaterial());
   light.setIndices(prim.getIndices().clone());
   for (const s of prim.listSemantics()) light.setAttribute(s, prim.getAttribute(s).clone());
@@ -289,11 +378,6 @@ for (const { prim, kind, mesh } of solid) {
   compactPrimitive(light);
   meshes.push(doc.createMesh(`${name}_${kind}_LOD`).addPrimitive(light));
   distant += count(light);
-  if (street) {
-    meshes.splice(meshes.indexOf(mesh), 1);
-    mesh.dispose();
-    continue;
-  }
   if (solidCount > TRIANGLES)
     simplifyPrimitive(prim, {
       simplifier: MeshoptSimplifier,
@@ -302,7 +386,7 @@ for (const { prim, kind, mesh } of solid) {
     });
   compactPrimitive(prim);
 }
-if (!street) for (const { prim } of parts) near += count(prim);
+for (const { prim } of parts) near += count(prim);
 // Beside the skeleton, not under it: a skinned mesh takes its place from its bones alone.
 for (const m of meshes) gltfScene.addChild(doc.createNode(m.getName()).setMesh(m).setSkin(skin));
 await doc.transform(prune({ keepLeaves: true }));

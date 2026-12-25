@@ -41,15 +41,48 @@ node build-clips.mjs     dressed-clips.json <folder>                  ../../clie
 | `leather` | Female_Adult_07 |
 | `cardigan` | Female_Adult_09 |
 | `blonde` | Female_Adult_13 |
-| `checked` | Delivery_Male_01, `--street` |
-| `windbreaker` | Male_Adult_17, `--street` |
-| `purple` | Female_Adult_03, `--street` |
-| `green` | Female_Adult_17, `--street` |
 | `law/police` | Police_Male_06, `--no-strands` |
 | `law/swat` | Police_Male_02, `--no-strands` |
 | `law/guard` | Security_Male_01, `--no-strands` |
 
-`--street` makes a passer-by: the light body and its colour textures alone, 175–270 kB. A new passer-by also needs their file name in `STREET` (`client/src/entities/characterAssets.ts`). A new person to play as needs it in `PEOPLE` and an entry in `DEFAULT_COSMETICS` (`shared/src/config/progression.ts`), and a portrait for the wardrobe: add them to `portraits.mjs` and, with `npm run dev:client` running, `node portraits.mjs`.
+A new person to play as needs it in `PEOPLE` and an entry in `DEFAULT_COSMETICS` (`shared/src/config/progression.ts`), and a portrait for the wardrobe: add them to `portraits.mjs` and, with `npm run dev:client` running, `node portraits.mjs`.
+
+### Passers-by
+`--street` makes a passer-by: 6,000 triangles for close by and 1,500 for afar, no strands of hair, hands half closed instead of finger bones, and face and clothes on one sheet (one for colour, one for folds), 390–560 kB each. They go into `client/public/characters/street/`, and their file name into `STREET` (`client/src/entities/characterAssets.ts`); `f-` and `m-` say whose recordings they move by.
+
+```
+node build-rocketbox.mjs <folder> Female_Adult_01 <folder>/skeleton.glb ../../client/public/characters/street/f-pink.glb --street
+node street-clips.mjs > street-clips.json
+node build-clips.mjs street-clips.json <folder> ../../client/public/characters/street/moves.glb
+```
+
+The recipe needs the recordings it names from Rocketbox's `Assets/Animations`, each as `m_…` and `f_…`, and `Male_Adult_18.fbx` and `Female_Adult_01.fbx`, whose joints they were made for. It writes 15 poses a second without fingers; `length` cuts a long recording and melts its end into its beginning.
+
+| File | Person |
+|---|---|
+| `f-suit` | Business_Female_01 |
+| `f-skirtsuit` | Business_Female_03 |
+| `f-pink` | Female_Adult_01 |
+| `f-skirt` | Female_Adult_02 |
+| `f-blouse` | Female_Adult_05 |
+| `f-scarf` | Female_Adult_06 |
+| `f-dress` | Female_Adult_11 |
+| `f-blazer` | Female_Adult_14 |
+| `f-purple` | Female_Adult_03 |
+| `f-green` | Female_Adult_17 |
+| `m-bluesuit` | Business_Male_02 |
+| `m-waistcoat` | Business_Male_04 |
+| `m-shirt` | Business_Male_06 |
+| `m-shorts` | Male_Adult_01 |
+| `m-jumper` | Male_Adult_02 |
+| `m-gilet` | Male_Adult_05 |
+| `m-lightblue` | Male_Adult_08 |
+| `m-redjacket` | Male_Adult_10 |
+| `m-argyle` | Male_Adult_13 |
+| `m-bluetee` | Male_Adult_16 |
+| `m-dark` | Male_Adult_20 |
+| `m-checked` | Delivery_Male_01 |
+| `m-windbreaker` | Male_Adult_17 |
 
 How it fits: Mesh2Motion's bones have the names and axes of our own, so its clips and ours are interchangeable. Rocketbox's differ (`rocketbox.mjs` has the list), and its people rest with their arms down instead of straight out. `build-rocketbox.mjs` keeps the person's joints and gives them our axes, set so that our clips land where they should. One animation file then serves every person built this way, and a new one costs only their own 400–565 kB. Strands of hair, beard edges and lashes are a cut-out texture on flat cards (a third draw call); the far copy leaves them out.
 
