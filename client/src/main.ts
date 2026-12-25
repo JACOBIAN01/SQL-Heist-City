@@ -176,6 +176,7 @@ import { GridLighting, LightGrid } from './render/LightGrid';
 import { lightRoomNear, ringAlarm } from './render/rooms';
 import { WarmUp } from './render/WarmUp';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
+import { recoverFromChipLoss } from './render/chipLost';
 import { judgeComputer, readComputer } from './render/computerCheck';
 import { computeViewport } from './render/viewport';
 import { CarDebris } from './vehicles/CarDebris';
@@ -258,6 +259,10 @@ const { renderer, effects, shaders } = await createRenderer({
 // Without a graphics chip there is not a frame a second to spare for shadows.
 renderer.shadowMap.enabled = judgeComputer(readComputer()) !== 'no-graphics';
 renderer.domElement.classList.add('game-view');
+recoverFromChipLoss(renderer, () => {
+  const text = i18n.t('picture.lost');
+  document.body.append(h('p', { class: 'picture-lost', text, attrs: { role: 'alert' } }));
+});
 document.body.appendChild(renderer.domElement);
 
 const scene = new Scene();

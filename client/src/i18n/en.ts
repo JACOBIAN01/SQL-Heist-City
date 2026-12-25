@@ -248,6 +248,8 @@ export const en = {
   'photo.take': 'Take the picture',
   'photo.leave': 'Leave',
   'photo.saved': 'Picture saved to your downloads',
+  'picture.lost':
+    'The graphics chip stopped answering. Your seat is kept: refresh the page, and close other heavy programs if it happens again.',
   'photo.hurt': 'You were hit: camera away!',
   'radio.off': 'Radio off',
   'action.settings': 'Settings',
