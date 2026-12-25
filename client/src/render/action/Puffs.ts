@@ -295,6 +295,8 @@ function puffMaterial({ grid, distances }: Around): MeshBasicNodeMaterial {
     const [s, c] = [angle.sin(), angle.cos()];
     const flat = varying(positionGeometry.xy).toVar();
     const r2 = flat.dot(flat).toVar();
+    // The corners of the square, a fifth of it, never show anything.
+    r2.greaterThan(0.97).discard();
     const turned = vec2(flat.x.mul(c).sub(flat.y.mul(s)), flat.x.mul(s).add(flat.y.mul(c)));
     const within = vec3(
       turned.add(vec2(seed.mul(7.3), seed.mul(3.7))),
@@ -307,8 +309,6 @@ function puffMaterial({ grid, distances }: Around): MeshBasicNodeMaterial {
       .mul(0.62)
       .add(cloudStuff(within.mul(2.7)).mul(0.38))
       .toVar();
-    const sunward = cloudStuff(within.add(sunTurned.mul(TOWARDS)));
-
     // Round and thick in the middle; it is eaten away from the edge inwards as it ages.
     const ball = r2.oneMinus().max(0).toVar();
     const thick = ball
@@ -319,6 +319,8 @@ function puffMaterial({ grid, distances }: Around): MeshBasicNodeMaterial {
       .mul(smoothstep(0, 0.22, ball))
       .clamp(0, 1)
       .toVar();
+    // Nor do the gaps in a torn cloud: a blast is a hundred of these behind each other.
+    thick.lessThan(0.004).discard();
     const fresh = smoothstep(0, 0.06, t).max(smoothstep(0.2, 0.6, heat));
     let seen: Float = fresh.mul(smoothstep(0, 0.35, t.oneMinus())).mul(smoothstep(0.3, 1.6, away));
     if (distances) {
@@ -326,6 +328,7 @@ function puffMaterial({ grid, distances }: Around): MeshBasicNodeMaterial {
       seen = seen.mul(smoothstep(0, varying(at.w).mul(1.1).min(2), behind));
     }
     const hides = thick.mul(look.w).mul(seen).toVar();
+    const sunward = cloudStuff(within.add(sunTurned.mul(TOWARDS)));
 
     // The side towards the sun is bright, what lies behind more smoke is not.
     const bulge = vec3(flat, ball.sqrt());
