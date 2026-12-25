@@ -12,8 +12,8 @@ describe('propGeometry', () => {
     const { min, max } = g.boundingBox ?? { min: { y: NaN }, max: { y: NaN } };
     // A signal's post goes on into the ground.
     expect(min.y).toBeGreaterThan(kind === 'signal' || isTree(kind) ? -0.4 : -0.05);
-    expect(min.y).toBeLessThan(0.2);
-    expect(max.y).toBeGreaterThan(kind === 'grate' ? 0.15 : 0.6);
+    expect(min.y).toBeLessThan(0.03);
+    expect(max.y).toBeGreaterThan(kind === 'grate' ? 0.03 : 0.6);
     const triangles = (g.index?.count ?? g.getAttribute('position').count) / 3;
     expect(triangles).toBeLessThan(MOST[kind] ?? 9000);
     for (const v of g.getAttribute('normal').array) expect(Number.isFinite(v)).toBe(true);

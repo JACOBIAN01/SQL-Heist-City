@@ -1,8 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BANK_1, BANK_LAYOUTS, KERB_HEIGHT, mapById, type Rect } from '@heist/shared';
-import { parseKitManifest } from './kitManifest';
 import { subtractRects, wallNormal, type WallQuad } from './plan';
 import { houseTop, PARAPET } from './building/house';
 import { isTower } from './building/styles';
@@ -12,9 +9,6 @@ import { planCity } from './planCity';
 const city = mapById('city')?.city;
 if (!city) throw new Error('no city layout');
 const plans = planCity(city, BANK_LAYOUTS);
-const kit = parseKitManifest(
-  JSON.parse(readFileSync(join(__dirname, '../../../public/city/kit.json'), 'utf8')),
-);
 const area = (r: Rect) => (r.maxX - r.minX) * (r.maxZ - r.minZ);
 
 describe('subtractRects', () => {
@@ -54,9 +48,8 @@ describe('planCity', () => {
     expect(planCity(city, BANK_LAYOUTS)).toEqual(plans);
   });
 
-  it('only uses pieces and surfaces there are', () => {
+  it('only uses surfaces there are', () => {
     for (const p of plans) {
-      for (const pl of p.placements) expect(kit.pieces[pl.piece], pl.piece).toBeDefined();
       for (const q of [...p.ground, ...p.walls]) expect(SURFACES).toContain(q.surface);
     }
   });
@@ -116,16 +109,6 @@ describe('planCity', () => {
     const fronts = houses.flatMap((h) => h.sides.flatMap((s) => s.shops));
     expect(fronts.length).toBeGreaterThan(100);
     for (const s of fronts) expect(s.to - s.from).toBeCloseTo(5);
-  });
-
-  it('keeps every placement in or at the edge of its chunk', () => {
-    for (const p of plans)
-      for (const pl of p.placements) {
-        expect(pl.x).toBeGreaterThanOrEqual(p.bounds.minX - 1);
-        expect(pl.x).toBeLessThanOrEqual(p.bounds.maxX + 1);
-        expect(pl.z).toBeGreaterThanOrEqual(p.bounds.minZ - 1);
-        expect(pl.z).toBeLessThanOrEqual(p.bounds.maxZ + 1);
-      }
   });
 
   it('leaves Bank 1’s front door open', () => {

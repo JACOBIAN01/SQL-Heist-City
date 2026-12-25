@@ -1,35 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { Texture, type Mesh } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { describe, expect, it } from 'vitest';
+import type { Mesh } from 'three';
 import { BANK_LAYOUTS, mapById } from '@heist/shared';
-import { CityKit, piecesFromScene } from './CityKit';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { testSkins } from './building/testSkins';
 import { createCityArt, distanceToRect, DEFAULT_STREAM, type CityParts } from './CityRenderer';
-import { parseKitManifest } from './kitManifest';
-import { createKitMaterials, layersTexture } from './kitMaterials';
 import { planCityEdge } from './planCity';
 
 const city = mapById('city')?.city;
 if (!city) throw new Error('no city');
-let parts: CityParts;
-
-beforeAll(async () => {
-  const dir = join(__dirname, '../../../public/city/');
-  const manifest = parseKitManifest(JSON.parse(readFileSync(`${dir}kit.json`, 'utf8')));
-  const file = readFileSync(dir + manifest.files.geometry);
-  const data = new ArrayBuffer(file.byteLength);
-  new Uint8Array(data).set(file);
-  const gltf = await new GLTFLoader().parseAsync(data, '');
-  const materials = createKitMaterials(layersTexture(new Uint8Array(16 * 4), 2, 4), new Texture());
-  parts = {
-    kit: new CityKit(manifest, piecesFromScene(gltf.scene), materials),
-    skins: testSkins(),
-    material: new MeshStandardNodeMaterial(),
-  };
-});
+const parts: CityParts = { skins: testSkins(), material: new MeshStandardNodeMaterial() };
 
 describe('distanceToRect', () => {
   it('is zero inside and the straight-line gap outside', () => {

@@ -3,47 +3,12 @@ import { buildHouse } from './building/buildHouse';
 import { CityGeometry } from './building/CityGeometry';
 import { Solids } from './building/Solids';
 import type { Skins } from './building/surfaces';
-import type { CityKit } from './CityKit';
-import { wallNormal, type ChunkPlan, type Placement, type WallQuad } from './plan';
+import { wallNormal, type ChunkPlan, type WallQuad } from './plan';
 
 /** A chunk's own geometry, and what throws shadows from its walls (see CityGeometry.ledges). */
 export interface BlockGeometry {
   readonly geometry: BufferGeometry;
   readonly ledges: readonly number[];
-}
-
-/** Kit pieces of a chunk, merged: one geometry per kit material. */
-export interface PieceGeometries {
-  readonly opaque?: BufferGeometry;
-  readonly decal?: BufferGeometry;
-}
-
-class GeometryBuilder {
-  readonly position: number[] = [];
-  readonly normal: number[] = [];
-  readonly uv: number[] = [];
-  readonly layer: number[] = [];
-  readonly index: number[] = [];
-
-  get vertexCount(): number {
-    return this.position.length / 3;
-  }
-
-  build(withLayer: boolean): BufferGeometry | undefined {
-    if (this.index.length === 0) return undefined;
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(this.position), 3));
-    g.setAttribute('normal', new BufferAttribute(new Float32Array(this.normal), 3));
-    g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2));
-    if (withLayer) g.setAttribute('_layer', new BufferAttribute(new Float32Array(this.layer), 1));
-    const big = this.vertexCount > 65535;
-    g.setIndex(
-      new BufferAttribute(big ? new Uint32Array(this.index) : new Uint16Array(this.index), 1),
-    );
-    g.computeBoundingBox();
-    g.computeBoundingSphere();
-    return g;
-  }
 }
 
 /** How far (m) a shadow block sits inside its building, so recessed windows on a sunlit wall stay lit. */
@@ -122,46 +87,4 @@ function appendWall(out: CityGeometry, w: WallQuad, skins: Skins): void {
   ] as const)
     out.vertex(p.x, y, p.z, n.x, 0, n.z, along * k, -y * k, skin);
   out.closeQuad();
-}
-
-/**
- * Merges the kit pieces a chunk lists (planters, road markings), moved into place.
- * Pattern: Builder — Why: hundreds of placements become two draw calls; the
- * plan stays pure data that tests can check without a GPU.
- */
-export function buildPieces(kit: CityKit, plan: ChunkPlan): PieceGeometries {
-  const opaque = new GeometryBuilder();
-  const decal = new GeometryBuilder();
-  for (const p of plan.placements) {
-    const g = kit.geometry(p.piece);
-    if (g.opaque) appendPiece(opaque, g.opaque, p);
-    if (g.decal) appendPiece(decal, g.decal, p);
-  }
-  const [solid, marks] = [opaque.build(true), decal.build(false)];
-  return { ...(solid ? { opaque: solid } : {}), ...(marks ? { decal: marks } : {}) };
-}
-
-function appendPiece(out: GeometryBuilder, g: BufferGeometry, p: Placement): void {
-  const angle = (p.turn * Math.PI) / 2;
-  // Rounded so quarter turns are exact (cos 90° is 6e-17 in floating point).
-  const cos = Math.round(Math.cos(angle));
-  const sin = Math.round(Math.sin(angle));
-  const pos = g.getAttribute('position');
-  const nrm = g.getAttribute('normal');
-  const uv = g.getAttribute('uv');
-  const layer = g.getAttribute('_layer');
-  const base = out.vertexCount;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const nx = nrm.getX(i);
-    const nz = nrm.getZ(i);
-    out.position.push(p.x + cos * x + sin * z, p.y + pos.getY(i), p.z - sin * x + cos * z);
-    out.normal.push(cos * nx + sin * nz, nrm.getY(i), -sin * nx + cos * nz);
-    out.uv.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
-    out.layer.push(layer ? layer.getX(i) : 0);
-  }
-  const index = g.getIndex();
-  if (index) for (let i = 0; i < index.count; i++) out.index.push(base + index.getX(i));
-  else for (let i = 0; i < pos.count; i++) out.index.push(base + i);
 }

@@ -7,16 +7,8 @@ import type { Surface } from './building/surfaces';
  * so the grammar can be tested without WebGL and merged in one pass.
  */
 
-/** Quarter turns about y. A kit piece faces +z; turn t faces it (sin t·90°, cos t·90°). */
+/** Quarter turns about y. Turn 0 faces +z; turn t faces (sin t·90°, cos t·90°). */
 export type Turn = 0 | 1 | 2 | 3;
-
-export interface Placement {
-  readonly piece: string;
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly turn: Turn;
-}
 
 /** A horizontal surface facing up (road, sidewalk top, lot paving). UVs are world-space. */
 export interface GroundQuad {
@@ -45,7 +37,6 @@ export interface ChunkPlan {
   readonly id: string;
   /** The ground this chunk owns: its block and the streets to its north and west (and the outer ring at the edge). */
   readonly bounds: Rect;
-  readonly placements: readonly Placement[];
   readonly ground: readonly GroundQuad[];
   readonly walls: readonly WallQuad[];
   readonly houses: readonly HousePlan[];

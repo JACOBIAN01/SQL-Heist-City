@@ -1,4 +1,5 @@
-import { Box3, PerspectiveCamera, Scene, Sphere } from 'three';
+import { Box3, Mesh, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
+import { uniform } from 'three/tsl';
 import { createRenderer } from '../render/createRenderer';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { visibility } from '../render/haze';
@@ -9,13 +10,17 @@ import { BANK_LAYOUTS, mapById } from '@heist/shared';
 import { loadCity } from '../world/city/loadCity';
 import { createCityArt, DEFAULT_STREAM } from '../world/city/CityRenderer';
 import { layoutPreview } from '../world/city/kitPreview';
+import { createTreeMaterial } from '../world/nature/treeMaterial';
+import { createFurnitureMaterial } from '../world/street/furniture/furnitureMaterial';
+import { propGeometry } from '../world/street/furniture/propShapes';
+import { isTree, PROP_KINDS } from '../world/street/planStreet';
 import { loadInteriorKit } from '../world/bank/InteriorKit';
 
-// Standalone page (kit.html): every kit piece laid out on a grid, to check the build by eye.
-// ?piece=Name shows one piece close up; ?city[=seed] draws the whole city (?lod: as streamed
+// Standalone page (kit.html): all that stands in the streets laid out on a grid, to check it by eye.
+// ?piece=bench shows one thing close up; ?set=interior the furniture of the banks; ?city[=seed] draws the whole city (?lod: as streamed
 // from the centre), ?block=ix,iz one block of it.
 const params = new URLSearchParams(location.search);
-const info = document.getElementById('kit-info');
+const label = document.getElementById('kit-info');
 const { renderer } = await createRenderer({ plain: true });
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
@@ -29,12 +34,10 @@ lighting.apply(skyAt(Number(params.get('hour') ?? 11)));
 const interiorSet = params.get('set') === 'interior';
 const furniture = interiorSet ? await loadInteriorKit() : undefined;
 const parts = await loadCity().catch((error: unknown) => {
-  if (info) info.textContent = `Kit failed to load: ${String(error)}`;
+  if (label) label.textContent = `The city failed to load: ${String(error)}`;
   throw error;
 });
-const { kit } = parts;
 const only = params.get('piece');
-const ids = only ? [only] : kit.pieceIds;
 const block = params.get('block');
 const citySeed = params.get('city');
 const cityLayout =
@@ -68,8 +71,28 @@ if (cityLayout) {
   furniture.nightGlow.value = lighting.state.night;
   summary = `${pieces.length} furniture pieces · ${pieces.reduce((n, id) => n + furniture.info(id).tris, 0)} triangles (front faces +z, toward the camera)`;
 } else {
-  root = layoutPreview(kit, ids).root;
-  summary = `${ids.length} pieces · ${ids.reduce((sum, id) => sum + kit.info(id).tris, 0)} triangles`;
+  const looks = {
+    thing: createFurnitureMaterial(uniform(lighting.state.night)),
+    tree: createTreeMaterial(),
+  };
+  const shapes = new Map(
+    PROP_KINDS.flatMap((kind) => {
+      if (kind === 'signal' || kind === 'sign' || (only && only !== kind)) return [];
+      const mesh = new Mesh(propGeometry(kind), isTree(kind) ? looks.tree : looks.thing);
+      mesh.castShadow = mesh.receiveShadow = true;
+      return [[kind as string, mesh] as const];
+    }),
+  );
+  const info = (id: string) => {
+    const box = new Box3().setFromObject(shapes.get(id) as Mesh);
+    return { min: box.min.toArray(), size: box.getSize(new Vector3()).toArray() };
+  };
+  root = layoutPreview(
+    { info, createPiece: (id) => shapes.get(id) as Mesh },
+    [...shapes.keys()],
+    24,
+  ).root;
+  summary = `${shapes.size} things that stand in the streets (front faces +z)`;
 }
 scene.add(root);
 parts.setNight(lighting.state.night, lighting.state.hour);
@@ -86,7 +109,7 @@ controls.update();
 lighting.sun.target.position.copy(bounds.center);
 lighting.sun.position.copy(bounds.center).add({ x: 30, y: 50, z: 40 });
 
-if (info) info.textContent = summary;
+if (label) label.textContent = summary;
 
 const resize = (): void => {
   const v = computeViewport(window.innerWidth, window.innerHeight, window.devicePixelRatio);

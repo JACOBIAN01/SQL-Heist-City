@@ -21,7 +21,6 @@ import {
   type Caster,
   type ChunkPlan,
   type GroundQuad,
-  type Placement,
   type Turn,
   type WallQuad,
 } from './plan';
@@ -79,7 +78,6 @@ export function planChunk(
     minZ: (lines[block.iz] ?? 0) - half,
     maxZ: (lines[block.iz + 1] ?? 0) - half + (block.iz === n - 1 ? s.streetWidth : 0),
   };
-  const placements: Placement[] = [];
   const ground: GroundQuad[] = [];
   const walls: WallQuad[] = [];
   const houses: HousePlan[] = [];
@@ -170,16 +168,9 @@ export function planChunk(
     });
   });
 
-  // A few planters on plazas, keeping the middle clear.
-  for (const lot of block.lots.filter((l) => l.use === 'plaza'))
-    for (const corner of corners(lot.rect, 2.5))
-      if (rng.bool(0.6))
-        placements.push({ piece: 'Prop_Planter_Single', ...corner, y: 0, turn: 0 });
-
   return {
     id: `chunk-${block.ix}-${block.iz}`,
     bounds,
-    placements,
     ground,
     walls,
     houses,
@@ -249,7 +240,6 @@ export function planCityEdge(city: CityLayout): ChunkPlan[] {
       plans.push({
         id: `outskirts-${side.name}-${Math.round(from)}`,
         bounds: side.rect(from, to, d),
-        placements: [],
         ground: [],
         walls: [],
         houses,
@@ -321,13 +311,4 @@ function ringFaces(r: Rect, facing: 'out' | 'in'): WallQuad[] {
     const [a, b] = facing === 'out' ? [to, from] : [from, to];
     return { from: a, to: b, bottom: 0, top: KERB_HEIGHT, ...KERB };
   });
-}
-
-function corners(r: Rect, inset: number): { x: number; z: number }[] {
-  return [
-    { x: r.minX + inset, z: r.minZ + inset },
-    { x: r.maxX - inset, z: r.minZ + inset },
-    { x: r.minX + inset, z: r.maxZ - inset },
-    { x: r.maxX - inset, z: r.maxZ - inset },
-  ];
 }

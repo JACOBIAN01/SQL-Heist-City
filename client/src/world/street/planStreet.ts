@@ -7,6 +7,7 @@ export const PROP_KINDS = [
   'lamp',
   ...TREE_KINDS,
   'grate',
+  'planter',
   'bench',
   'bin',
   'hydrant',
@@ -145,6 +146,9 @@ export const treeLook = (rng: Rng, least = 0.82, most = 1.12) => ({
   tint: rng.pick(GREENS),
 });
 
+/** How high the earth in a planter stands (m), for what grows in it. */
+export const PLANTER = { soil: 0.5 } as const;
+
 /** From the kerb (m), between one thing and the next, and clear of the corners and their crosswalks. */
 const FROM_KERB = 0.45;
 const SPACING = 6.5;
@@ -195,6 +199,8 @@ export function planStreet(city: CityLayout): StreetPlan {
       kerbside(side, style, own, props, stop);
     }
     shopfronts(block, style, own, shops);
+    for (const lot of block.lots)
+      if (lot.use === 'plaza') plaza(lot.rect, own.fork('plaza'), props);
   }
   props.push(...planSignals(city), ...planSigns(city));
   return { props, shops };
@@ -229,6 +235,35 @@ function kerbside(
     } else put(kind, along);
   }
   if (style.meters) for (const along of METERS_AT) put('meter', along);
+}
+
+/** A small square between the houses: planters at its corners, trees along it, benches that look in. */
+function plaza(r: Rect, rng: Rng, out: StreetProp[]): void {
+  // The ground inside a block lies as low as the road.
+  const y = -0.02;
+  const [cx, cz] = [(r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2];
+  const [w, d] = [(r.maxX - r.minX) / 2 - 2.5, (r.maxZ - r.minZ) / 2 - 2.5];
+  if (Math.min(w, d) < 2.5) return;
+  for (const [sx, sz] of [
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+    [-1, 1],
+  ] as const) {
+    const [x, z] = [cx + sx * w, cz + sz * d];
+    out.push({ kind: 'planter', x, z, y, turn: 0 });
+    out.push({ kind: 'bush', x, z, y: y + PLANTER.soil, ...treeLook(rng, 0.62, 0.78) });
+  }
+  for (const side of sidesOf(r)) {
+    const [mx, mz] = [side.x + (side.ax * side.length) / 2, side.z + (side.az * side.length) / 2];
+    const into = (m: number) => ({
+      x: mx - Math.sin(side.turn) * m,
+      z: mz - Math.cos(side.turn) * m,
+    });
+    out.push({ kind: 'grate', ...into(2.5), y, turn: 0 });
+    out.push({ kind: rng.pick(['maple', 'plane'] as const), ...into(2.5), y, ...treeLook(rng) });
+    out.push({ kind: 'bench', ...into(3.7), y, turn: side.turn + Math.PI });
+  }
 }
 
 /** Shops along every house front that looks onto a street; banks, plazas and the hospital have none. */

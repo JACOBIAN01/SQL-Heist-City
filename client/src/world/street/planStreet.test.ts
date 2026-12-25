@@ -9,6 +9,9 @@ const blockAt = (x: number, z: number) =>
     (b) => x >= b.outer.minX && x <= b.outer.maxX && z >= b.outer.minZ && z <= b.outer.maxZ,
   );
 
+/** These share their place with what grows in them. */
+const UNDER_A_TREE = new Set<string>(['grate', 'planter']);
+
 describe('planStreet', () => {
   it('dresses the city the same way every time', () => {
     expect(planStreet(city)).toEqual(plan);
@@ -16,7 +19,7 @@ describe('planStreet', () => {
     expect(plan.shops.length).toBeGreaterThan(50);
   });
 
-  it('stands everything on the sidewalk: off the road and off the lots', () => {
+  it('stands everything on the sidewalk or on a square: off the road and off the houses', () => {
     for (const p of plan.props) {
       // Beyond the last street there is no pavement; its signals stand in the grass.
       if (Math.max(Math.abs(p.x), Math.abs(p.z)) > city.halfSize) {
@@ -27,7 +30,11 @@ describe('planStreet', () => {
       if (!block) throw new Error(`${p.kind} on the road at ${p.x}, ${p.z}`);
       const { inner } = block;
       const onLot = p.x > inner.minX && p.x < inner.maxX && p.z > inner.minZ && p.z < inner.maxZ;
-      expect(onLot).toBe(false);
+      const onSquare = block.lots.some(
+        ({ use, rect: r }) =>
+          use === 'plaza' && p.x > r.minX && p.x < r.maxX && p.z > r.minZ && p.z < r.maxZ,
+      );
+      expect(onLot && !onSquare).toBe(false);
     }
   });
 
@@ -43,9 +50,25 @@ describe('planStreet', () => {
     }
   });
 
+  it('makes squares of the open lots: trees, benches that look in, and bushes in planters', () => {
+    const plazas = city.blocks.flatMap((b) => b.lots.filter((l) => l.use === 'plaza'));
+    expect(plazas.length).toBeGreaterThan(5);
+    for (const { rect: r } of plazas) {
+      const here = plan.props.filter(
+        (p) => p.x > r.minX && p.x < r.maxX && p.z > r.minZ && p.z < r.maxZ,
+      );
+      expect(here.filter((p) => p.kind === 'planter')).toHaveLength(4);
+      for (const p of here.filter((p) => p.kind === 'planter'))
+        expect(here.some((q) => q.kind === 'bush' && q.x === p.x && q.z === p.z)).toBe(true);
+      expect(here.filter((p) => p.kind === 'bench')).toHaveLength(4);
+    }
+  });
+
   it('leaves room between things', () => {
     for (const block of city.blocks) {
-      const here = plan.props.filter((p) => blockAt(p.x, p.z) === block && p.kind !== 'grate');
+      const here = plan.props.filter(
+        (p) => blockAt(p.x, p.z) === block && !UNDER_A_TREE.has(p.kind),
+      );
       for (const a of here)
         for (const b of here) {
           if (a === b) continue;

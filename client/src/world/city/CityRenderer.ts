@@ -10,8 +10,7 @@ import { planPaint, tagsOn, type Mark } from '../street/paint/planPaint';
 import { Adverts } from './building/Adverts';
 import { sideOf } from './building/Face';
 import { houseTop } from './building/house';
-import type { CityKit } from './CityKit';
-import { buildBlockGeometry, buildPieces, buildShadowGeometry } from './chunkGeometry';
+import { buildBlockGeometry, buildShadowGeometry } from './chunkGeometry';
 import { turnAlong, turnNormal, type ChunkPlan } from './plan';
 import { planCity, planCityEdge } from './planCity';
 
@@ -51,9 +50,8 @@ export interface StreamStats {
   readonly drawCalls: number;
 }
 
-/** What the city is made of: the kit's planters and markings, and the surfaces of its houses. */
+/** What the city is made of. */
 export interface CityParts {
-  readonly kit: CityKit;
   readonly skins: Skins;
   readonly material: MeshStandardNodeMaterial;
 }
@@ -73,15 +71,13 @@ class StreamedChunk {
   detail: Mesh | undefined;
   /** The block as it looks from afar, with a tenth of the triangles. */
   readonly impostor: Mesh;
-  /** Meshes of kit pieces: planters, and paint on the road. */
-  pieces = 0;
   /** The buildings as plain boxes, seen only by the sun's shadow maps. */
   readonly shadow: Mesh;
   showingDetail = false;
 
   constructor(
     readonly plan: ChunkPlan,
-    { kit, skins, material }: CityParts,
+    { skins, material }: CityParts,
   ) {
     this.group.name = plan.id;
     this.group.userData.bounds = plan.bounds;
@@ -90,17 +86,6 @@ class StreamedChunk {
     this.impostor.name = `${plan.id}-impostor`;
     this.impostor.receiveShadow = true;
     this.group.add(this.impostor);
-    const { opaque, decal } = buildPieces(kit, plan);
-    for (const [geometry, look] of [
-      [opaque, kit.materials.opaque],
-      [decal, kit.materials.decal],
-    ] as const) {
-      if (!geometry) continue;
-      const pieces = new Mesh(geometry, look);
-      pieces.receiveShadow = true;
-      this.group.add(pieces);
-      this.pieces++;
-    }
     // Buildings cast from boxes and ledges, not from their facades: the shadow pass would otherwise draw
     // every detailed chunk a second time.
     this.shadow = new Mesh(buildShadowGeometry(plan, far.ledges), SHADOW_BLOCK_MATERIAL);
@@ -202,10 +187,10 @@ export class CityStreamer {
       if (!c.group.visible) hidden++;
       else if (c.showingDetail) {
         detailed++;
-        drawCalls += 1 + c.pieces;
+        drawCalls++;
       } else {
         impostors++;
-        drawCalls += 1 + c.pieces;
+        drawCalls++;
       }
     }
     return { chunks: this.chunks.length, detailed, impostors, hidden, built, drawCalls };

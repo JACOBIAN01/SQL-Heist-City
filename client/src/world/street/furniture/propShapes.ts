@@ -74,11 +74,18 @@ function lamp(): Pieces {
 
 /** The hole a street tree stands in: earth, and iron round it. */
 const grate = (): Pieces => [
-  box(1.1, 0.03, 1.1, 0x33261b, [0, 0.145, 0]),
+  box(1.1, 0.03, 1.1, 0x33261b, [0, 0.01, 0]),
   ...[-0.55, 0.55].flatMap((d) => [
-    box(1.16, 0.05, 0.06, IRON, [0, 0.155, d], { metal: 0.5 }),
-    box(0.06, 0.05, 1.16, IRON, [d, 0.155, 0], { metal: 0.5 }),
+    box(1.16, 0.05, 0.06, IRON, [0, 0.017, d], { metal: 0.5 }),
+    box(0.06, 0.05, 1.16, IRON, [d, 0.017, 0], { metal: 0.5 }),
   ]),
+];
+
+/** A square tub of cast stone, full of earth. */
+const planter = (): Pieces => [
+  soft(1.5, 0.52, 1.5, 0.05, 0xa39b8c, [0, 0.27, 0]),
+  soft(1.64, 0.1, 1.64, 0.04, 0xb4ac9c, [0, 0.55, 0]),
+  box(1.36, 0.04, 1.36, 0x35281c, [0, 0.59, 0]),
 ];
 
 function bench(): Pieces {
@@ -405,6 +412,8 @@ function shelter(): Pieces {
   return out;
 }
 
+const ON_THEIR_FEET: ReadonlySet<PropKind> = new Set(['lamp', 'grate', 'planter']);
+
 /**
  * What stands on the sidewalks, from shapes in code: nothing to download, and each kind is one
  * geometry however often it is drawn. +z is toward the road; a bench has its back to it.
@@ -412,6 +421,7 @@ function shelter(): Pieces {
 const SHAPES: Readonly<Record<Exclude<PropKind, 'signal' | 'sign' | TreeKind>, () => Pieces>> = {
   lamp,
   grate,
+  planter,
   bench,
   bin,
   hydrant,
@@ -430,7 +440,10 @@ export function propGeometry(kind: PropKind): BufferGeometry {
   if (kind === 'signal') return signalGeometry();
   if (kind === 'sign') return signGeometry();
   if (isTree(kind)) return growTree(kind, 'near');
-  return mergeGeometries(SHAPES[kind]()) as BufferGeometry;
+  const shape = mergeGeometries(SHAPES[kind]()) as BufferGeometry;
+  // Most are measured from the road, a kerb below their feet.
+  if (!ON_THEIR_FEET.has(kind)) shape.translate(0, -0.14, 0);
+  return shape;
 }
 
 /** Another shape for a thing, drawn from this far off (m) on. */
