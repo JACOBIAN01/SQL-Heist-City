@@ -185,6 +185,7 @@ function shapeOf(
   const data = new Float32Array(total * STRIDE);
   const index: number[] = [];
   const v = new Vector3();
+  const order = [0, 1, 2, 3];
   let base = 0;
   for (const mesh of parts) {
     const g = mesh.geometry;
@@ -205,10 +206,12 @@ function shapeOf(
         .toArray(data, o + LAYOUT.normal[0]);
       if (uv) data.set([uv.getX(i), uv.getY(i)], o + LAYOUT.uv[0]);
       data[o + LAYOUT.region[0]] = regionOf(i);
-      for (let k = 0; k < 4; k++) {
-        data[o + LAYOUT.joints[0] + k] = slotOf[joints.getComponent(i, k)] ?? 0;
-        data[o + LAYOUT.weights[0] + k] = weights.getComponent(i, k);
-      }
+      // The heaviest first: from afar only two count.
+      order.sort((a, b) => weights.getComponent(i, b) - weights.getComponent(i, a));
+      order.forEach((from, k) => {
+        data[o + LAYOUT.joints[0] + k] = slotOf[joints.getComponent(i, from)] ?? 0;
+        data[o + LAYOUT.weights[0] + k] = weights.getComponent(i, from);
+      });
     }
     if (g.index) for (let i = 0; i < g.index.count; i++) index.push(base + g.index.getX(i));
     else for (let i = 0; i < position.count; i++) index.push(base + i);

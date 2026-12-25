@@ -16,7 +16,7 @@ export const atmosphereSettingsSchema = z.object({
   crowd: z
     .object({
       /** People in the whole city; 0 switches the crowd off. */
-      count: z.number().int().min(0).max(2000).default(300),
+      count: z.number().int().min(0).max(2000).default(700),
       walkSpeed: z.number().positive().max(4).default(1.3),
       fleeSpeed: z.number().positive().max(10).default(4.2),
       /** A shot within this many metres sends people running. */
@@ -28,7 +28,7 @@ export const atmosphereSettingsSchema = z.object({
       detailRadius: z.number().positive().max(200).default(60),
     })
     .default({
-      count: 300,
+      count: 700,
       walkSpeed: 1.3,
       fleeSpeed: 4.2,
       hearRadius: 45,

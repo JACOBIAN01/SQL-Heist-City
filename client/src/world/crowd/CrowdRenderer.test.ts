@@ -258,6 +258,24 @@ describe('CrowdRenderer', () => {
     expect(small.renderer.drawn.far).toBeLessThan(wide.renderer.drawn.far);
   });
 
+  it('leaves out those behind you, but for the few whose shadow reaches the picture', () => {
+    const scene = new Scene();
+    const crowd = new CrowdModel(city, crowdSettings, 'x');
+    const renderer = new CrowdRenderer(scene, crowd, crowdSettings);
+    const { template, clips } = body();
+    renderer.addBody(bakePedestrian(template, clips));
+    const here = { x: 0, z: 0 };
+    const drawnFacing = (ahead?: { x: number; z: number }) => {
+      renderer.update({ ...here, ...(ahead && { ahead }) }, 0.1);
+      return renderer.drawn.near;
+    };
+    const everybody = drawnFacing();
+    const [north, south] = [drawnFacing({ x: 0, z: -1 }), drawnFacing({ x: 0, z: 1 })];
+    expect(north).toBeLessThan(everybody * 0.6);
+    expect(south).toBeLessThan(everybody * 0.6);
+    expect(north).toBeGreaterThan(5);
+  });
+
   it('seats drivers close enough to be seen', () => {
     const { scene, renderer } = setup(() => ({ ...crowdSettings(), drawRadius: 1 }));
     const { template, clips } = body();

@@ -168,18 +168,22 @@ function material(baked: BakedPedestrian, sharp: boolean): ShapedStandardMateria
     const y = at.add(0.5).toInt();
     const read = (joint: Node<'float'>, weight: Node<'float'>) =>
       textureLoad(baked.poses, ivec2(joint.add(0.5).toInt().mul(3).add(row), y)).mul(weight);
+    // From afar the two heaviest bones are enough: a hundred people are mostly far away.
+    if (!sharp) {
+      const both = weights.x.add(weights.y);
+      return read(joints.x, weights.x.div(both)).add(read(joints.y, weights.y.div(both))) as Vec4;
+    }
     return read(joints.x, weights.x)
       .add(read(joints.y, weights.y))
       .add(read(joints.z, weights.z))
       .add(read(joints.w, weights.w)) as Vec4;
   };
   /** The same between two poses, and between what they do and what they did a moment ago. */
-  const row = (r: number): Vec4 =>
-    mix(
-      mix(rowIn(pose.x, r), rowIn(pose.y, r), pose.z),
-      mix(rowIn(was.x, r), rowIn(was.y, r), was.z),
-      was.w,
-    ) as Vec4;
+  const row = (r: number): Vec4 => {
+    const now = mix(rowIn(pose.x, r), rowIn(pose.y, r), pose.z);
+    const left = () => mix(rowIn(was.x, r), rowIn(was.y, r), was.z);
+    return (sharp ? mix(now, left(), was.w) : now) as Vec4;
+  };
   const rows = [row(0), row(1), row(2)] as const;
   type Rows = readonly [Vec4, Vec4, Vec4];
   const carry = (v: Vec4, by: Rows = rows) => vec3(by[0].dot(v), by[1].dot(v), by[2].dot(v));

@@ -290,3 +290,14 @@ Same laptop, sharpness 1.6× pinned, 60 frames each. Not timed in turns with the
 | pier | 19.6 (Phase 58) | 23.5 / 26.1 | 337 | 1,356 |
 
 The grass is 780,000 of the triangles on the hill and on the beach. The first download is 1.1 MB smaller (the old kit) and 1.6 MB larger (four photographs of the ground).
+
+## Phase 61 — people
+Same laptop, sharpness 1.6× pinned, 60 frames each, 9 s after loading (so everybody has arrived).
+
+| View | Phase 60 (p50 ms) | Phase 61 (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 28.5 | 30.5 / 33.2 | 281 | 1,225 |
+| night | 36.7 | 38.7 / 40.4 | 242 | 1,071 |
+| storm | 30.5 | 32.0 / 32.4 | 310 | 1,142 |
+
+Measured in turns with the crowd hidden, it takes 1.5–2 ms with 700 people in the city, and took 3.6 with 300 before two changes: bodies far away follow two bones instead of four, and nobody is drawn who is behind you and further than their shadow reaches. Baking a body took 80 ms at once and is now spread over frames; arriving people show up as 45 ms frames at worst. 18 MB more streams once play has started.

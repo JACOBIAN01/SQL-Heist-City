@@ -27,6 +27,27 @@ const DRIVER_SHIRTS = [0x34495e, 0x7f8c8d, 0xc0392b, 0x2980b9, 0xecf0f1, 0x27ae6
 const DRIVER_IDS = 1_000_000;
 /** Closer than this (m) somebody has all their folds and features; a little further before they lose them. */
 const SHARP = { from: 16, to: 19 } as const;
+/** Whose eyes the crowd is drawn for. */
+export interface Viewer {
+  readonly x: number;
+  readonly z: number;
+  /** Which way they look, if known: a level direction of length 1. */
+  readonly ahead?: { readonly x: number; readonly z: number };
+}
+
+/** This near (m) somebody is drawn all round, for the shadow they throw into the picture. */
+const ALL_ROUND = 22;
+/** Beyond it only those within about 65° of straight ahead: a wide lens sees 50°. */
+const IN_SIGHT = 0.42;
+
+/** Behind the viewer. Why: that is two thirds of a crowd, which buys twice as many people in front. */
+function outOfSight(p: { readonly x: number; readonly z: number }, { x, z, ahead }: Viewer) {
+  if (!ahead) return false;
+  const [dx, dz] = [p.x - x, p.z - z];
+  const far = Math.hypot(dx, dz);
+  return far > ALL_ROUND && dx * ahead.x + dz * ahead.z < far * IN_SIGHT;
+}
+
 /** Beyond this (m) somebody may swap a stand-in's body for their own. */
 const CHANGE_AT = 30;
 /** How long (s) one move takes to melt into the next, and how fast a body turns (1/s). */
@@ -153,11 +174,7 @@ export class CrowdRenderer {
   }
 
   /** Places everyone in range. Call once a frame, after the model moved on. */
-  update(
-    viewer: { x: number; z: number },
-    dtSeconds: number,
-    drivers: Iterable<SeatedDriver> = [],
-  ): void {
+  update(viewer: Viewer, dtSeconds: number, drivers: Iterable<SeatedDriver> = []): void {
     const { drawRadius } = this.settings();
     this.time += dtSeconds;
     let near = 0;
@@ -168,6 +185,7 @@ export class CrowdRenderer {
     this.officer?.each(begin);
     this.held.begin();
     for (const p of this.model.near(viewer, drawRadius)) {
+      if (outOfSight(p, viewer)) continue;
       if (this.builds.length > 0) {
         this.walkOn(p, viewer, dtSeconds);
         near++;
@@ -192,7 +210,7 @@ export class CrowdRenderer {
     return (this.builds[wanted] ?? this.builds[wanted % this.builds.length]) as Build;
   }
 
-  private walkOn(p: PedPose, viewer: { x: number; z: number }, dt: number): void {
+  private walkOn(p: PedPose, viewer: Viewer, dt: number): void {
     const s = this.recall(p.id, () => this.buildFor(p.id), p, p.move, p.phase);
     // Their own body has come since: far enough off nobody sees them change.
     if (!s.sharp && Math.hypot(p.x - viewer.x, p.z - viewer.z) > CHANGE_AT)
@@ -213,8 +231,8 @@ export class CrowdRenderer {
     this.show(s, viewer);
   }
 
-  private drive(d: SeatedDriver, viewer: { x: number; z: number }, dt: number): void {
-    if (Math.hypot(d.x - viewer.x, d.z - viewer.z) > DRIVER_SEEN) return;
+  private drive(d: SeatedDriver, viewer: Viewer, dt: number): void {
+    if (Math.hypot(d.x - viewer.x, d.z - viewer.z) > DRIVER_SEEN || outOfSight(d, viewer)) return;
     const wanted = d.officer ? this.officer : undefined;
     if (!wanted && this.builds.length === 0) return;
     const at = { x: d.x, y: 0.05, z: d.z, heading: d.yaw + Math.PI };
@@ -287,7 +305,7 @@ export class CrowdRenderer {
     s.at.heading = heading;
   }
 
-  private show(s: Seen, viewer: { x: number; z: number }): void {
+  private show(s: Seen, viewer: Viewer): void {
     const away = Math.hypot(s.at.x - viewer.x, s.at.z - viewer.z);
     s.sharp = away < (s.sharp ? SHARP.to : SHARP.from);
     const mesh = s.sharp ? s.build.sharp : s.build.light;

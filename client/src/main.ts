@@ -648,6 +648,7 @@ if (streetLife && players && moves) {
   if (players.people) streetLife.expect(STREET.length);
 }
 /** The rest of the street's people, one after the other so that no frame waits for two of them. */
+const cameraAhead = new Vector3();
 const frameBegins = () => new Promise(requestAnimationFrame);
 async function callInTheStreet(): Promise<void> {
   if (!streetLife || !players?.people || !moves) return;
@@ -1761,8 +1762,15 @@ renderer.setAnimationLoop((now) => {
     minimap.draw(here, markers, now / 1000);
     if (fullMap.isOpen) fullMap.draw(here, hospital ? [...markers, hospital] : markers, now / 1000);
   }
+  camera.getWorldDirection(cameraAhead);
+  const level = Math.hypot(cameraAhead.x, cameraAhead.z);
   streetLife?.update(
-    drawPos,
+    // Straight up or down there is no ahead: everybody is drawn.
+    {
+      x: drawPos.x,
+      z: drawPos.z,
+      ...(level > 0.3 && { ahead: { x: cameraAhead.x / level, z: cameraAhead.z / level } }),
+    },
     frameMs / 1000,
     serverClock.ready ? (serverClock.serverTimeAt(now) - INTERP_DELAY_MS) / 1000 : undefined,
   );

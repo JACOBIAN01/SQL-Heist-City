@@ -992,7 +992,7 @@ The same game, sharper and steadier, ready for the light that follows.
 | 60.5 | Squares | trees, benches and bushes in planters on the open lots; the old kit is gone from the game (1.1 MB) | ✅ also put floating benches, bins and boxes of 59.5 back on the ground |
 | 60.6 | Final check | timings, end-to-end tests | ✅ all 9 end-to-end tests pass. The first run failed: without a graphics chip the grass and full trees were too slow to play, so browsers without WebGPU now get lighter trees and no blades |
 
-## Phase 61 — People  🟦
+## Phase 61 — People  ✅
 | Sub | What | Done when | Status |
 |---|---|---|---|
 | 61.1 | The crowd | 23 people instead of 4, sharper close by, 23 recorded moves for men and 23 for women, one move melting into the next | ✅ |
@@ -1000,14 +1000,22 @@ The same game, sharper and steadier, ready for the light that follows.
 | 61.3 | Falling | whoever is put down falls over what is there, the way they were hit; no blood | ✅ |
 | 61.4 | Players' feet | feet stand on steps, kerbs and slopes; heads look round | ✅ |
 | 61.5 | Sharper players | more triangles and finer clothes close by | ✅ |
-| 61.6 | Final check | timings, end-to-end tests, documents | |
+| 61.6 | Final check | timings, end-to-end tests, documents | ✅ |
 
-## Phases 62–65
+## Phase 62 — Action  🟦
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 62.1 | Smoke, dust and fire | smoke is lit by the sun and by the fire under it, fades where it meets a wall, and throws light on the street | |
+| 62.2 | Guns | muzzle flash that lights the shooter and the wall, a wisp of smoke, cases that fall and roll | |
+| 62.3 | Hits | sparks from metal, dust from concrete, splinters from wood, and a mark that fits what was hit; no blood | |
+| 62.4 | Glass and debris | windows and windscreens break into pieces that fall; an explosion leaves pieces and a burnt patch | |
+| 62.5 | Final check | timings, end-to-end tests, documents | |
+
+## Phases 63–65
 Their subphases are written when each one starts.
 
 | Phase | What you will see |
 |---|---|
-| 62 Action | lit smoke and fire, breaking glass, debris, marks that fit the surface |
 | 63 Banks | polished marble, vault doors, alarm lighting, full offices |
 | 64 Sound and camera | recorded 3D sound with echo, a cinematic camera, photo mode |
 | 65 Final check | real student laptops, a full match, the before-and-after album; decide on a bigger map |

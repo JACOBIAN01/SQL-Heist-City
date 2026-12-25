@@ -264,7 +264,7 @@ Tutorial and duel rooms have no police. All numbers are settings.
 
 ## The street (Phase 43)
 
-About 300 passers-by walk the sidewalks (`atmosphere.crowd`). They run from shots and explosions, jump out of the way of cars, and go down to a bumper, a bullet or a fist; they always get up and run. Nobody dies. Each client makes its own crowd, so they are no part of the match: nothing about them is sent, and they cannot be used to hide from or win against anybody. You can see the driver of every moving car, and taking one throws its driver onto the road. Lamps, trees, benches, stalls, awnings and signs differ by district. A car sends them flying; they are for the eye only, so they never stop a car or a bullet.
+About 700 passers-by are in the city (`atmosphere.crowd`): they walk, talk, sit, wait for the bus and cross with the lights. They run from shots and explosions, jump out of the way of cars, and go down to a bumper, a bullet or a fist; they always get up and run. Nobody dies. Each client makes its own crowd, so they are no part of the match: nothing about them is sent, and they cannot be used to hide from or win against anybody. You can see the driver of every moving car, and taking one throws its driver onto the road. Lamps, trees, benches, stalls, awnings and signs differ by district. A car sends them flying; they are for the eye only, so they never stop a car or a bullet.
 
 ## Weather (Phase 29.5)
 

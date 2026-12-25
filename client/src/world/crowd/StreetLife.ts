@@ -12,7 +12,7 @@ import type { BakedPedestrian } from './bakePedestrian';
 import { CrowdModel, type CrowdCar } from './CrowdModel';
 import { StreetProps } from '../street/StreetProps';
 import { placesIn } from './places';
-import { CrowdRenderer, type SeatedDriver } from './CrowdRenderer';
+import { CrowdRenderer, type SeatedDriver, type Viewer } from './CrowdRenderer';
 
 /** Seat of the driver, from the middle of the car: to the left and toward the front (m). */
 const SEAT_LEFT = 0.36;
@@ -91,7 +91,7 @@ export class StreetLife {
   }
 
   /** `matchSeconds` is the clock the traffic lights go by. */
-  update(viewer: { x: number; z: number }, dtSeconds: number, matchSeconds?: number): void {
+  update(viewer: Viewer, dtSeconds: number, matchSeconds?: number): void {
     this.thrownOut();
     const cars = [...this.moving()];
     this.crowd.update(dtSeconds, cars, matchSeconds);
