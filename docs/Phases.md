@@ -1056,3 +1056,4 @@ The owner played it and missed the sharpness: on their screen the game had stepp
 | 66.2 | Our own upscaler | the picture does not go soft as soon as the camera moves | ✅ |
 | 66.3 | Grain in the surfaces | walls, roads, clothes and leaves show the detail their pictures have | ✅ |
 | 66.4 | An empty match lets you in | whoever comes to a round everybody has left gets a new one | ✅ |
+| 66.5 | Squad buttons | a click is never lost because the panel was redrawn under it | ✅ it was redrawn every second |
