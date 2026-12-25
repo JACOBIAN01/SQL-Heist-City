@@ -9,14 +9,19 @@ import { normalLocal, positionLocal, positionPrevious, uniform } from 'three/tsl
 interface Shape {
   shapePositionNode: Node<'vec3'> | null;
   shapeNormalNode: Node<'vec3'> | null;
+  /** Where it was a frame ago, when the shape itself says where it stands (a crowd). */
+  shapeBeforeNode: Node<'vec3'> | null;
 }
 
-function reshape({ shapePositionNode, shapeNormalNode }: Shape, builder: NodeBuilder): void {
+function reshape(
+  { shapePositionNode, shapeNormalNode, shapeBeforeNode }: Shape,
+  builder: NodeBuilder,
+): void {
   if (shapePositionNode) {
     positionLocal.assign(shapePositionNode);
     // Where it was a frame ago, for the upscaler: close enough, as only the place moves fast.
     if ((builder as unknown as { needsPreviousData(): boolean }).needsPreviousData())
-      positionPrevious.assign(shapePositionNode);
+      positionPrevious.assign(shapeBeforeNode ?? shapePositionNode);
   }
   if (shapeNormalNode) normalLocal.assign(shapeNormalNode);
 }
@@ -25,6 +30,7 @@ function reshape({ shapePositionNode, shapeNormalNode }: Shape, builder: NodeBui
 export class ShapedStandardMaterial extends MeshStandardNodeMaterial implements Shape {
   shapePositionNode: Node<'vec3'> | null = null;
   shapeNormalNode: Node<'vec3'> | null = null;
+  shapeBeforeNode: Node<'vec3'> | null = null;
 
   /** A copy of a plain material (from a model file), ready to be given nodes. */
   static from(plain: MeshStandardMaterial): ShapedStandardMaterial {

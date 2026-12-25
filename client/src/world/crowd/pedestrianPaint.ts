@@ -5,6 +5,7 @@ import {
   color,
   float,
   mix,
+  normalMap,
   select,
   smoothstep,
   step,
@@ -35,6 +36,8 @@ export interface PedestrianPaint {
   colours(figure: Figure): readonly number[];
   /** What the shader paints a point with. `region` (float attribute) says what a vertex belongs to. */
   colour(): Node<'vec3'>;
+  /** Folds, seams and features, where there are pictures of them: which way a point faces. */
+  relief?(): Node<'vec3'> | null;
 }
 
 const region = attribute<'float'>('region', 'float');
@@ -69,16 +72,16 @@ export class PaintedBody implements PedestrianPaint {
 }
 
 /**
- * Photographed clothes and faces. Head and body keep their own textures, chosen in the shader: still
- * one draw call. Top and trousers are dyed per person, so that two of the same body are not twins, and the top has the
+ * Photographed clothes and faces, on one sheet a person. Top and trousers are dyed per person, so that two of the same body are not twins, and the top has the
  * colour of the plain figure they are from afar.
  */
 export class RealClothes implements PedestrianPaint {
   readonly attributes = ['aTop', 'aLegs'];
 
   constructor(
-    private readonly head: Texture,
-    private readonly body: Texture,
+    /** Face and clothes on one sheet. */
+    private readonly sheet: Texture,
+    private readonly folds: Texture | null,
   ) {}
 
   colours({ seed, shirt }: Figure): readonly number[] {
@@ -86,7 +89,6 @@ export class RealClothes implements PedestrianPaint {
   }
 
   colour(): Node<'vec3'> {
-    const isHead = varying(select(region.lessThan(0.5), float(1), float(0)));
     const dye = varying(
       select(
         region.greaterThan(2.5),
@@ -94,9 +96,7 @@ export class RealClothes implements PedestrianPaint {
         select(region.greaterThan(0.5).and(region.lessThan(1.5)), vec4(own('aTop'), 1), vec4(0)),
       ),
     );
-    // Both are read everywhere: a texture read inside a branch has no mip level to go by.
-    const face = texture(this.head, uv()).rgb;
-    const cloth = texture(this.body, uv()).rgb;
+    const cloth = texture(this.sheet, uv()).rgb;
     // Folds and seams show through as light and dark; bare skin takes no dye. It is reddish, but
     // unlike red cloth it has clearly more green than blue.
     const light = cloth.dot(vec3(0.3, 0.6, 0.1));
@@ -105,10 +105,30 @@ export class RealClothes implements PedestrianPaint {
       .mul(step(0.05, cloth.r))
       .mul(smoothstep(0.1, 0.25, cloth.g.sub(cloth.b).div(reddish.max(0.001))));
     const dyed = dye.rgb.mul(light.mul(1.6).add(0.12));
-    return select(
-      isHead.greaterThan(0.5),
-      face,
-      mix(cloth, dyed, dye.a.mul(bare.oneMinus()).mul(DYE)),
-    );
+    return mix(cloth, dyed, dye.a.mul(bare.oneMinus()).mul(DYE));
+  }
+
+  relief(): Node<'vec3'> | null {
+    return this.folds && (normalMap(texture(this.folds, uv())) as unknown as Node<'vec3'>);
+  }
+}
+
+/** An officer at the wheel: a face and a uniform, each its own picture, and nothing to dye. */
+export class TwoSheets implements PedestrianPaint {
+  readonly attributes = [];
+
+  constructor(
+    private readonly head: Texture,
+    private readonly body: Texture,
+  ) {}
+
+  colours(): readonly number[] {
+    return [];
+  }
+
+  colour(): Node<'vec3'> {
+    // Both are read everywhere: a texture read inside a branch has no mip level to go by.
+    const onHead = varying(select(region.lessThan(0.5), float(1), float(0)));
+    return mix(texture(this.body, uv()).rgb, texture(this.head, uv()).rgb, onHead);
   }
 }

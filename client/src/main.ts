@@ -55,7 +55,7 @@ import { JobView } from './ui/hud/JobView';
 import { ShopView } from './ui/hud/ShopView';
 import { DuelView } from './ui/hud/DuelView';
 import { StreetLife } from './world/crowd/StreetLife';
-import { bakePedestrian } from './world/crowd/bakePedestrian';
+import { bakeMeanwhile, bakePedestrian } from './world/crowd/bakePedestrian';
 import { foeMarkers, mateMarkers } from './ui/minimap/minimapModel';
 import type { ProgressMessage, ReviewMessage, RoundMessage } from '@heist/shared';
 import type { LookView, Person } from '@heist/shared';
@@ -86,7 +86,10 @@ import { RemotePlayers } from './entities/RemotePlayers';
 import {
   inUniform,
   loadCharacters,
+  FIRST_STRANGERS,
   loadLaw,
+  loadStranger,
+  STREET,
   type LawBodies,
   gltfCharacterFactory,
   portraitOf,
@@ -629,8 +632,25 @@ const streetLife = MAP.city
       String(MAP.id ?? 'city'),
     )
   : undefined;
-if (streetLife && players)
-  streetLife.setBodies(players.street.map((body) => bakePedestrian(body, players.clips)));
+const { clips: moves } = players ?? {};
+if (streetLife && players && moves) {
+  for (const { body, ...who } of players.street)
+    streetLife.addBody(bakePedestrian(body, moves, who));
+  if (players.people) streetLife.expect(STREET.length);
+}
+/** The rest of the street's people, one after the other so that no frame waits for two of them. */
+const frameBegins = () => new Promise(requestAnimationFrame);
+async function callInTheStreet(): Promise<void> {
+  if (!streetLife || !players?.people || !moves) return;
+  for (const name of STREET.slice(FIRST_STRANGERS)) {
+    try {
+      const { body, ...who } = await loadStranger(name);
+      streetLife.addBody(await bakeMeanwhile(frameBegins, body, moves, who));
+    } catch (error) {
+      console.warn(`${name} unavailable`, error);
+    }
+  }
+}
 const leagueView = new LeagueView(i18n);
 document.body.appendChild(leagueView.root);
 /** How everyone looks, as the server last said (cosmetics). */
@@ -711,16 +731,19 @@ const me = new OwnBody(scene, createRig(0), cameraFeel, spawn.yaw, Number(params
 const fallen = new FallenBodies(scene, createRig, () => new MapObstacles(() => MAP));
 /** Who was just hit by what: which way they fall. */
 const blows = new Blows((id) => (id === client.playerId ? drawPos : remotes.positionOf(id)));
+// Nobody joins a match to look at a view, and the street belongs in it.
+if (spot) void callInTheStreet();
 let lawCalled = false;
 /** Play has started: now the guards and officers may take up the connection. */
 function callInTheLaw(): void {
   if (lawCalled || !players?.people) return;
   lawCalled = true;
+  void callInTheStreet();
   loadLaw().then(
     (bodies) => {
       law = bodies;
       remotes.redress();
-      streetLife?.setOfficer(bakePedestrian(bodies.police, players.clips, true));
+      streetLife?.setOfficer(bakePedestrian(bodies.police, players.clips, { uniformed: true }));
     },
     (error: unknown) => console.warn('uniforms unavailable, guards look like anybody', error),
   );
@@ -1715,7 +1738,11 @@ renderer.setAnimationLoop((now) => {
     minimap.draw(here, markers, now / 1000);
     if (fullMap.isOpen) fullMap.draw(here, hospital ? [...markers, hospital] : markers, now / 1000);
   }
-  streetLife?.update(drawPos, frameMs / 1000);
+  streetLife?.update(
+    drawPos,
+    frameMs / 1000,
+    serverClock.ready ? (serverClock.serverTimeAt(now) - INTERP_DELAY_MS) / 1000 : undefined,
+  );
   vehicles.dress(lighting.state.night, camera.position, frameMs / 1000);
   outskirts?.update(frameMs / 1000, weather.rain, camera.position);
   if (lightGrid) {

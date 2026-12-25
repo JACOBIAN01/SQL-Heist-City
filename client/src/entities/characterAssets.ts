@@ -11,8 +11,8 @@ export interface CharacterAssets {
   readonly bodies: readonly Object3D[];
   /** Who each body is, where a player can choose to be them. */
   readonly people?: readonly Person[];
-  /** Body templates for passers-by and drivers; they move by the same clips. */
-  readonly street: readonly Object3D[];
+  /** Passers-by and drivers: the first few, so that the street is never empty (see `loadStranger`). */
+  readonly street: readonly Stranger[];
   readonly clips: ReadonlyMap<string, AnimationClip>;
   /** Plain figures only: a lighter skin tone for each body, swapped in for some players. */
   readonly lightSkins: readonly Texture[];
@@ -30,8 +30,58 @@ const loadMoves = async (gltf: GLTFLoader): Promise<readonly AnimationClip[]> =>
 export const portraitOf = (person: Person): string =>
   `/characters/dressed/portraits/${person}.webp`;
 
-/** The people of the street. Nobody in the crew looks like them, so a stranger is a stranger. */
-export const STREET = ['checked', 'purple', 'windbreaker', 'green'] as const;
+/** A body template for passers-by and drivers. */
+export interface Stranger {
+  readonly body: Object3D;
+  /** Whose recordings they move by. */
+  readonly sex: 'M' | 'F';
+  /** Their clothes are what they are: nobody else's come in another colour. */
+  readonly uniformed: boolean;
+}
+
+/**
+ * The people of the street, by file; the first letter says whose walk they have. Nobody in the crew
+ * looks like them, so a stranger is a stranger.
+ */
+export const STREET = [
+  'm-checked',
+  'f-pink',
+  'm-redjacket',
+  'f-blazer',
+  'm-bluesuit',
+  'f-suit',
+  'm-shorts',
+  'f-scarf',
+  'm-waistcoat',
+  'f-purple',
+  'm-gilet',
+  'f-dress',
+  'm-windbreaker',
+  'f-green',
+  'm-shirt',
+  'f-skirt',
+  'm-bluetee',
+  'f-skirtsuit',
+  'm-argyle',
+  'f-blouse',
+  'm-jumper',
+  'm-dark',
+  'm-lightblue',
+] as const;
+export type StrangerName = (typeof STREET)[number];
+/** This many come with the players; the rest once play has started. */
+export const FIRST_STRANGERS = 4;
+/** Suits do not come in red. */
+const AS_THEY_ARE = /suit|waistcoat|scarf/;
+
+export async function loadStranger(name: StrangerName, gltf = new GLTFLoader()): Promise<Stranger> {
+  const { scene } = await gltf.loadAsync(`${BASE}street/${name}.glb`);
+  return {
+    body: scene,
+    sex: name.startsWith('f') ? 'F' : 'M',
+    uniformed: AS_THEY_ARE.test(name),
+  };
+}
 
 /**
  * Everybody in the city: people in real clothes (Microsoft Rocketbox, MIT), with recorded walks and
@@ -44,11 +94,12 @@ export async function loadPeople(): Promise<CharacterAssets> {
     (await Promise.all(files.map((file) => gltf.loadAsync(`${BASE}dressed/${file}.glb`)))).map(
       (person) => person.scene,
     );
-  const [moves, recorded, bodies, street] = await Promise.all([
+  const [moves, recorded, crowd, bodies, street] = await Promise.all([
     loadMoves(gltf),
     gltf.loadAsync(`${BASE}dressed/animations.glb`),
+    gltf.loadAsync(`${BASE}street/moves.glb`),
     people(PEOPLE),
-    people(STREET),
+    Promise.all(STREET.slice(0, FIRST_STRANGERS).map((name) => loadStranger(name, gltf))),
   ]);
   const [first] = bodies;
   if (!first) throw new Error('the crew did not load');
@@ -57,7 +108,7 @@ export async function loadPeople(): Promise<CharacterAssets> {
     people: PEOPLE,
     street,
     // Everybody has the same bones.
-    clips: clipsFor(first, [...moves, ...recorded.animations]),
+    clips: clipsFor(first, [...moves, ...recorded.animations, ...crowd.animations]),
     lightSkins: [],
   };
 }
@@ -81,7 +132,10 @@ export async function loadPlainFigures(): Promise<CharacterAssets> {
   ]);
   return {
     bodies: [male.scene, female.scene],
-    street: [male.scene, female.scene],
+    street: [
+      { body: male.scene, sex: 'M', uniformed: false },
+      { body: female.scene, sex: 'F', uniformed: false },
+    ],
     clips: new Map(moves.map((clip) => [clip.name, clip])),
     lightSkins: [maleSkin, femaleSkin],
   };

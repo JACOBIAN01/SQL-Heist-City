@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { AnimationMixer, Group, Object3D, Vector3, type AnimationClip } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PEOPLE, UNIFORMS } from '@heist/shared';
-import { MOVES, SEAT } from '../world/crowd/bakePedestrian';
+import { MOVES, SEAT } from '../world/crowd/moves';
 import { thresholdsFor } from './animation';
 import {
   STREET,
@@ -196,12 +196,14 @@ describe.each(PEOPLE)('the crew: %s', (who) => {
 });
 
 describe.each(STREET)('the street: %s', (who) => {
-  const body = jsonOf(`dressed/${who}.glb`);
+  const body = jsonOf(`street/${who}.glb`);
 
-  it('is nothing but a light body and head, in two textures', () => {
+  it('is a body and a head, close by and from afar, on two sheets', () => {
     const skinned = body.nodes.filter((n) => n.skin !== undefined).map((n) => n.name);
-    expect(skinned).toHaveLength(2);
-    expect(skinned.every((name) => name.endsWith(LOD_SUFFIX))).toBe(true);
+    expect(skinned).toHaveLength(4);
+    expect(skinned.filter((name) => name.endsWith(LOD_SUFFIX))).toHaveLength(2);
+    // Hands are one piece: a finger more is a bone more for every pose of everybody.
+    expect(body.nodes.filter((n) => /^(index|thumb)_/.test(n.name))).toEqual([]);
     const { materials, images } = body as unknown as {
       materials: { name: string }[];
       images: unknown[];
@@ -209,7 +211,7 @@ describe.each(STREET)('the street: %s', (who) => {
     // The crowd tells head from clothes by these names.
     expect(materials.map((m) => m.name).sort()).toEqual(['rocketbox_body', 'rocketbox_head']);
     expect(images).toHaveLength(2);
-    expect(bytes(`dressed/${who}.glb`).length).toBeLessThan(300_000);
+    expect(bytes(`street/${who}.glb`).length).toBeLessThan(600_000);
   });
 
   it('does every move of the crowd, and fits under the roof of a car', async () => {
@@ -218,10 +220,14 @@ describe.each(STREET)('the street: %s', (who) => {
     const recorded = await Promise.all([
       clipsOf('animations.glb'),
       clipsOf('dressed/animations.glb'),
+      clipsOf('street/moves.glb'),
     ]);
     const clips = clipsFor(root, recorded.flat());
-    for (const { clip } of Object.values(MOVES))
+    const sex = who.startsWith('f') ? 'F' : 'M';
+    for (const move of Object.values(MOVES)) {
+      const clip = 'own' in move ? `${move.own}_${sex}` : move.shared;
       expect(clips.get(clip)?.tracks.length, clip).toBeGreaterThan(20);
+    }
     const mixer = new AnimationMixer(root);
     mixer.clipAction(clips.get(SEAT.clip) as AnimationClip).play();
     mixer.setTime(0);

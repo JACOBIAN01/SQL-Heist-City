@@ -11,6 +11,7 @@ import {
 import type { BakedPedestrian } from './bakePedestrian';
 import { CrowdModel, type CrowdCar } from './CrowdModel';
 import { StreetProps } from '../street/StreetProps';
+import { placesIn } from './places';
 import { CrowdRenderer, type SeatedDriver } from './CrowdRenderer';
 
 /** Seat of the driver, from the middle of the car: to the left and toward the front (m). */
@@ -55,15 +56,20 @@ export class StreetLife {
     private readonly deps: StreetLifeDeps,
     seed: string,
   ) {
-    this.crowd = new CrowdModel(city, deps.settings, seed);
+    this.crowd = new CrowdModel(city, deps.settings, seed, placesIn(city));
     this.crowd.onShout = deps.onShout;
     this.art = new CrowdRenderer(scene, this.crowd, deps.settings);
     this.props = new StreetProps(scene, city, deps.realLight);
     this.props.onKnock = deps.onKnock;
   }
 
-  setBodies(baked: readonly BakedPedestrian[]): void {
-    this.art.setBodies(baked);
+  /** See CrowdRenderer. */
+  expect(builds: number): void {
+    this.art.expect(builds);
+  }
+
+  addBody(baked: BakedPedestrian): void {
+    this.art.addBody(baked);
   }
 
   setOfficer(baked: BakedPedestrian): void {
@@ -84,10 +90,11 @@ export class StreetLife {
     }
   }
 
-  update(viewer: { x: number; z: number }, dtSeconds: number): void {
+  /** `matchSeconds` is the clock the traffic lights go by. */
+  update(viewer: { x: number; z: number }, dtSeconds: number, matchSeconds?: number): void {
     this.thrownOut();
     const cars = [...this.moving()];
-    this.crowd.update(dtSeconds, cars);
+    this.crowd.update(dtSeconds, cars, matchSeconds);
     this.props.update(viewer, dtSeconds, cars);
     this.art.update(viewer, dtSeconds, this.drivers());
   }
