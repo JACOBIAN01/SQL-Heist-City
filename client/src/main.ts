@@ -201,7 +201,7 @@ import { buildBankDecor } from './world/bank/BankDecorArt';
 import { BankLod } from './world/bank/BankLod';
 import { buildBankFixtures } from './world/bank/BankFixturesArt';
 import { buildBankShells, insideDressedBank } from './world/bank/BankShellArt';
-import { createBankMaterials } from './world/bank/bankMaterials';
+import { BankPictures, createBankMaterials } from './world/bank/bankMaterials';
 import { VaultArt } from './world/bank/VaultArt';
 import { loadInteriorKit, type InteriorKit } from './world/bank/InteriorKit';
 import { loadCity, type LoadedCity } from './world/city/loadCity';
@@ -269,7 +269,8 @@ const BLAST_FELT = 45;
 const hourParam = params.get('hour');
 const fixedHour = hourParam !== null && hourParam !== '' ? Number(hourParam) : undefined;
 // Banks are dressed (floors, walls, ceilings, stone) instead of drawn as plain boxes.
-const bankMaterials = MAP.banks?.length ? createBankMaterials() : undefined;
+const bankPictures = new BankPictures();
+const bankMaterials = MAP.banks?.length ? createBankMaterials(bankPictures) : undefined;
 const mapObject = buildMapObject(MAP, bankMaterials ? insideDressedBank(MAP) : undefined);
 scene.add(mapObject);
 // Interiors are drawn only near a bank, and only the storeys that can be seen (BankLod).
@@ -400,6 +401,7 @@ if (city)
 let interiorKit: InteriorKit | undefined;
 /** Everything the game can start without; downloads begin once you are in the match. */
 const later = new BackgroundLoads();
+if (bankMaterials) later.add('bank pictures', () => bankPictures.load());
 if (MAP.banks?.length)
   later.add('bank furniture', async () => {
     const kit = await loadInteriorKit();

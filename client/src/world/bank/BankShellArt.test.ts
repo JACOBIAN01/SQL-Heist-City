@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { BufferGeometry, Mesh } from 'three';
+import { Raycaster, Vector3, type BufferGeometry, type Mesh } from 'three';
 import { BANK_1, HEIST_MAP, box, compileBank, type GameMap } from '@heist/shared';
 import { buildMapObject } from '../MapRenderer';
 import { BankShellBuilder, insideDressedBank, subtractRect } from './BankShellArt';
 import { createBankMaterials } from './bankMaterials';
+import { WINDOW, wallSpots } from './wallOpenings';
 
 const materials = createBankMaterials();
 const site = { tier: 1, x: 10, z: -4 };
@@ -61,19 +62,21 @@ describe('BankShellBuilder (Bank 1)', () => {
   const area = (s: string, y: number) => floorArea(mesh(s)?.geometry, y);
 
   it('floors the ground storey once, wall to wall, with each room in its finish', () => {
-    const ground = ['marble', 'wood', 'tile', 'carpet', 'steel'].reduce(
+    const ground = ['terrazzo', 'darkMarble', 'brass', 'wood', 'tile'].reduce(
       (a, s) => a + area(s, 0.01),
       0,
     );
     expect(ground).toBeCloseTo(BANK_1.width * BANK_1.depth, 3);
-    // The back office is tiled; behind the counter is wood; the lobby is marble.
-    expect(area('tile', 0.01)).toBeCloseTo(64, 3);
+    // The back office is tiled, up to the walls; behind the counter is wood; the lobby is stone,
+    // with a dark band round it.
+    expect(area('tile', 0.01)).toBeCloseTo(7.8 * 7.8, 3);
     expect(area('wood', 0.01)).toBeGreaterThan(0);
-    expect(area('marble', 0.01)).toBeGreaterThan(100);
+    expect(area('terrazzo', 0.01)).toBeGreaterThan(100);
+    expect(area('darkMarble', 0.01)).toBeGreaterThan(5);
   });
 
   it('lays the vault in steel, floor and walls, and carpets the offices', () => {
-    expect(area('steel', 6)).toBeCloseTo(64, 3);
+    expect(area('steel', 6)).toBeCloseTo(7.8 * 7.8, 3);
     expect(
       within(mesh('steel')?.geometry, {
         minX: site.x + 4,
@@ -86,14 +89,32 @@ describe('BankShellBuilder (Bank 1)', () => {
     expect(area('carpet', 3)).toBeGreaterThan(300); // storey 1, minus the stairwell
   });
 
-  it('dresses the outside in stone with a roof, and the inside with wainscoted walls and ceilings', () => {
-    for (const s of ['stone', 'roof', 'plaster', 'panel', 'ceiling', 'counter', 'trim'])
+  it('dresses the outside in stone with a roof, and the inside with panelled walls and ceilings', () => {
+    for (const s of ['stone', 'roof', 'plaster', 'panel', 'ceiling', 'counter', 'trim', 'lamp'])
       expect(mesh(s), s).toBeDefined();
   });
 
   it('lets only the outside take sun and cast shadows', () => {
     expect(mesh('stone')?.castShadow).toBe(true);
     expect(mesh('plaster')?.receiveShadow).toBe(true);
+  });
+});
+
+describe('BankShellBuilder windows', () => {
+  it('leaves a hole in the wall where a window is, all the way to its glass', () => {
+    const windows = wallSpots(BANK_1, site).filter((s) => s.kind === 'window' && s.storey === 0);
+    expect(windows.length).toBeGreaterThan(3);
+    const { along, wall } = windows[0] as (typeof windows)[number];
+    const u = along - WINDOW.width / 4;
+    const at = new Vector3(...(wall.alongX ? [u, 1.4, wall.fixed] : [wall.fixed, 1.4, u]));
+    const inward = new Vector3(wall.n[0], 0, wall.n[1]);
+    shell.updateMatrixWorld(true);
+    const [first] = new Raycaster(at.clone().add(inward), inward.clone().negate()).intersectObject(
+      shell,
+      true,
+    );
+    expect(first?.object.name).toBe('bank-window-panes');
+    expect(first?.distance).toBeCloseTo(1 + WINDOW.deep, 3);
   });
 });
 
@@ -113,7 +134,7 @@ describe('BankShellBuilder storeys', () => {
     const names = (storey: number) =>
       groups.find((g) => g.userData.storey === storey)?.children.map((c) => c.name) ?? [];
     expect(names(0)).toEqual(
-      expect.arrayContaining(['bank-marble', 'bank-plaster', 'bank-ceiling']),
+      expect.arrayContaining(['bank-terrazzo', 'bank-plaster', 'bank-window-panes']),
     );
     // Only the top storey has the vault's steel.
     expect(names(2)).toContain('bank-steel');

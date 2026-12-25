@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "size": 1024,
+  "surfaces": [
+    {
+      "name": "marbleWhite",
+      "metres": 1.6,
+      "hash": "6195dceb"
+    },
+    {
+      "name": "marbleCream",
+      "metres": 1.6,
+      "hash": "c26f18eb"
+    },
+    {
+      "name": "marbleGreen",
+      "metres": 1.6,
+      "hash": "c8cfa973"
+    },
+    {
+      "name": "marbleBlack",
+      "metres": 1.4,
+      "hash": "4fe6649f"
+    },
+    {
+      "name": "travertine",
+      "metres": 1.2,
+      "hash": "3d1de08d"
+    },
+    {
+      "name": "granite",
+      "metres": 1.2,
+      "hash": "a7ce7f27"
+    },
+    {
+      "name": "parquet",
+      "metres": 3.4,
+      "hash": "c8a6dfa6"
+    },
+    {
+      "name": "rosewood",
+      "metres": 2.43,
+      "hash": "f075891b"
+    },
+    {
+      "name": "walnut",
+      "metres": 1,
+      "hash": "239b3ddd"
+    },
+    {
+      "name": "carpet",
+      "metres": 0.7,
+      "hash": "b88d6483"
+    },
+    {
+      "name": "brushed",
+      "metres": 0.8,
+      "hash": "fbaae28b"
+    },
+    {
+      "name": "leather",
+      "metres": 0.4,
+      "hash": "e9ff0500"
+    },
+    {
+      "name": "plaster",
+      "metres": 2,
+      "hash": "6ff6d5ad"
+    }
+  ]
+}

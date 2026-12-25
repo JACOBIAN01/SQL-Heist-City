@@ -1,6 +1,6 @@
 import { Color, Vector3, type Scene } from 'three';
 import type { Node } from 'three/webgpu';
-import { indoors, roomRadiance } from './rooms';
+import { indoors, roomLight, roomMirror } from './rooms';
 import { Fn, If, float, mix, smoothstep, uniform, vec3 } from 'three/tsl';
 
 /** Three.js reads these from a scene; its types do not say so. */
@@ -101,7 +101,12 @@ export const skyEnvironment = (around?: Around) =>
       });
     }
     const sky = clear.mul(SKY.strength);
-    const light = mix(sky, roomRadiance(direction, blur), indoors());
+    const light = sky.toVar();
+    const inside = indoors().toVar();
+    If(inside.greaterThan(0), () => {
+      const room = mirrors ? roomMirror(direction, blur) : roomLight(direction);
+      light.assign(mix(light, room, inside));
+    });
     if (!around) return light;
     const near = around.light().toVar();
     const lit = light.mul(near.a).add(near.rgb.mul(blur));

@@ -17,9 +17,8 @@ describe('surfaces', () => {
   });
 
   it('refuses a file that lacks one', () => {
-    expect(() => parseSurfaces({ ...manifest, surfaces: manifest.surfaces.slice(1) })).toThrow(
-      /lacks/,
-    );
+    const short = { version: 1, ...manifest, surfaces: manifest.surfaces.slice(1) };
+    expect(() => parseSurfaces(short)).toThrow(/lacks/);
   });
 
   it('gives each surface its own layer and its real size', () => {

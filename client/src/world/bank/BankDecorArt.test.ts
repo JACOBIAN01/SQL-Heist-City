@@ -36,36 +36,12 @@ describe('buildBankDecor', () => {
     expect(tris('decor-solid')).toBeGreaterThanOrEqual(desks * 48);
   });
 
-  it('hangs windows and pictures on the outside walls, in a handful of meshes', () => {
-    expect(part('window-panes')).toBeDefined();
+  it('hangs pictures on the outside walls', () => {
     expect(part('pictures')).toBeDefined();
   });
 
-  it('keeps windows off shelves, doors and the vault', () => {
-    expect(parts('window-panes').length).toBeGreaterThan(1);
-    // Bank 1's vault is the back-right room of storey 2 (x 4…12, z −9…−1 from the centre).
-    for (const mesh of parts('window-panes')) {
-      const panes = mesh.geometry.getAttribute('position');
-      for (let i = 0; i < panes.count; i++) {
-        const [x, y, z] = [panes.getX(i) - 10, panes.getY(i), panes.getZ(i) + 8];
-        expect(y > 6 && x > 4 && z < -1 && z > -9, 'window inside the vault').toBe(false);
-      }
-    }
-  });
-
-  it('puts a pool of light under lamps and soft shadows under furniture', () => {
-    expect(tris('light-pools')).toBeGreaterThan(20);
+  it('puts soft shadows under furniture', () => {
     expect(tris('soft-shadows')).toBeGreaterThan(20);
-  });
-
-  it('darkens the windows at night', () => {
-    const pane = part('window-panes')?.material as unknown as {
-      emissiveIntensity: number;
-    };
-    decor.setNight(0);
-    const day = pane.emissiveIntensity;
-    decor.setNight(1);
-    expect(pane.emissiveIntensity).toBeLessThan(day);
   });
 
   it('dresses a bigger bank too', () => {

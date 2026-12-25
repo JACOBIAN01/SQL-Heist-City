@@ -37,6 +37,7 @@ const STREAMED = [
   join(publicDir, 'characters/dressed/law/'),
   join(publicDir, 'characters/dressed/fine/'),
   join(publicDir, 'guns/'),
+  join(publicDir, 'interior/surfaces/'),
   ...laterStrangers(),
 ];
 /** Passers-by but the first few, read from the game's own list so that the two cannot drift apart. */

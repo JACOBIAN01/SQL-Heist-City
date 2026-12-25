@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
 import { BANK_1, BANK_LAYOUTS, placeFurniture, type GameMap } from '@heist/shared';
-import { buildBankFurniture, ceilingLightSpots, CEILING_LIGHT } from './BankFurnitureArt';
+import { buildBankFurniture } from './BankFurnitureArt';
+import { ceilingLightSpots } from './ceilingLamps';
 import { interiorKitFrom } from './InteriorKit';
 
 const shared = new MeshBasicMaterial();
@@ -58,13 +59,13 @@ describe('buildBankFurniture', () => {
     expect(box?.max.x).toBeCloseTo(Math.max(...here.map((p) => p.x)) + 0.5, 0);
   });
 
-  it('hangs door leaves and ceiling lamps into their storeys when the kit has them', () => {
-    const rich = kitWith([...new Set(placed.map((p) => p.piece)), 'Door_1', CEILING_LIGHT]);
+  it('hangs door leaves into their storeys when the kit has them', () => {
+    const rich = kitWith([...new Set(placed.map((p) => p.piece)), 'Door_1']);
     const plain = buildBankFurniture(kit, map);
     const withExtras = buildBankFurniture(rich, map);
     const count = (root: Group, storey: number) => tris(storeyMeshes(root, storey)[0] as Mesh);
-    // Storey 0: two leaves in the staff doorway, plus a grid of ceiling panels.
-    expect(count(withExtras, 0)).toBeGreaterThan(count(plain, 0) + 2 * 12);
+    // Storey 0: two leaves in the staff doorway.
+    expect(count(withExtras, 0)).toBe(count(plain, 0) + 2 * 12);
   });
 
   it("puts the top storey's ceiling lamps on the top storey, not above the roof", () => {
@@ -72,6 +73,14 @@ describe('buildBankFurniture', () => {
     const storeys = new Set(spots.map((s) => s.storey));
     expect([...storeys].sort()).toEqual([0, 1, 2]);
     for (const s of spots) expect(s.y).toBeLessThanOrEqual((s.storey + 1) * BANK_1.storeyHeight);
+  });
+
+  it('hangs no lamp where a chandelier hangs', () => {
+    const lamps = ceilingLightSpots(BANK_1, { tier: 1, x: 0, z: 0 });
+    const chandeliers = (BANK_1.furniture ?? []).filter((f) => f.piece === 'Light_Chandelier');
+    for (const c of chandeliers)
+      for (const l of lamps)
+        if (l.storey === c.storey) expect(Math.hypot(l.x - c.x, l.z - c.z)).toBeGreaterThan(1.1);
   });
 
   it('skips pieces the kit lacks and maps without banks', () => {

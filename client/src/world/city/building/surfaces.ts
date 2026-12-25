@@ -41,17 +41,35 @@ const manifestSchema = z.object({
   version: z.literal(1),
   size: z.number().int().positive(),
   surfaces: z.array(
-    z.object({ name: z.enum(SURFACES), metres: z.number().positive(), hash: z.string() }),
+    z.object({ name: z.string(), metres: z.number().positive(), hash: z.string() }),
   ),
 });
-export type SurfaceManifest = z.infer<typeof manifestSchema>;
 
-export function parseSurfaces(json: unknown): SurfaceManifest {
-  const manifest = manifestSchema.parse(json);
-  const missing = SURFACES.filter((s) => !manifest.surfaces.some((m) => m.name === s));
-  if (missing.length) throw new Error(`surfaces.json lacks ${missing.join(', ')}`);
-  return manifest;
+/** What a folder of surfaces holds, in the order of their layers. */
+export interface Manifest<Name extends string> {
+  readonly size: number;
+  readonly surfaces: readonly {
+    readonly name: Name;
+    readonly metres: number;
+    readonly hash: string;
+  }[];
 }
+export type SurfaceManifest = Manifest<Surface>;
+
+/** Checks that a folder holds exactly the surfaces somebody is going to ask for. */
+export function parseManifest<Name extends string>(
+  json: unknown,
+  names: readonly Name[],
+): Manifest<Name> {
+  const { size, surfaces } = manifestSchema.parse(json);
+  const missing = names.filter((s) => !surfaces.some((m) => m.name === s));
+  if (missing.length) throw new Error(`surfaces.json lacks ${missing.join(', ')}`);
+  const strange = surfaces.filter((m) => !(names as readonly string[]).includes(m.name));
+  if (strange.length) throw new Error(`nobody knows ${strange.map((m) => m.name).join(', ')}`);
+  return { size, surfaces: surfaces as unknown as Manifest<Name>['surfaces'] };
+}
+
+export const parseSurfaces = (json: unknown): SurfaceManifest => parseManifest(json, SURFACES);
 
 const PLAIN: Tint = [1, 1, 1];
 
@@ -118,11 +136,18 @@ async function pixels(url: string, size: number): Promise<Uint8ClampedArray> {
   return ctx.getImageData(0, 0, size, size).data;
 }
 
-/** Downloads all surfaces (5.7 MB) and stacks them into two texture arrays. */
-export async function loadSurfaces(
-  baseUrl = '/city/surfaces/',
-): Promise<{ skins: Skins; textures: SurfaceTextures }> {
-  const manifest = parseSurfaces(await (await fetch(`${baseUrl}surfaces.json`)).json());
+/** Downloads the city's surfaces (5.7 MB). */
+export async function loadSurfaces(): Promise<{ skins: Skins; textures: SurfaceTextures }> {
+  const { manifest, textures } = await loadPack('/city/surfaces/', SURFACES);
+  return { skins: new Skins(manifest), textures };
+}
+
+/** Downloads a folder of surfaces and stacks them into two texture arrays. */
+export async function loadPack<Name extends string>(
+  baseUrl: string,
+  names: readonly Name[],
+): Promise<{ manifest: Manifest<Name>; textures: SurfaceTextures }> {
+  const manifest = parseManifest(await (await fetch(`${baseUrl}surfaces.json`)).json(), names);
   const { size, surfaces } = manifest;
   const colour = surfaceArray(size, surfaces.length, true);
   const relief = surfaceArray(size, surfaces.length, false);
@@ -139,5 +164,5 @@ export async function loadSurfaces(
   );
   colour.needsUpdate = true;
   relief.needsUpdate = true;
-  return { skins: new Skins(manifest), textures: { colour, relief } };
+  return { manifest, textures: { colour, relief } };
 }

@@ -1014,8 +1014,8 @@ The same game, sharper and steadier, ready for the light that follows.
 ## Phase 63 — Banks  🟦
 | Sub | What | Done when | Status |
 |---|---|---|---|
-| 63.1 | Surfaces | floors, walls and ceilings are photographed marble, wood, carpet, stone and steel; polished ones mirror the room | |
-| 63.2 | Rooms | skirting, panels, cornices and coffered ceilings with real depth; windows you look out of at the real street | |
+| 63.1 | Surfaces | floors, walls and ceilings are photographed marble, wood, carpet, stone and steel; polished ones mirror the room | ✅ |
+| 63.2 | Rooms | skirting, panels, cornices and coffered ceilings with real depth; windows you look out of at the real street | ✅ |
 | 63.3 | Vaults | a heavy round door with its works to be seen, walls of deposit boxes, cash you would want | |
 | 63.4 | Alarm | turning red light that sweeps over walls, floor and people | |
 | 63.5 | Offices | real furniture and what lies on it: lamps, screens, papers, books, plants | |

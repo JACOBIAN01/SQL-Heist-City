@@ -66,15 +66,13 @@ async function realKit() {
 }
 
 /**
- * The frame budget for bank art (docs/frontend.md "Budgets"): the whole frame
- * is held to < 200 draw calls and < 400k triangles, with the city taking
- * about 60 calls and a crowd of players about 3 each, so one bank may take
- * only a slice of it.
+ * The budget for bank art (docs/performance.md): a whole frame may take 1,500 draw calls and 5
+ * million triangles, and a bank you stand in hides most of the city, so it may take a fair slice.
  */
 export const BANK_BUDGET = {
   /** One bank anywhere: inside on any storey, or its front from the street. */
-  calls: 50,
-  triangles: 80_000,
+  calls: 120,
+  triangles: 600_000,
   /** A bank's outside alone (seen from afar). */
   outsideCalls: 16,
 } as const;

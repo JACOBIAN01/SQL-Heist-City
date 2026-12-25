@@ -40,6 +40,8 @@ Twenty models from [Mint](https://mint.gg/free-3d-models), CC0 1.0 (public domai
 ## Walls, roofs, pavements and land
 Twenty-four photographed surfaces from [Poly Haven](https://polyhaven.com/textures), CC0 1.0 (public domain; credit not required but given gladly): `red_brick`, `brick_wall_09`, `red_brick_03`, `painted_brick`, `marble_01`, `granite_tile`, `concrete_wall_008`, `concrete_wall_007`, `white_stucco`, `painted_plaster_wall`, `corrugated_iron`, `blue_metal_plate`, `painted_metal_shutter`, `weathered_planks`, `bitumen`, `gravel_concrete`, `asphalt_02`, `asphalt_04`, `concrete_pavement`, `pavement_03`, `aerial_grass_rock`, `grass_path_2`, `sand_01`, `rock_face_03`. Modified: 1024 px, brightness evened out, those that get painted made colourless, relief and roughness packed into one picture. Build steps: `tools/city/README.md`.
 
+Inside the banks, thirteen more, all CC0 1.0: from [ambientCG](https://ambientcg.com) `Marble012`, `Marble014`, `Marble009`, `Marble016`, `Travertine009`, `Granite005A`, `Carpet012`, `Metal009`; from Poly Haven `herringbone_parquet`, `rosewood_veneer1`, `smoked_walnut_veneer`, `brown_leather`, `painted_plaster_wall`. Modified in the same way.
+
 ## Interior furniture
 **Ultimate House Interior** pack by [Quaternius](https://quaternius.com), CC0 1.0. Used for bank interiors (Phase 11). Modified: 64 pieces kept, halved to life size, colours baked into vertices, normals dropped. Build steps: `tools/city/README.md`.
 

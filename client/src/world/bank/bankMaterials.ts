@@ -1,375 +1,318 @@
-import { CanvasTexture, Color, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { CanvasTexture, Color, RepeatWrapping, SRGBColorSpace, Vector2, Vector4 } from 'three';
+import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import {
+  cameraViewMatrix,
+  dFdx,
+  dFdy,
+  float,
+  fwidth,
+  hash,
+  int,
+  mix,
+  normalWorldGeometry,
+  positionWorld,
+  smoothstep,
+  texture as sample,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+} from 'three/tsl';
 import { SeededRng } from '@heist/shared';
+import { lampGlow } from '../../render/rooms';
+import { hollows } from '../../render/wetGround';
+import type { SurfaceTextures } from '../city/building/surfaces';
+import { loadBankPictures, pictureOf, plainPictures, type BankPicture } from './bankPictures';
 
-/** Every surface a bank interior or shell is drawn with. */
-export type BankSurface =
-  | 'marble'
-  | 'wood'
-  | 'carpet'
-  | 'tile'
-  | 'steel'
-  | 'plaster'
-  | 'panel'
-  | 'steelWall'
-  | 'ceiling'
-  | 'counter'
-  | 'trim'
-  | 'stone'
-  | 'sandstone'
-  | 'granite'
-  | 'limestone'
-  | 'whitestone'
-  | 'marbleWall'
-  | 'roof'
-  | 'deposit'
-  | 'brass'
-  | 'cash'
-  | 'cashTwin'
-  | 'cashLoose';
-
-/**
- * How a surface's texture meets the geometry. `metres`: the texture covers
- * `size` metres (floors, stone). `storey`: it spans one storey's height, so
- * the wainscot and skirting sit at the same height on every wall.
- */
-export interface SurfaceStyle {
-  readonly base: number;
-  readonly uv: 'metres' | 'storey';
-  /** Metres one texture repeat covers (`metres` mode). */
-  readonly size: number;
-  readonly roughness: number;
-  readonly metalness: number;
+/** How stone is cut: slabs of `w` × `h` m, every other row pushed along by `shift` of a slab. */
+interface Slabs {
+  readonly w: number;
+  readonly h: number;
+  readonly shift?: number;
+  /** Width of the joint (m), and how light it is (1: as light as the stone). */
+  readonly gap?: number;
+  readonly joint?: number;
+  /** How much the slabs differ from each other in colour. */
+  readonly differ?: number;
+  /** A small square of another stone let in where four slabs meet. */
+  readonly inset?: { readonly picture: BankPicture; readonly size: number };
 }
 
-export const SURFACES: Readonly<Record<BankSurface, SurfaceStyle>> = {
-  marble: { base: 0xe6e0d4, uv: 'metres', size: 2, roughness: 0.25, metalness: 0 },
-  wood: { base: 0x8a5a36, uv: 'metres', size: 1, roughness: 0.55, metalness: 0 },
-  carpet: { base: 0x2f3b52, uv: 'metres', size: 1, roughness: 0.95, metalness: 0 },
-  tile: { base: 0xc9ccd0, uv: 'metres', size: 1, roughness: 0.4, metalness: 0 },
-  steel: { base: 0x7d848c, uv: 'metres', size: 2, roughness: 0.35, metalness: 0.7 },
-  plaster: {
-    base: 0xd9d2c3,
-    uv: 'storey',
-    size: 3,
-    roughness: 0.85,
-    metalness: 0,
+/** What a surface is made of. Texture coordinates are metres everywhere in a bank. */
+export interface SurfaceStyle {
+  readonly picture: BankPicture;
+  /** Multiplies the picture; white shows it as it is. */
+  readonly tint?: number;
+  /** Shows the picture this many times larger. */
+  readonly scale?: number;
+  /** Multiplies the roughness of the picture. */
+  readonly rough?: number;
+  readonly metal?: number;
+  /** How much of the picture's stains and grain shows (1: all; 0: its average colour). */
+  readonly grain?: number;
+  /** How deep its relief looks. */
+  readonly relief?: number;
+  readonly slabs?: Slabs;
+}
+
+const ASHLAR: Slabs = { w: 0.7, h: 0.35, shift: 0.5, gap: 0.008, joint: 0.5, differ: 0.16 };
+
+/** Every surface a bank is drawn with, inside and out. */
+export const SURFACES = {
+  // Floors: from terrazzo in the smallest bank to white marble with black insets in the richest.
+  terrazzo: {
+    picture: 'granite',
+    tint: 0xd9cfc0,
+    rough: 2.2,
+    slabs: { w: 0.6, h: 0.6, differ: 0.05 },
   },
-  panel: { base: 0xc8bba4, uv: 'storey', size: 3, roughness: 0.7, metalness: 0 },
+  travertineFloor: { picture: 'travertine', rough: 1.6, slabs: { w: 0.9, h: 0.6, shift: 0.5 } },
+  creamFloor: {
+    picture: 'marbleCream',
+    slabs: { w: 1, h: 1, inset: { picture: 'marbleGreen', size: 0.13 } },
+  },
+  marble: {
+    picture: 'marbleWhite',
+    slabs: { w: 1, h: 1, inset: { picture: 'marbleBlack', size: 0.13 } },
+  },
+  stairs: { picture: 'marbleCream', rough: 1.8 },
+  /** The band round a stone floor, the foot of a marble wall. */
+  darkMarble: { picture: 'marbleGreen', slabs: { w: 1.2, h: 1.2, joint: 0.8 } },
+  wood: { picture: 'parquet', rough: 3.6, tint: 0xf0e2d2 },
+  carpet: { picture: 'carpet', tint: 0x3d4a66, relief: 1.3 },
+  carpetRed: { picture: 'carpet', tint: 0x6e2a2c, relief: 1.3 },
+  tile: { picture: 'plaster', tint: 0xf4f5f2, rough: 0.22, slabs: { w: 0.3, h: 0.3, joint: 0.55 } },
+  steel: {
+    picture: 'brushed',
+    tint: 0x9aa1a8,
+    metal: 0.85,
+    rough: 0.75,
+    slabs: { w: 1, h: 1, gap: 0.006, joint: 0.25, differ: 0.14 },
+  },
+  // Walls and ceilings.
+  plaster: { picture: 'plaster', tint: 0xfff3dd, relief: 0.4, grain: 0.3 },
+  dado: { picture: 'plaster', tint: 0x8d9b8c, rough: 0.55, relief: 0.35, grain: 0.3 },
+  panel: { picture: 'rosewood', rough: 0.85 },
   steelWall: {
-    base: 0x6f767e,
-    uv: 'storey',
-    size: 3,
-    roughness: 0.35,
-    metalness: 0.7,
+    picture: 'brushed',
+    tint: 0x8f969e,
+    metal: 0.85,
+    rough: 0.8,
+    slabs: { w: 1.2, h: 0.72, gap: 0.008, joint: 0.2, differ: 0.12 },
   },
-  ceiling: {
-    base: 0xeceae4,
-    uv: 'metres',
-    size: 1.2,
-    roughness: 0.9,
-    metalness: 0,
+  marbleWall: { picture: 'marbleCream', slabs: { w: 1.2, h: 0.9, joint: 0.6, gap: 0.002 } },
+  ceiling: { picture: 'plaster', tint: 0xffffff, relief: 0.2, grain: 0.12 },
+  acoustic: {
+    picture: 'plaster',
+    tint: 0xffffff,
+    relief: 1.4,
+    grain: 0.5,
+    slabs: { w: 0.6, h: 0.6, gap: 0.02, joint: 1.25, differ: 0.03 },
   },
-  counter: { base: 0x4a2f20, uv: 'metres', size: 1, roughness: 0.5, metalness: 0 },
-  trim: { base: 0x3a2618, uv: 'metres', size: 1, roughness: 0.5, metalness: 0 },
-  stone: { base: 0x9c958a, uv: 'metres', size: 2, roughness: 0.9, metalness: 0 },
-  // Cladding by tier (BankLayout.cladding): warm sandstone, dark granite, pale limestone, white marble.
-  sandstone: { base: 0xc2a074, uv: 'metres', size: 2, roughness: 0.9, metalness: 0 },
-  granite: { base: 0x5d6068, uv: 'metres', size: 2, roughness: 0.6, metalness: 0 },
-  limestone: { base: 0xd6cdb6, uv: 'metres', size: 2, roughness: 0.85, metalness: 0 },
-  whitestone: {
-    base: 0xf0ede6,
-    uv: 'metres',
-    size: 2,
-    roughness: 0.35,
-    metalness: 0,
-  },
-  marbleWall: {
-    base: 0xe9e3d6,
-    uv: 'storey',
-    size: 3,
-    roughness: 0.3,
-    metalness: 0,
-  },
-  cashTwin: {
-    base: 0x93ab7c,
-    uv: 'metres',
-    size: 0.2,
-    roughness: 0.8,
-    metalness: 0,
-  },
-  cashLoose: {
-    base: 0x6b8a5e,
-    uv: 'metres',
-    size: 0.2,
-    roughness: 0.85,
-    metalness: 0,
-  },
-  roof: { base: 0x3b3d40, uv: 'metres', size: 4, roughness: 0.95, metalness: 0 },
-  deposit: {
-    base: 0x8a9097,
-    uv: 'metres',
-    size: 1,
-    roughness: 0.3,
-    metalness: 0.75,
-  },
-  brass: { base: 0xc8a14a, uv: 'metres', size: 1, roughness: 0.3, metalness: 0.9 },
-  cash: { base: 0x7e9a6a, uv: 'metres', size: 0.2, roughness: 0.8, metalness: 0 },
-};
+  moulding: { picture: 'plaster', tint: 0xffffff, rough: 0.7, relief: 0.15, grain: 0.1 },
+  counter: { picture: 'rosewood', rough: 0.55 },
+  trim: { picture: 'rosewood', rough: 0.7, tint: 0xd8c8bc },
+  // Outside. Cladding by tier (BankLayout.cladding).
+  stone: { picture: 'granite', tint: 0xa59c8e, rough: 9, slabs: ASHLAR },
+  sandstone: { picture: 'travertine', tint: 0xe0b684, rough: 8, slabs: ASHLAR },
+  granite: { picture: 'granite', tint: 0x777a83, rough: 5, slabs: ASHLAR },
+  limestone: { picture: 'travertine', tint: 0xf3ead8, rough: 8, slabs: ASHLAR },
+  whitestone: { picture: 'marbleWhite', rough: 4, slabs: ASHLAR },
+  facadeStone: { picture: 'marbleCream', rough: 3 },
+  roof: { picture: 'plaster', tint: 0x4b4d50 },
+  brass: { picture: 'brushed', tint: 0xe2b45c, metal: 1, rough: 0.6 },
+} as const satisfies Record<string, SurfaceStyle>;
+type Photographed = keyof typeof SURFACES;
+
+/** Surfaces drawn in code: notes, and the little doors of the deposit boxes. */
+const DRAWN = {
+  deposit: { base: 0x8a9097, roughness: 0.3, metalness: 0.75 },
+  cash: { base: 0x7e9a6a, roughness: 0.8, metalness: 0 },
+  cashTwin: { base: 0x93ab7c, roughness: 0.8, metalness: 0 },
+  cashLoose: { base: 0x6b8a5e, roughness: 0.85, metalness: 0 },
+} as const;
+type Drawn = keyof typeof DRAWN;
+
+export type BankSurface = Photographed | Drawn | 'lamp';
+export type BankMaterials = Readonly<Record<BankSurface, MeshStandardNodeMaterial>>;
+
+/** The pictures every bank material reads; the real ones take the place of the plain ones. */
+export class BankPictures {
+  private readonly plain = plainPictures();
+  readonly colour = sample(this.plain.colour);
+  readonly relief = sample(this.plain.relief);
+
+  show({ colour, relief }: SurfaceTextures): void {
+    this.colour.value = colour;
+    this.relief.value = relief;
+  }
+
+  async load(): Promise<void> {
+    this.show(await loadBankPictures());
+  }
+}
+
+/**
+ * A photographed surface, cut into slabs if it is stone. No two slabs show the same piece of the
+ * picture, and each lies a hair differently, so that a polished floor mirrors a room in pieces, as
+ * real ones do.
+ * Everything a style says is a uniform, not a number in the shader. Why: all of them are then one
+ * shader, compiled once.
+ */
+function photographed(name: string, style: SurfaceStyle, from: BankPictures) {
+  const m = new MeshStandardNodeMaterial({ name: `bank-${name}` });
+  const { layer, metres, colour } = pictureOf(style.picture);
+  const { w = 0, h = 1, shift = 0, gap = 0.003, joint = 0.45 } = style.slabs ?? {};
+  const { differ = 0.08, inset } = style.slabs ?? {};
+  const size = uniform(metres * (style.scale ?? 1));
+  const cut = uniform(new Vector4(w || 1, h, shift, gap));
+  const isCut = uniform(w ? 1 : 0);
+  const look = uniform(new Vector2(joint, differ));
+  const other = inset ? pictureOf(inset.picture) : { layer, metres };
+  const letIn = uniform(new Vector2(inset?.size ?? 0, other.layer));
+  const own = uniform(layer);
+
+  const at = uv();
+  const row = at.y.div(cut.y).floor();
+  const across = at.x.div(cut.x).add(row.mod(2).mul(cut.z)).toVar();
+  const cell = vec2(across.floor(), row).toVar();
+  const seed = cell.x.mul(13.7).add(cell.y.mul(71.3)).add(positionWorld.y.div(3).floor().mul(5));
+  const chance = vec3(hash(seed), hash(seed.add(0.37)), hash(seed.add(0.71)))
+    .mul(isCut)
+    .toVar();
+  /** Metres to the nearest edge of the slab, across and up. */
+  const inside = vec2(across.fract(), at.y.div(cut.y).fract()).toVar();
+  const edge = inside.min(inside.oneMinus()).mul(cut.xy).toVar();
+  const isInset = edge.x.add(edge.y).lessThan(letIn.x).toVar();
+  // Turned by quarters, and moved: every slab is sawn from another part of the block.
+  const flat = at.div(size).toVar();
+  const turned = chance.x.greaterThan(0.5).select(vec2(flat.y, flat.x.negate()), flat);
+  const place = turned.add(chance.yz.mul(17));
+  // The step from one slab to the next is none for the picture: its size comes from the metres.
+  const [dx, dy] = [dFdx(flat), dFdy(flat)];
+  const index = int(isInset.select(letIn.y, own).add(0.5)).toVar();
+  const photo = from.colour.sample(place).depth(index).grad(dx, dy).toVar();
+  const detail = from.relief.sample(place).depth(index).grad(dx, dy).toVar();
+
+  const dot = fwidth(at).length().mul(0.7).max(0.0005);
+  const seam = smoothstep(cut.w.mul(0.5).sub(dot), cut.w.mul(0.5).add(dot), edge.x.min(edge.y));
+  // From far off a joint is thinner than a dot: it fades to its share of the picture.
+  const joints = mix(float(1), seam, cut.w.div(dot).mul(1.5).clamp(0, 1).mul(isCut)).toVar();
+  const shade = chance.z.sub(0.5).mul(look.y).add(1);
+  const tint = uniform(new Color(style.tint ?? 0xffffff)) as unknown as Node<'vec3'>;
+  const mean = uniform(new Color(colour)) as unknown as Node<'vec3'>;
+  const grain = isInset.select(1, uniform(style.grain ?? 1));
+  m.colorNode = mix(mean, photo.rgb, grain)
+    .mul(isInset.select(vec3(1), tint))
+    .mul(shade)
+    .mul(mix(look.x, float(1), joints));
+  // Where people walk and lean, it is a little duller.
+  const worn = sample(hollows(), positionWorld.xz.add(positionWorld.y).div(9)).r.sub(0.35).max(0);
+  m.roughnessNode = detail.b
+    .mul(uniform(style.rough ?? 1))
+    .add(worn.mul(0.12))
+    .add(joints.oneMinus().mul(0.4))
+    .clamp(0.05, 1);
+  m.metalnessNode = uniform(style.metal ?? 0).mul(joints);
+
+  const n = normalWorldGeometry;
+  const level = n.y.abs().greaterThan(0.7);
+  const alongX = n.x
+    .abs()
+    .greaterThan(n.z.abs())
+    .select(vec3(0, 0, 1), vec3(1, 0, 0));
+  const right = level.select(vec3(1, 0, 0), alongX);
+  const top = level.select(vec3(0, 0, 1), vec3(0, 1, 0));
+  const tip = detail.xy
+    .mul(2)
+    .sub(1)
+    .mul(uniform(style.relief ?? 1))
+    .add(chance.xy.sub(0.5).mul(0.006));
+  m.normalNode = cameraViewMatrix
+    .transformDirection(right.mul(tip.x).add(top.mul(tip.y)).add(n))
+    .normalize() as Node<'vec3'>;
+  return m;
+}
+
+/**
+ * One material per surface, shared by every bank. They show plain colours until `pictures.load()`
+ * has brought the photographs.
+ */
+export function createBankMaterials(pictures = new BankPictures()): BankMaterials {
+  const out = {} as Record<BankSurface, MeshStandardNodeMaterial>;
+  for (const [name, style] of Object.entries(SURFACES) as [Photographed, SurfaceStyle][])
+    out[name] = photographed(name, style, pictures);
+  out.lamp = new MeshStandardNodeMaterial({ name: 'bank-lamp', color: 0x222222, roughness: 0.4 });
+  out.lamp.emissiveNode = lampGlow();
+  for (const name of Object.keys(DRAWN) as Drawn[]) {
+    const { base, roughness, metalness } = DRAWN[name];
+    const map = paint(name);
+    out[name] = new MeshStandardNodeMaterial({
+      name: `bank-${name}`,
+      color: map ? 0xffffff : base,
+      roughness,
+      metalness,
+      ...(map ? { map } : {}),
+    });
+  }
+  return out;
+}
 
 const PX = 256;
 const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-const shade = (c: number, f: number) => {
-  const col = new Color(c).multiplyScalar(f);
-  return `rgb(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)})`;
+
+/** Draws the surfaces that are no photograph, from a fixed seed. */
+const PAINTERS: Readonly<Record<Drawn, (g: CanvasRenderingContext2D, r: SeededRng) => void>> = {
+  deposit: (g) => {
+    // A wall of small doors, 4 × 4 to the metre, each with a brass keyhole and number plate.
+    g.fillStyle = css(DRAWN.deposit.base);
+    g.fillRect(0, 0, PX, PX);
+    const c = PX / 4;
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 4; j++) {
+        const x = i * c;
+        const y = j * c;
+        g.fillStyle = 'rgba(30,34,38,0.9)';
+        g.fillRect(x, y, c, 3);
+        g.fillRect(x, y, 3, c);
+        g.fillStyle = 'rgba(255,255,255,0.12)';
+        g.fillRect(x + 5, y + 5, c - 10, 3);
+        g.fillStyle = '#c8a14a';
+        g.fillRect(x + c / 2 - 3, y + c / 2 - 3, 6, 6);
+        g.fillRect(x + c / 2 - 8, y + 10, 16, 5);
+      }
+  },
+  cash: (g) => {
+    // A bundle of notes seen side on: green paper with a paper band round the middle.
+    g.fillStyle = css(DRAWN.cash.base);
+    g.fillRect(0, 0, PX, PX);
+    g.fillStyle = 'rgba(30,50,25,0.35)';
+    for (let y = 0; y < PX; y += 6) g.fillRect(0, y, PX, 1);
+    g.fillStyle = '#e8e2c8';
+    g.fillRect(PX * 0.42, 0, PX * 0.16, PX);
+  },
+  cashTwin: (g) => {
+    // Fresher notes held by two thin bands near the ends.
+    g.fillStyle = css(DRAWN.cashTwin.base);
+    g.fillRect(0, 0, PX, PX);
+    g.fillStyle = 'rgba(30,50,25,0.3)';
+    for (let y = 0; y < PX; y += 5) g.fillRect(0, y, PX, 1);
+    g.fillStyle = '#d6b45a';
+    g.fillRect(PX * 0.2, 0, PX * 0.07, PX);
+    g.fillRect(PX * 0.73, 0, PX * 0.07, PX);
+  },
+  cashLoose: (g, r) => {
+    // Loose, worn notes with no band: ragged edges of darker and lighter paper.
+    g.fillStyle = css(DRAWN.cashLoose.base);
+    g.fillRect(0, 0, PX, PX);
+    for (let y = 0; y < PX; y += 4) {
+      g.fillStyle = `rgba(${r.next() > 0.5 ? '20,35,18' : '200,215,170'},${0.12 + r.next() * 0.18})`;
+      g.fillRect(0, y, PX, 2);
+    }
+  },
 };
 
-/**
- * Paints one surface's texture (PX × PX, covering one repeat). Each is drawn
- * in code from a fixed seed: no image files, the same look on every client.
- * Pattern: Strategy (one painter per surface) — Why: adding a finish is one
- * more painter; the geometry and material code stay as they are.
- */
-const PAINTERS: Readonly<Record<BankSurface, (g: CanvasRenderingContext2D, r: SeededRng) => void>> =
-  {
-    marble: (g, r) => {
-      // Four 1 m tiles with soft grey veins and thin grout.
-      for (let i = 0; i < 4; i++) {
-        g.fillStyle = shade(SURFACES.marble.base, 0.96 + r.next() * 0.06);
-        g.fillRect((i % 2) * 128, Math.floor(i / 2) * 128, 128, 128);
-      }
-      // Fine, faint veins, mostly running one way, as in cut marble.
-      g.lineWidth = 0.8;
-      for (let i = 0; i < 22; i++) {
-        g.strokeStyle = `rgba(120,112,104,${0.05 + r.next() * 0.1})`;
-        g.beginPath();
-        let x = r.next() * PX;
-        let y = r.next() * PX;
-        g.moveTo(x, y);
-        for (let k = 0; k < 6; k++) {
-          x += 6 + r.next() * 18;
-          y += (r.next() - 0.5) * 14;
-          g.lineTo(x, y);
-        }
-        g.stroke();
-      }
-      grout(g, 128, 'rgba(120,112,100,0.6)');
-    },
-    wood: (g, r) => {
-      // Planks 20 cm wide; each is cut once at a random height, so the joints are staggered.
-      const plank = PX / 5;
-      g.fillStyle = shade(SURFACES.wood.base, 0.55);
-      g.fillRect(0, 0, PX, PX);
-      for (let i = 0; i < 5; i++) {
-        const cut = Math.floor(PX * (0.2 + r.next() * 0.6));
-        for (const [y0, y1] of [
-          [0, cut],
-          [cut, PX],
-        ] as const) {
-          g.fillStyle = shade(SURFACES.wood.base, 0.85 + r.next() * 0.3);
-          g.fillRect(i * plank + 1, y0 + 1, plank - 2, y1 - y0 - 2);
-          g.strokeStyle = 'rgba(40,22,10,0.22)';
-          for (let k = 0; k < 3; k++) {
-            const x = i * plank + 5 + r.next() * (plank - 10);
-            g.beginPath();
-            g.moveTo(x, y0 + 2);
-            g.lineTo(x + (r.next() - 0.5) * 5, y1 - 2);
-            g.stroke();
-          }
-        }
-      }
-    },
-    carpet: (g, r) => {
-      g.fillStyle = css(SURFACES.carpet.base);
-      g.fillRect(0, 0, PX, PX);
-      for (let i = 0; i < 3000; i++) {
-        g.fillStyle = `rgba(${r.next() < 0.5 ? '255,255,255' : '0,0,0'},0.06)`;
-        g.fillRect(r.next() * PX, r.next() * PX, 2, 2);
-      }
-    },
-    tile: (g, r) => {
-      for (let i = 0; i < 4; i++) {
-        g.fillStyle = shade(SURFACES.tile.base, 0.95 + r.next() * 0.08);
-        g.fillRect((i % 2) * 128, Math.floor(i / 2) * 128, 128, 128);
-      }
-      grout(g, 128, 'rgba(90,92,96,0.7)');
-    },
-    steel: (g, r) => {
-      brushed(g, r, SURFACES.steel.base);
-      // Plates 1 m square with rivets at the corners.
-      grout(g, 128, 'rgba(40,44,48,0.8)');
-      g.fillStyle = 'rgba(30,32,36,0.8)';
-      for (const x of [8, 120, 136, 248])
-        for (const y of [8, 120, 136, 248]) g.fillRect(x - 2, y - 2, 4, 4);
-    },
-    plaster: (g, r) => wainscot(g, r, SURFACES.plaster.base, 0x5b3d29),
-    panel: (g, r) => wainscot(g, r, SURFACES.panel.base, 0x4a3122),
-    steelWall: (g, r) => {
-      brushed(g, r, SURFACES.steelWall.base);
-      // Horizontal plate seams every 75 cm and a bolt line.
-      g.fillStyle = 'rgba(35,38,42,0.85)';
-      for (let y = 0; y < PX; y += PX / 4) g.fillRect(0, y, PX, 3);
-      for (let x = 10; x < PX; x += 32)
-        for (let y = 10; y < PX; y += PX / 4) g.fillRect(x, y, 4, 4);
-    },
-    ceiling: (g) => {
-      g.fillStyle = css(SURFACES.ceiling.base);
-      g.fillRect(0, 0, PX, PX);
-      grout(g, PX / 2, 'rgba(150,148,140,0.5)');
-    },
-    counter: (g, r) => {
-      // Vertical panels with a darker frame.
-      g.fillStyle = css(SURFACES.counter.base);
-      g.fillRect(0, 0, PX, PX);
-      g.strokeStyle = 'rgba(15,8,4,0.6)';
-      g.lineWidth = 6;
-      g.strokeRect(14, 14, PX / 2 - 28, PX - 28);
-      g.strokeRect(PX / 2 + 14, 14, PX / 2 - 28, PX - 28);
-      g.strokeStyle = 'rgba(15,8,4,0.15)';
-      g.lineWidth = 1;
-      for (let i = 0; i < 30; i++) {
-        const x = r.next() * PX;
-        g.beginPath();
-        g.moveTo(x, 0);
-        g.lineTo(x, PX);
-        g.stroke();
-      }
-    },
-    trim: (g) => {
-      g.fillStyle = css(SURFACES.trim.base);
-      g.fillRect(0, 0, PX, PX);
-    },
-    stone: (g, r) => ashlar(g, r, SURFACES.stone.base),
-    sandstone: (g, r) => ashlar(g, r, SURFACES.sandstone.base),
-    granite: (g, r) => ashlar(g, r, SURFACES.granite.base),
-    limestone: (g, r) => ashlar(g, r, SURFACES.limestone.base),
-    whitestone: (g, r) => {
-      ashlar(g, r, SURFACES.whitestone.base);
-      // Grey veins through the marble.
-      g.strokeStyle = 'rgba(120,125,135,0.35)';
-      g.lineWidth = 1.5;
-      for (let i = 0; i < 14; i++) {
-        g.beginPath();
-        g.moveTo(r.next() * PX, r.next() * PX);
-        g.lineTo(r.next() * PX, r.next() * PX);
-        g.stroke();
-      }
-    },
-    marbleWall: (g, r) => wainscot(g, r, SURFACES.marbleWall.base, 0x8c6d2a),
-    deposit: (g) => {
-      // A wall of small doors, 4 × 4 to the metre, each with a brass keyhole and number plate.
-      g.fillStyle = css(SURFACES.deposit.base);
-      g.fillRect(0, 0, PX, PX);
-      const c = PX / 4;
-      for (let i = 0; i < 4; i++)
-        for (let j = 0; j < 4; j++) {
-          const x = i * c;
-          const y = j * c;
-          g.fillStyle = 'rgba(30,34,38,0.9)';
-          g.fillRect(x, y, c, 3);
-          g.fillRect(x, y, 3, c);
-          g.fillStyle = 'rgba(255,255,255,0.12)';
-          g.fillRect(x + 5, y + 5, c - 10, 3);
-          g.fillStyle = css(SURFACES.brass.base);
-          g.fillRect(x + c / 2 - 3, y + c / 2 - 3, 6, 6);
-          g.fillRect(x + c / 2 - 8, y + 10, 16, 5);
-        }
-    },
-    brass: (g, r) => brushed(g, r, SURFACES.brass.base),
-    cash: (g) => {
-      // A bundle of notes seen side on: green paper with a paper band round the middle.
-      g.fillStyle = css(SURFACES.cash.base);
-      g.fillRect(0, 0, PX, PX);
-      g.fillStyle = 'rgba(30,50,25,0.35)';
-      for (let y = 0; y < PX; y += 6) g.fillRect(0, y, PX, 1);
-      g.fillStyle = '#e8e2c8';
-      g.fillRect(PX * 0.42, 0, PX * 0.16, PX);
-    },
-    cashTwin: (g) => {
-      // Fresher notes held by two thin bands near the ends.
-      g.fillStyle = css(SURFACES.cashTwin.base);
-      g.fillRect(0, 0, PX, PX);
-      g.fillStyle = 'rgba(30,50,25,0.3)';
-      for (let y = 0; y < PX; y += 5) g.fillRect(0, y, PX, 1);
-      g.fillStyle = '#d6b45a';
-      g.fillRect(PX * 0.2, 0, PX * 0.07, PX);
-      g.fillRect(PX * 0.73, 0, PX * 0.07, PX);
-    },
-    cashLoose: (g, r) => {
-      // Loose, worn notes with no band: ragged edges of darker and lighter paper.
-      g.fillStyle = css(SURFACES.cashLoose.base);
-      g.fillRect(0, 0, PX, PX);
-      for (let y = 0; y < PX; y += 4) {
-        g.fillStyle = `rgba(${r.next() > 0.5 ? '20,35,18' : '200,215,170'},${0.12 + r.next() * 0.18})`;
-        g.fillRect(0, y, PX, 2);
-      }
-    },
-    roof: (g, r) => {
-      g.fillStyle = css(SURFACES.roof.base);
-      g.fillRect(0, 0, PX, PX);
-      for (let i = 0; i < 1500; i++) {
-        g.fillStyle = `rgba(255,255,255,${r.next() * 0.05})`;
-        g.fillRect(r.next() * PX, r.next() * PX, 2, 2);
-      }
-    },
-  };
-
-function grout(g: CanvasRenderingContext2D, step: number, colour: string): void {
-  g.fillStyle = colour;
-  for (let p = 0; p < PX; p += step) {
-    g.fillRect(p, 0, 2, PX);
-    g.fillRect(0, p, PX, 2);
-  }
-}
-
-function brushed(g: CanvasRenderingContext2D, r: SeededRng, base: number): void {
-  g.fillStyle = css(base);
-  g.fillRect(0, 0, PX, PX);
-  for (let y = 0; y < PX; y++) {
-    g.fillStyle = `rgba(255,255,255,${r.next() * 0.06})`;
-    g.fillRect(0, y, PX, 1);
-  }
-}
-
-/**
- * A wall one storey tall (the texture spans 3 m): plaster above, a wood
- * wainscot to 0.9 m with a rail, and a dark skirting board at the floor.
- * Canvas y runs down, so the floor is at the bottom of the image.
- */
-/** Ashlar: 50 × 30 cm blocks in courses. */
-function ashlar(g: CanvasRenderingContext2D, r: SeededRng, base: number): void {
-  const w = PX / 4;
-  const h = PX / (2 / 0.3);
-  for (let row = 0, y = 0; y < PX; row++, y += h)
-    for (let x = row % 2 ? -w / 2 : 0; x < PX; x += w) {
-      g.fillStyle = shade(base, 0.88 + r.next() * 0.2);
-      g.fillRect(x + 1, y + 1, w - 2, h - 2);
-    }
-}
-
-function wainscot(g: CanvasRenderingContext2D, r: SeededRng, wall: number, wood: number): void {
-  const m = PX / 3; // pixels per metre
-  g.fillStyle = css(wall);
-  g.fillRect(0, 0, PX, PX);
-  for (let i = 0; i < 1200; i++) {
-    g.fillStyle = `rgba(0,0,0,${r.next() * 0.03})`;
-    g.fillRect(r.next() * PX, r.next() * PX * 0.7, 2, 2);
-  }
-  // Cornice band under the ceiling.
-  g.fillStyle = shade(wall, 0.85);
-  g.fillRect(0, 0, PX, 0.08 * m);
-  g.fillStyle = css(wood);
-  g.fillRect(0, PX - 0.9 * m, PX, 0.9 * m);
-  g.fillStyle = shade(wood, 1.35);
-  g.fillRect(0, PX - 0.95 * m, PX, 0.05 * m); // the rail
-  g.strokeStyle = shade(wood, 0.7);
-  g.lineWidth = 3;
-  for (let x = 0; x < PX; x += PX / 4) g.strokeRect(x + 6, PX - 0.82 * m, PX / 4 - 12, 0.6 * m);
-  g.fillStyle = shade(wood, 0.55);
-  g.fillRect(0, PX - 0.12 * m, PX, 0.12 * m); // skirting
-}
-
-function paint(surface: BankSurface): Texture | undefined {
+function paint(surface: Drawn): CanvasTexture | undefined {
   const canvas = typeof document === 'undefined' ? undefined : document.createElement('canvas');
   const g = canvas?.getContext('2d', { willReadFrequently: true });
   if (!canvas || !g) return undefined; // no canvas (tests, headless): plain colours
@@ -381,27 +324,4 @@ function paint(surface: BankSurface): Texture | undefined {
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;
-}
-
-export type BankMaterials = Readonly<Record<BankSurface, MeshStandardNodeMaterial>>;
-
-/**
- * One material per surface, shared by every bank. Textures are painted once,
- * on first use. Rooms get their light from render/rooms.
- */
-export function createBankMaterials(): BankMaterials {
-  const out = {} as Record<BankSurface, MeshStandardNodeMaterial>;
-  for (const key of Object.keys(SURFACES) as BankSurface[]) {
-    const s = SURFACES[key];
-    const map = paint(key);
-    const material = new MeshStandardNodeMaterial({
-      name: `bank-${key}`,
-      color: map ? 0xffffff : s.base,
-      roughness: s.roughness,
-      metalness: s.metalness,
-      ...(map ? { map } : {}),
-    });
-    out[key] = material;
-  }
-  return out;
 }
