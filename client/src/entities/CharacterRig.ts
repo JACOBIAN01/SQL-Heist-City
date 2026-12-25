@@ -1,6 +1,8 @@
-import type { Object3D } from 'three';
+import type { Object3D, Vector3 } from 'three';
 import type { LookView, Person, Uniform } from '@heist/shared';
 import type { AnimationName, MotionState } from './animation';
+import type { Blow } from './ragdoll/Blows';
+import type { RagdollWorld } from './ragdoll/Ragdoll';
 import type { Grip } from './RidingReach';
 
 /**
@@ -39,6 +41,8 @@ export interface CharacterRig {
   phone?(out: boolean): void;
   /** Falls and stays down until `stand` or `rise`; `quick` is a knockdown rather than a death. */
   collapse?(quick?: boolean): void;
+  /** Goes limp and falls over whatever is there, for good (rigs without the bones ignore it and say so). */
+  letGo?(world: RagdollWorld, velocity: Vector3, blow?: Blow): boolean;
   /** Gets up from the ground over this many seconds. */
   rise?(seconds: number): void;
   /** Back on their feet at once (a respawn). */

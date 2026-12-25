@@ -26,6 +26,9 @@ import {
 } from './animation';
 import { armClip, splitClip } from './aimLayers';
 import { ArmReach } from './ArmReach';
+import type { Blow } from './ragdoll/Blows';
+import type { RagdollWorld } from './ragdoll/Ragdoll';
+import { canFall, RagdollPose } from './ragdoll/RagdollPose';
 import { RidingReach, type Grip } from './RidingReach';
 import { CarriedBag } from './CarriedBag';
 import { createPhone } from './PhoneModel';
@@ -209,6 +212,8 @@ export class GltfCharacter implements CharacterRig {
   private readonly support: ArmReach | undefined;
   private readonly foregrip = new Vector3();
   private aimTimer = 0;
+  /** Nobody is in this body any more: it lies where gravity left it. */
+  private ragdoll: RagdollPose | undefined;
   /** Arms posed for the gun in use rather than for the handlebar. */
   private armed = false;
   private readonly gun = new GunHandling();
@@ -433,6 +438,12 @@ export class GltfCharacter implements CharacterRig {
     for (const action of this.overlays.values()) action.stop();
   }
 
+  letGo(world: RagdollWorld, velocity: Vector3, blow?: Blow): boolean {
+    if (!canFall(this.bones)) return false;
+    this.ragdoll = new RagdollPose(this.object, this.bones, world, velocity, blow);
+    return true;
+  }
+
   stand(): void {
     if (!this.down) return;
     this.down.stop();
@@ -489,6 +500,11 @@ export class GltfCharacter implements CharacterRig {
   }
 
   update(motion: MotionState, dtSeconds: number): void {
+    if (this.ragdoll) {
+      this.ragdoll.update(dtSeconds);
+      this.poseGun();
+      return;
+    }
     if (this.rising) {
       this.riseLeft -= dtSeconds;
       if (this.riseLeft <= 0) this.stand();

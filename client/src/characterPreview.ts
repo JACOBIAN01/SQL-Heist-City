@@ -7,6 +7,7 @@ import {
   MeshBasicMaterial,
   PerspectiveCamera,
   Scene,
+  Vector3,
   type Object3D,
 } from 'three';
 import { createRenderer } from './render/createRenderer';
@@ -25,7 +26,7 @@ import { loadCarAssets } from './vehicles/carAssets';
 import { DRIVER_BACK, SEAT_HEIGHT, ON_THE_BAR, ON_THE_DRIVER } from './vehicles/RemoteVehicles';
 
 // Development page: everybody you can be, seen from the front, wearing the look in the address.
-// ?pose=strafe|back|run|lean|dead|punch|down shows how they move; &gun puts a rifle up.
+// ?pose=strafe|back|run|lean|dead|punch|down|fall shows how they move; &gun puts a rifle up.
 // &law shows the uniforms, &people=plain the plain figures; &clip=<name> plays one clip, &strip=<n> as n moments of it,
 // &side looks from the side, &back from behind; ?pose=ride sits on a motorbike (&behind as a passenger).
 const params = new URLSearchParams(location.search);
@@ -136,6 +137,23 @@ if (pose === 'ride') {
     rig.ride?.(params.has('behind') ? ON_THE_DRIVER : ON_THE_BAR);
   }
 }
+/** Each falls another way: shot from in front, behind and the side, in the head, on the run, by a car. */
+const SHOVES = [
+  ['chest', 0, 4.2, 0],
+  ['chest', 0, -4.2, 0],
+  ['chest', 4.2, 0, 0],
+  ['head', 1, 3.4, 0],
+  ['chest', 0.5, 1, 6],
+  ['pelvis', 1, 7, 0],
+] as const;
+function shove(rig: CharacterRig, i: number): void {
+  const [to, x, z, run] = SHOVES[i % SHOVES.length] as (typeof SHOVES)[number];
+  rig.letGo?.({ floorAt: () => 0 }, new Vector3(0, 0, -run), {
+    to,
+    velocity: new Vector3(x, 0, z),
+  });
+}
+if (pose === 'fall' && !params.has('at')) setTimeout(() => rigs.forEach(shove), 1500);
 if (pose === 'dead') for (const rig of rigs) rig.collapse?.();
 if (pose === 'punch' && !params.has('at'))
   setInterval(() => rigs.forEach((rig) => rig.punch?.()), 600);
@@ -146,6 +164,7 @@ if (frozen !== undefined)
     for (let i = 0; i < 30; i++) rig.update(still, 1 / 60);
     if (pose === 'punch') rig.punch?.();
     if (pose === 'down') rig.collapse?.(true);
+    if (pose === 'fall') shove(rig, rigs.indexOf(rig));
     for (let i = 0; i < frozen * 60; i++) {
       if (gunUp) rig.raise();
       rig.update(still, 1 / 60);

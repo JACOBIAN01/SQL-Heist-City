@@ -22,6 +22,7 @@ import {
   weaponFromWire,
   TUTORIAL_STEPS,
   placeAt,
+  type KillEvent,
 } from '@heist/shared';
 import { GameAudio, type HeardCar } from './audio/GameAudio';
 import { GestureAudio } from './audio/GestureAudio';
@@ -79,6 +80,8 @@ import { TouchControls } from './ui/touch/TouchControls';
 import { prepareSounds } from './audio/synth';
 import { CharacterModel, PALETTES } from './entities/CharacterModel';
 import { FallenBodies } from './entities/FallenBodies';
+import { Blows } from './entities/ragdoll/Blows';
+import { MapObstacles } from './entities/ragdoll/MapObstacles';
 import { RemotePlayers } from './entities/RemotePlayers';
 import {
   inUniform,
@@ -705,7 +708,9 @@ const drawPos = { x: 0, y: 0, z: 0 };
 const cameraFeel = new CameraFeel(() => reducedMotion(settings.current));
 /** ?turn=<radians> turns your body away from the camera, to inspect poses from the side or front. */
 const me = new OwnBody(scene, createRig(0), cameraFeel, spawn.yaw, Number(params.get('turn') ?? 0));
-const fallen = new FallenBodies(scene, createRig);
+const fallen = new FallenBodies(scene, createRig, () => new MapObstacles(() => MAP));
+/** Who was just hit by what: which way they fall. */
+const blows = new Blows((id) => (id === client.playerId ? drawPos : remotes.positionOf(id)));
 let lawCalled = false;
 /** Play has started: now the guards and officers may take up the connection. */
 function callInTheLaw(): void {
@@ -732,14 +737,25 @@ function beMyself(): void {
   dressForInspection();
 }
 /** Somebody was put down: they fall where they stood. Drivers are inside a car, so nothing falls. */
-function layDown(id: number): void {
+function layDown({ killer, victim: id }: KillEvent): void {
+  const byCar = driverIds.has(killer) || (killer === client.playerId && myCar.aboard);
+  const blow = blows.take(id, killer, byCar, performance.now());
   if (id === client.playerId) {
-    if (!myCar.aboard) fallen.add(mySeed, drawPos, me.yaw, looksTable[String(id)]);
+    const { vx, vz } = player.body;
+    if (!myCar.aboard)
+      fallen.add(mySeed, drawPos, me.yaw, looksTable[String(id)], undefined, {
+        velocity: new Vector3(vx, 0, vz),
+        blow,
+      });
     return;
   }
   const at = remotes.positionOf(id);
+  const moving = remotes.velocityOf(id);
   if (at && !driverIds.has(id))
-    fallen.add(id, at, remotes.facingOf(id), remotes.lookOf(id), remotes.uniformOf(id));
+    fallen.add(id, at, remotes.facingOf(id), remotes.lookOf(id), remotes.uniformOf(id), {
+      velocity: new Vector3(moving?.vx, 0, moving?.vz),
+      blow,
+    });
 }
 // The tutorial's card and its "go here" beacon; the server says which step the player is on.
 const guide = tutorial
@@ -878,7 +894,8 @@ client.subscribe({
     feedback.onEvent(event);
     audio.onEvent(event);
     streetLife?.onEvent(event);
-    if (event.e === 'kill') layDown(event.victim);
+    blows.onEvent(event, performance.now());
+    if (event.e === 'kill') layDown(event);
     if (event.e === 'blast') {
       street.explosion(event.x, event.y, event.z);
       const away = Math.hypot(event.x - drawPos.x, event.z - drawPos.z);

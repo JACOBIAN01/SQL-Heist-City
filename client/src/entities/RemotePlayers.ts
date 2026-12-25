@@ -18,6 +18,7 @@ interface Remote {
   name: string;
   /** Where the model was last drawn; shot trails start here. */
   position: { x: number; y: number; z: number };
+  readonly moving: { vx: number; vz: number };
   flags: number;
   hp: number;
   far: boolean;
@@ -71,6 +72,11 @@ export class RemotePlayers {
     hp: number;
   }> {
     for (const [id, r] of this.remotes) yield { id, ...r.position, flags: r.flags, hp: r.hp };
+  }
+
+  /** How fast a player moved when last drawn (m/s): what a fall begins with. */
+  velocityOf(id: number): { readonly vx: number; readonly vz: number } | undefined {
+    return this.remotes.get(id)?.moving;
   }
 
   positionOf(id: number): { x: number; y: number; z: number } | undefined {
@@ -209,6 +215,10 @@ export class RemotePlayers {
       remote.model.object.position.set(at.x, at.y, at.z);
       remote.model.ride?.(seat?.grip);
       remote.position = { x: at.x, y: at.y, z: at.z };
+      if (alive) {
+        remote.moving.vx = pose.vx;
+        remote.moving.vz = pose.vz;
+      }
       remote.flags = pose.flags;
       remote.hp = pose.hp;
       const aiming = (pose.flags & Flag.Aiming) !== 0;
@@ -268,6 +278,7 @@ export class RemotePlayers {
       weapon: 0,
       name: this.names.get(id) ?? `Player ${id}`,
       position: { x: 0, y: 0, z: 0 },
+      moving: { vx: 0, vz: 0 },
       flags: 0,
       hp: 0,
       far: false,
