@@ -47,8 +47,10 @@ if [ -n "${SITE_HOST:-}" ]; then
   for h in "$SITE_HOST" "$admin_host"; do
     [[ $h =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "bad host name: $h" >&2; exit 2; }
   done
-  scheme=http
-  grep -q 'secretName: heist-tls' <<<"$overlay_out" && scheme=https
+  # Players always arrive over https, except on a local cluster. The certificate is either the
+  # Ingress's own (components/tls) or held by a proxy in front of the cluster (Cloudflare).
+  scheme=https
+  [ "$overlay" = local ] && scheme=http
   cat >> "$work/kustomization.yaml" <<EOF
 configMapGenerator:
   - name: heist-config
@@ -68,7 +70,7 @@ patches:
         path: /spec/rules/1/host
         value: $admin_host
 EOF
-  if [ "$scheme" = https ]; then
+  if grep -q 'secretName: heist-tls' <<<"$overlay_out"; then
     cat >> "$work/kustomization.yaml" <<EOF
       - op: replace
         path: /spec/tls/0/hosts
