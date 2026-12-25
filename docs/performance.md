@@ -331,3 +331,41 @@ Sharpness 1.5 on the development laptop, half of the frames faster than:
 - Cups, screens and papers are drawn only on your own storey, and from the street only within 14 m.
 - Seen from the spawn without WebGPU the city draws about 1,350 thousand triangles, and the tutorial yard (which has a bank in it) about 230 thousand; the limits in the end-to-end test are now 1,500 and 300.
 - The first load is 23.6 MB of 25.6; furniture and pictures (3.0 MB) are fetched after play has started.
+
+## Phase 65 — final check
+
+**One needless cost was large.** The walls, floors and ceilings of all five banks were drawn from top to bottom wherever you stood. Without them, on the 2020 MacBook Air (M1, 7-core graphics, 8 GB; slower than any student's laptop), sharpness 1.6× pinned, on battery and with a file sync running:
+
+| View | Before (p50 ms) | After (p50 / p95 ms) | draw calls before → after | k triangles |
+|---|---|---|---|---|
+| street | 32.5 | 30.3 / 32.1 | 402 → 232 | 1,226 |
+| junction | 32.2 | 30.1 / 31.8 | 389 → 213 | 1,179 |
+| golden | 32.6 | 29.7 / 31.1 | 402 → 231 | 1,222 |
+| lowsun | 26.2 | 25.4 / 26.2 | 181 → 144 | 1,145 |
+| traffic | 47.4 | 43.9 / 45.2 | 445 → 222 | 1,374 |
+| cars | 37.2 | 35.0 / 37.4 | 411 → 224 | 1,353 |
+| shops | 37.3 | 36.9 / 39.4 | 106 | 858 |
+| night | 37.9 | 36.7 / 37.8 | 337 → 198 | 1,069 |
+| storm | 35.7 | 30.6 / 31.8 | 496 → 231 | 1,173 |
+| wetnight | 42.4 | 39.0 / 40.3 | 495 → 232 | 1,169 |
+| lobby | 33.6 | 29.2 / 30.1 | 478 → 264 | 1,302 |
+| hill | 28.7 | 24.3 / 26.1 | 487 → 210 | 1,366 |
+| pier | 28.6 | 24.3 / 27.3 | 529 → 215 | 1,399 |
+
+These hold the sharpness still. Before the change, at 1.0× street took 21.5, traffic 29.1 and lobby 22.2 ms, and at 0.7×, the lowest step, 18.7, 23.2 and 20.6.
+
+**Memory.** Surfaces, cars and the crowd's poses were kept in ordinary memory after they were uploaded. Letting go of them saves about 540 MB; a match now holds 450–550 MB of its own data there.
+
+**A match** (`?play`, the game server, 60 bots and the database on that same laptop), by the frames the browser showed:
+
+| | fps | p50 / p95 / p99 (ms) | worst |
+|---|---|---|---|
+| running through the city | 40 | 16.7 / 33.4 / 50.1 | 467, as others arrived |
+| shooting | 43 | 16.7 / 33.4 / 33.4 | 100 |
+| the SQL menu open | 55 | 16.7 / 16.8 / 33.3 | 167 |
+| photo mode | 59 | 16.7 / 16.7 / 33.3 | 33 |
+| in the hills | 58 | 16.7 / 16.8 / 33.4 | 50 |
+
+Two later runs, with a car stolen, crashed and driven until it blew up, were slower: 31–43 fps, and 16–27 fps with the battery nearly empty and the file sync taking two cores or more. They are written down here because they happened, not because they say much about the game. No error was logged in any run.
+
+**Still to do on real machines:** the table under Phase 22.6 is empty. A MacBook Pro has from 10 to 40 graphics cores; this laptop has 7.

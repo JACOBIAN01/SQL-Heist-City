@@ -68,8 +68,9 @@
 | 54 | Light | ✅ |
 | 55 | Night city | ✅ |
 | 56 | Sky and weather | ✅ |
-| 57 | Cars | 🟦 |
-| 58–65 | Buildings, streets, nature, people, action, banks, sound, final check | ⬜ |
+| 57 | Cars | ✅ |
+| 58–64 | Buildings, streets, nature, people, action, banks, sound and camera | ✅ Done |
+| 65 | Final check | 🟦 waits for real laptops and a decision |
 
 ---
 ## Phase 0 — Docs & scaffold  ✅
@@ -1021,7 +1022,7 @@ The same game, sharper and steadier, ready for the light that follows.
 | 63.5 | Offices | real furniture and what lies on it: lamps, screens, papers, books, plants | ✅ |
 | 63.6 | Final check | timings, end-to-end tests, documents | ✅ docs/performance.md; the end-to-end limits on triangles went up for the furniture |
 
-## Phase 64 — Sound and camera  🟦
+## Phase 64 — Sound and camera  ✅
 Recordings are still wanted: the one large free library does not let programs fetch from it, so somebody has to choose and download them. Until then the sounds are made in code, and better than before; a recording can take the place of any of them.
 
 | Sub | What | Done when | Status |
@@ -1031,11 +1032,17 @@ Recordings are still wanted: the one large free library does not let programs fe
 | 64.3 | The city's own sound | traffic behind the houses, birds, crickets, people talking, the hum of a bank's rooms | ✅ |
 | 64.4 | Camera | it leans, lands, shakes and speeds up with you, and all of it can be turned off | ✅ |
 | 64.5 | Photo mode | hide the screen, move the camera round yourself, choose a look and save the picture; the world does not wait | ✅ |
-| 64.6 | Final check | timings, end-to-end tests, documents | |
+| 64.6 | Final check | timings, end-to-end tests, documents | ✅ nothing new to pay for in a frame; the pause at the first key press is gone |
 
-## Phase 65
-Its subphases are written when it starts.
+## Phase 65 — Final check  🟦
 
-| Phase | What you will see |
-|---|---|
-| 65 Final check | real student laptops, a full match, the before-and-after album; decide on a bigger map |
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 65.1 | Memory | nothing is kept twice that the graphics chip already has | ✅ 540 MB less |
+| 65.2 | Speed | the largest needless costs are found and gone | ✅ the rooms of all five banks were drawn from everywhere: 5 ms of a frame, half the draw calls |
+| 65.3 | A full match | a real server, sixty bots, and a player who runs, shoots, steals a car, crashes and takes a photograph; no errors | ✅ docs/performance.md |
+| 65.4 | When things go wrong | a lost graphics chip does not end the match; a slower laptop finds its sharpness fast and remembers it | ✅ |
+| 65.5 | Album | the same nine views before and after | ✅ [docs/album](album/README.md) |
+| 65.6 | Last checks | everything CI runs, and the end-to-end tests | |
+| 65.7 | Student laptops | the match on a real MacBook Pro and a gaming laptop | needs the machines |
+| 65.8 | A bigger map? | decided | needs the owner |
