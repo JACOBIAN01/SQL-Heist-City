@@ -160,7 +160,7 @@ The SQL pop-up uses the same challenge messages as before, now over `json` frame
 - `arms { owned: [id], current }` (server → client): the guns owned this life and the one in hand; sent on join, unlock, equip and respawn. Rounds in the magazine travel in every snapshot (`self.ammo`) because they change with every shot.
 - `round { phase: 'playing', endsInSec }` / `{ phase: 'ended', nextInSec, winner, standings }` (server → client): the round clock (the client counts down locally) and the final standings (top 10, `winner` is null if nobody banked) and `awards: [{id, playerId, name, value}]` (only awards somebody earned; ids and wording in `shared/src/config/awards.ts`). Sent on join, when overtime starts, at the end and at the start of the next round.
 - `scores { top: [{id,name,banked,kills}], players }` (broadcast every `scoreboardEverySec`) and `standing { rank, players }` (per player, only when their rank or the player count changed).
-- Joining after the join window of a round closes the socket with code 4003 ("This round is under way"); between rounds joining is open. The sandbox map has no rounds.
+- Joining after the join window of a round closes the socket with code 4003 ("This round is under way"); between rounds joining is open, and so is a match nobody is in any more, which starts a new round. The sandbox map has no rounds.
 
 ## Sign-in and the join ticket (13.5, 13.6)
 - `join` (client → server) is now `protocol, name, ticket` (protocol 5). `ticket` is empty when playing without sign-in (development, bots).

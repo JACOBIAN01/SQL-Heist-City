@@ -474,6 +474,11 @@ export class HeistController implements ArmsControl {
     this.round?.startNow();
   }
 
+  /** A whole round for the first player to come to a match everybody has left. */
+  startAfresh(): void {
+    this.round?.startAfresh();
+  }
+
   /** Whether the round is between rounds: nothing counts then. */
   get roundOver(): boolean {
     return this.round?.over ?? false;
