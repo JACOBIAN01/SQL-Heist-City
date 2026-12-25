@@ -1,5 +1,4 @@
 import { Group, Mesh } from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   BANK_LAYOUTS,
   ceilingHeight,
@@ -13,7 +12,6 @@ import {
   type WallFinish,
 } from '@heist/shared';
 import { CEILING_LAMPS } from '../../render/rooms';
-import { noMotion } from '../../render/noMotion';
 import type { BankMaterials, BankSurface } from './bankMaterials';
 import {
   before,
@@ -34,7 +32,7 @@ import {
   type Rect,
   type Vec3,
 } from './SurfaceBatch';
-import { ceilingLightSpots } from './ceilingLamps';
+import { beaconSpots, ceilingLightSpots } from './ceilingLamps';
 import { WINDOW, wallSpots, type WallSpot } from './wallOpenings';
 
 const FLOOR_SURFACE: Readonly<Record<FloorFinish, BankSurface>> = {
@@ -137,20 +135,6 @@ function boxOn(w: WallFace, p: WallPiece, from: number, to: number): Aabb {
   };
 }
 
-/** The glass of the windows, seen from within: the real street is behind it. */
-export function windowGlass(): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({
-    name: 'bank-window',
-    color: 0x9fb4b4,
-    roughness: 0.03,
-    transparent: true,
-    opacity: 0.12,
-    depthWrite: false,
-  });
-  m.mrtNode = noMotion();
-  return m;
-}
-
 /**
  * Dresses one bank's shell and rooms: stone, wood and carpet on the floors, walls with their
  * skirting, panels and cornices, coffered ceilings, windows onto the street, stone outside and a
@@ -179,7 +163,7 @@ export class BankShellBuilder {
     this.spots = wallSpots(layout, site);
   }
 
-  build(materials: BankMaterials, glass = windowGlass()): Group {
+  build(materials: BankMaterials): Group {
     const parts = compileBankParts(this.layout, this.site);
     for (const b of parts.shell) this.wall(b, true);
     for (const b of parts.walls) this.wall(b, false);
@@ -191,6 +175,7 @@ export class BankShellBuilder {
     this.ceilings(parts.slabs);
     this.doorSurrounds();
     for (const at of ceilingLightSpots(this.layout, this.site)) this.lamp(at);
+    for (const at of beaconSpots(this.layout, this.site)) this.beacon(at);
     for (const spot of this.spots) {
       if (spot.kind === 'window') this.window(spot);
       if (spot.kind === 'pilaster') this.pilaster(spot);
@@ -222,7 +207,7 @@ export class BankShellBuilder {
       (storey === undefined ? group : groupOf(storey)).add(mesh);
     }
     for (const [storey, batch] of this.glass) {
-      const panes = new Mesh(batch.geometry(), glass);
+      const panes = new Mesh(batch.geometry(), materials.glass);
       panes.name = 'bank-window-panes';
       panes.renderOrder = 4;
       groupOf(storey).add(panes);
@@ -605,6 +590,45 @@ export class BankShellBuilder {
     for (const f of facesOf(slab(half, y - 0.037))) if (f.n[1] < 0) this.add('lamp', f);
   }
 
+  /** A warning light under a beam: a plate, a dome of red glass and a cage of two hoops. */
+  private beacon({ x, y, z }: { x: number; y: number; z: number }): void {
+    const top = y - COFFER.deep;
+    const ring = (r: number, h: number, i: number): Vec3 => {
+      const a = (i / 16) * Math.PI * 2;
+      return [x + Math.cos(a) * r, h, z + Math.sin(a) * r];
+    };
+    const round = (into: SurfaceBatch, outline: readonly (readonly [number, number])[]) => {
+      for (let k = 0; k + 1 < outline.length; k++) {
+        const [[r0, h0], [r1, h1]] = [outline[k], outline[k + 1]] as [
+          [number, number],
+          [number, number],
+        ];
+        for (let i = 0; i < 16; i++) {
+          const a = ((i + 0.5) / 16) * Math.PI * 2;
+          const [out, up] = [h0 - h1, r1 - r0];
+          const size = Math.hypot(out, up);
+          into.quad(
+            [ring(r0, h0, i), ring(r0, h0, i + 1), ring(r1, h1, i + 1), ring(r1, h1, i)],
+            [(Math.cos(a) * out) / size, up / size, (Math.sin(a) * out) / size],
+          );
+        }
+      }
+    };
+    round(this.batch('darkSteel', y - 0.1), [
+      [0.03, y],
+      [0.03, top],
+      [0.1, top],
+      [0.1, top - 0.03],
+      [0.075, top - 0.035],
+    ]);
+    round(this.batch('beacon', y - 0.1), [
+      [0.072, top - 0.03],
+      [0.07, top - 0.1],
+      [0.05, top - 0.135],
+      [0.001, top - 0.148],
+    ]);
+  }
+
   /** Beams across a ceiling, halfway between the lamps, with a step on either side. */
   private coffers(pieces: readonly Rect[], y: number): void {
     const { pitch, wide, deep, step, half } = COFFER;
@@ -728,10 +752,9 @@ export function buildBankShells(
 ): Group {
   const root = new Group();
   root.name = 'bank-shells';
-  const glass = windowGlass();
   for (const site of map.banks ?? []) {
     const layout = layouts.get(site.tier);
-    if (layout) root.add(new BankShellBuilder(layout, site).build(materials, glass));
+    if (layout) root.add(new BankShellBuilder(layout, site).build(materials));
   }
   return root;
 }

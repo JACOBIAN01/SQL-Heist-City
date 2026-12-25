@@ -1,6 +1,16 @@
 import { Color, Vector4 } from 'three';
 import type { Node } from 'three/webgpu';
-import { Fn, float, mix, positionWorld, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import {
+  Fn,
+  cameraPosition,
+  float,
+  mix,
+  positionWorld,
+  smoothstep,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl';
 import { powerLeft } from './blackout';
 
 /** A building you can walk into: its outside walls, and its roof (m). */
@@ -10,6 +20,8 @@ export interface Room {
   readonly maxX: number;
   readonly maxZ: number;
   readonly height: number;
+  /** Which bank it is. */
+  readonly tier?: number;
 }
 
 /** From this far behind the outside of a wall it is indoors: the outer half of the wall is not. */
@@ -26,9 +38,10 @@ const FLOOR = new Color(1.2, 1.12, 0.98);
 /** How strong it is. Rooms look the same at any hour, however wide the eye is open (setExposure). */
 const strength = uniform(1);
 
-/** Finds the room nearest to a place, for everything lit by it. Call it as the camera moves. */
-export function lightRoomNear(rooms: readonly Room[], x: number, z: number): void {
+/** Finds the room nearest to a place, for everything lit by it, and says which it is. Call it as the camera moves. */
+export function lightRoomNear(rooms: readonly Room[], x: number, z: number): Room | undefined {
   let least = Infinity;
+  let nearest: Room | undefined;
   for (const r of rooms) {
     const away = Math.hypot(
       Math.max(r.minX - x, 0, x - r.maxX),
@@ -38,7 +51,9 @@ export function lightRoomNear(rooms: readonly Room[], x: number, z: number): voi
     least = away;
     walls.value.set(r.minX, r.minZ, r.maxX, r.maxZ);
     roof.value = r.height;
+    nearest = r;
   }
+  return nearest;
 }
 
 /** The room last found: its walls and its roof. */
@@ -81,7 +96,11 @@ const belowLamps = (y: Node<'float'>) => {
 };
 /** A place counted in lamps: whole numbers lie halfway between two of them. */
 const inLamps = (xz: Node<'vec2'>) => xz.sub(walls.xy).div(CEILING_LAMPS.apart);
-const dimmed = (light: Node<'vec3'>) => light.mul(strength).mul(powerLeft);
+const dimmed = (light: Node<'vec3'>) =>
+  light
+    .mul(strength)
+    .mul(powerLeft)
+    .mul(mix(1, HUSHED, alarm));
 const allAround = (up: Node<'float'>, down: Node<'float'>) =>
   mix(mix(uniform(WALLS), uniform(CEILING), up), uniform(FLOOR), down) as Node<'vec3'>;
 
@@ -112,7 +131,9 @@ export const roomLight = Fn(([normal]: [Node<'vec3'>]) => {
     const facing = normal.dot(to).div(far).add(0.08).max(0);
     sum.addAssign(facing.mul(above.div(far)).mul(share.x).mul(share.y).div(far.mul(far)));
   }
-  return dimmed(bounced.add(uniform(LAMP_COLOUR).mul(sum).mul(LAMP.power)) as Node<'vec3'>);
+  const lamps = dimmed(bounced.add(uniform(LAMP_COLOUR).mul(sum).mul(LAMP.power)) as Node<'vec3'>);
+  // The alarm runs on batteries: it needs no power.
+  return lamps.add(uniform(RED).mul(alarmLight(normal)).mul(alarm).mul(strength));
 });
 
 /** What a surface in a room mirrors in a direction: the lamps where they hang, and the walls. */
@@ -133,8 +154,65 @@ export const roomMirror = Fn(([dir, blur]: [Node<'vec3'>, Node<'float'>]) => {
     .oneMinus()
     .mul(smoothstep(0.02, 0.1, dir.y));
   const lamps = lit.mul(thin).mul(reach).mul(LAMP.glare);
-  return dimmed(room.add(uniform(LAMP_COLOUR).mul(lamps)) as Node<'vec3'>);
+  const light = dimmed(room.add(uniform(LAMP_COLOUR).mul(lamps)) as Node<'vec3'>);
+  // Steel has no colour of its own: it shows the sweep of an alarm only as it mirrors it.
+  const sweep = alarmLight(dir).mul(alarm).mul(strength).mul(blur.mul(1.4).min(1));
+  return light.add(uniform(RED).mul(sweep));
 });
+
+/**
+ * The warning lights of a bank: a turning red lamp under every other crossing of its beams, on every
+ * storey. They stand still and dark until its alarm rings.
+ */
+export const BEACONS = { apart: 8, below: 0.24, turns: 0.55 } as const;
+const RED = new Color(1, 0.035, 0.02);
+/** 0 quiet … 1 ringing, and how far the lamps have turned (rad). */
+const alarm = uniform(0);
+const turn = uniform(0);
+/** How much of the light of the ceiling lamps is left while an alarm rings. */
+const HUSHED = 0.45;
+
+/** Rings the alarm of the room you are in, or stops it. It fades in and out. Call it every frame. */
+export function ringAlarm(ringing: boolean, dt: number): void {
+  const step = dt * (ringing ? 4 : 1);
+  alarm.value = Math.min(1, Math.max(0, alarm.value + (ringing ? step : -step)));
+  turn.value = (turn.value + dt * BEACONS.turns * Math.PI * 2) % (Math.PI * 2);
+}
+export const alarmNow = () => alarm.value;
+
+/** A place counted in beacons: each has its own square, and is in the middle of it. */
+const inBeacons = (xz: Node<'vec2'>) => xz.sub(walls.xy).div(BEACONS.apart);
+/** Which way a beacon shines. Each has turned differently. */
+const beamOf = (square: Node<'vec2'>) => {
+  const a = turn.add(square.x.mul(1.7)).add(square.y.mul(2.9)).add(belowStorey().mul(1.1));
+  return vec2(a.cos(), a.sin());
+};
+const belowStorey = () => positionWorld.y.add(0.02).div(CEILING_LAMPS.storey).floor();
+/** Two beams, back to back. */
+const beams = (cosine: Node<'float'>) => cosine.abs().pow(14);
+
+const alarmLight = (normal: Node<'vec3'>) => {
+  const at = inBeacons(positionWorld.xz).toVar();
+  const from = at.fract().sub(0.5).toVar();
+  const off = from.mul(BEACONS.apart).toVar();
+  const above = belowLamps(positionWorld.y).sub(BEACONS.below);
+  const to = vec3(off.x.negate(), above, off.y.negate()).toVar();
+  const far = to.length().max(0.5).toVar();
+  const out = off.length().max(0.05).toVar();
+  const swept = beams(off.div(out).dot(beamOf(at.floor())));
+  // Right under a beacon there is no way it does not shine.
+  const lit = mix(float(0.35), swept, smoothstep(0.1, 0.9, out));
+  const edge = from.abs().mul(2).pow(6).oneMinus().max(0);
+  const facing = normal.dot(to).div(far).mul(0.75).add(0.25).max(0);
+  return lit.mul(facing).mul(edge.x).mul(edge.y).div(far.mul(far).mul(0.3).add(1)).mul(7);
+};
+
+/** The glass of a beacon: bright when a beam points at you. */
+export const beaconGlow = () => {
+  const towards = cameraPosition.xz.sub(positionWorld.xz).normalize();
+  const seen = beams(towards.dot(beamOf(inBeacons(positionWorld.xz).floor())));
+  return uniform(RED).mul(alarm).mul(seen.mul(26).add(1.2)).mul(strength) as Node<'vec3'>;
+};
 
 /** What a lamp's own glass looks like. */
 export const lampGlow = () => dimmed(uniform(LAMP_COLOUR).mul(LAMP.glare * 0.5) as Node<'vec3'>);

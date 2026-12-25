@@ -170,7 +170,7 @@ import { PostFx } from './render/PostFx';
 import { pixelPlan, QUALITY_PRESETS, SHARPNESS, SharpnessControl } from './render/quality';
 import { addLighting } from './render/lighting';
 import { GridLighting, LightGrid } from './render/LightGrid';
-import { lightRoomNear } from './render/rooms';
+import { lightRoomNear, ringAlarm } from './render/rooms';
 import { WarmUp } from './render/WarmUp';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { judgeComputer, readComputer } from './render/computerCheck';
@@ -1568,7 +1568,7 @@ renderer.setAnimationLoop((now) => {
     if (down) moments.died();
   }
   barkView.frame(now);
-  vaultArt?.update(now / 1000, frameMs / 1000, (id) => vaultAlerts.isAlert(id, now / 1000));
+  vaultArt?.update(now / 1000, frameMs / 1000);
   bankingProgress.update(now);
   roundUi.update(now);
   hitboxes?.update(remotes.poses());
@@ -1698,7 +1698,10 @@ renderer.setAnimationLoop((now) => {
     (serverClock.ready ? serverClock.serverTimeAt(now) - INTERP_DELAY_MS : now) / 1000,
   );
   bankLod.update(player.body.x, player.body.y, player.body.z);
-  lightRoomNear(bankLod.rooms, camera.position.x, camera.position.z);
+  const room = lightRoomNear(bankLod.rooms, camera.position.x, camera.position.z);
+  const rings = (v: { id: string; tier: number }) =>
+    v.tier === room?.tier && vaultAlerts.isAlert(v.id, now / 1000);
+  ringAlarm(MAP.vaults?.some(rings) ?? false, frameMs / 1000);
   camera.getWorldDirection(earForward);
   earUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
   // Weather from the same clock as the sky (?weather=clear|fog|rain|storm pins it).

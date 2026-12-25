@@ -61,7 +61,11 @@ export class BankLod {
         maxZ: site.z + layout.depth / 2,
       };
       this.banks.set(site.tier, { height: layout.storeyHeight, rect });
-      rooms.push({ ...rect, height: layout.storeys * layout.storeyHeight });
+      rooms.push({
+        ...rect,
+        height: layout.storeys * layout.storeyHeight,
+        tier: site.tier,
+      });
     }
     this.rooms = rooms;
   }

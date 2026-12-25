@@ -1,4 +1,4 @@
-import { CanvasTexture, Color, RepeatWrapping, SRGBColorSpace, Vector2, Vector4 } from 'three';
+import { Color, Vector2, Vector4 } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import {
   cameraViewMatrix,
@@ -18,10 +18,11 @@ import {
   vec2,
   vec3,
 } from 'three/tsl';
-import { SeededRng } from '@heist/shared';
-import { lampGlow } from '../../render/rooms';
+import { noMotion } from '../../render/noMotion';
+import { beaconGlow, lampGlow } from '../../render/rooms';
 import { hollows } from '../../render/wetGround';
 import type { SurfaceTextures } from '../city/building/surfaces';
+import { printNotes } from './bankNotes';
 import { loadBankPictures, pictureOf, plainPictures, type BankPicture } from './bankPictures';
 
 /** How stone is cut: slabs of `w` × `h` m, every other row pushed along by `shift` of a slab. */
@@ -87,6 +88,7 @@ export const SURFACES = {
     tint: 0x9aa1a8,
     metal: 0.85,
     rough: 0.75,
+    grain: 0.5,
     slabs: { w: 1, h: 1, gap: 0.006, joint: 0.25, differ: 0.14 },
   },
   // Walls and ceilings.
@@ -98,6 +100,7 @@ export const SURFACES = {
     tint: 0x8f969e,
     metal: 0.85,
     rough: 0.8,
+    grain: 0.5,
     slabs: { w: 1.2, h: 0.72, gap: 0.008, joint: 0.2, differ: 0.12 },
   },
   marbleWall: { picture: 'marbleCream', slabs: { w: 1.2, h: 0.9, joint: 0.6, gap: 0.002 } },
@@ -121,19 +124,14 @@ export const SURFACES = {
   facadeStone: { picture: 'marbleCream', rough: 3 },
   roof: { picture: 'plaster', tint: 0x4b4d50 },
   brass: { picture: 'brushed', tint: 0xe2b45c, metal: 1, rough: 0.6 },
+  // The vault: turned steel, painted steel, and gold.
+  doorSteel: { picture: 'brushed', tint: 0xd4d8dc, metal: 1, rough: 0.62, grain: 0.7 },
+  darkSteel: { picture: 'brushed', tint: 0x4a5058, metal: 0.8, rough: 1.5, grain: 0.6 },
+  gold: { picture: 'brushed', tint: 0xffc850, metal: 1, rough: 0.45, grain: 0.4 },
 } as const satisfies Record<string, SurfaceStyle>;
-type Photographed = keyof typeof SURFACES;
-
-/** Surfaces drawn in code: notes, and the little doors of the deposit boxes. */
-const DRAWN = {
-  deposit: { base: 0x8a9097, roughness: 0.3, metalness: 0.75 },
-  cash: { base: 0x7e9a6a, roughness: 0.8, metalness: 0 },
-  cashTwin: { base: 0x93ab7c, roughness: 0.8, metalness: 0 },
-  cashLoose: { base: 0x6b8a5e, roughness: 0.85, metalness: 0 },
-} as const;
-type Drawn = keyof typeof DRAWN;
-
-export type BankSurface = Photographed | Drawn | 'lamp';
+export type Photographed = keyof typeof SURFACES;
+/** Besides those: glowing lamps and warning lights, clear glass, and printed notes. */
+export type BankSurface = Photographed | 'lamp' | 'beacon' | 'glass' | 'cash';
 export type BankMaterials = Readonly<Record<BankSurface, MeshStandardNodeMaterial>>;
 
 /** The pictures every bank material reads; the real ones take the place of the plain ones. */
@@ -244,84 +242,27 @@ export function createBankMaterials(pictures = new BankPictures()): BankMaterial
     out[name] = photographed(name, style, pictures);
   out.lamp = new MeshStandardNodeMaterial({ name: 'bank-lamp', color: 0x222222, roughness: 0.4 });
   out.lamp.emissiveNode = lampGlow();
-  for (const name of Object.keys(DRAWN) as Drawn[]) {
-    const { base, roughness, metalness } = DRAWN[name];
-    const map = paint(name);
-    out[name] = new MeshStandardNodeMaterial({
-      name: `bank-${name}`,
-      color: map ? 0xffffff : base,
-      roughness,
-      metalness,
-      ...(map ? { map } : {}),
-    });
-  }
+  out.beacon = new MeshStandardNodeMaterial({
+    name: 'bank-beacon',
+    color: 0x7a0c0c,
+    roughness: 0.15,
+  });
+  out.beacon.emissiveNode = beaconGlow();
+  out.glass = new MeshStandardNodeMaterial({
+    name: 'bank-glass',
+    color: 0x30403e,
+    roughness: 0.03,
+    transparent: true,
+    opacity: 0.1,
+    depthWrite: false,
+  });
+  out.glass.mrtNode = noMotion();
+  const map = printNotes();
+  out.cash = new MeshStandardNodeMaterial({
+    name: 'bank-cash',
+    color: map ? 0xffffff : 0x93a884,
+    roughness: 0.85,
+    ...(map ? { map } : {}),
+  });
   return out;
-}
-
-const PX = 256;
-const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-
-/** Draws the surfaces that are no photograph, from a fixed seed. */
-const PAINTERS: Readonly<Record<Drawn, (g: CanvasRenderingContext2D, r: SeededRng) => void>> = {
-  deposit: (g) => {
-    // A wall of small doors, 4 × 4 to the metre, each with a brass keyhole and number plate.
-    g.fillStyle = css(DRAWN.deposit.base);
-    g.fillRect(0, 0, PX, PX);
-    const c = PX / 4;
-    for (let i = 0; i < 4; i++)
-      for (let j = 0; j < 4; j++) {
-        const x = i * c;
-        const y = j * c;
-        g.fillStyle = 'rgba(30,34,38,0.9)';
-        g.fillRect(x, y, c, 3);
-        g.fillRect(x, y, 3, c);
-        g.fillStyle = 'rgba(255,255,255,0.12)';
-        g.fillRect(x + 5, y + 5, c - 10, 3);
-        g.fillStyle = '#c8a14a';
-        g.fillRect(x + c / 2 - 3, y + c / 2 - 3, 6, 6);
-        g.fillRect(x + c / 2 - 8, y + 10, 16, 5);
-      }
-  },
-  cash: (g) => {
-    // A bundle of notes seen side on: green paper with a paper band round the middle.
-    g.fillStyle = css(DRAWN.cash.base);
-    g.fillRect(0, 0, PX, PX);
-    g.fillStyle = 'rgba(30,50,25,0.35)';
-    for (let y = 0; y < PX; y += 6) g.fillRect(0, y, PX, 1);
-    g.fillStyle = '#e8e2c8';
-    g.fillRect(PX * 0.42, 0, PX * 0.16, PX);
-  },
-  cashTwin: (g) => {
-    // Fresher notes held by two thin bands near the ends.
-    g.fillStyle = css(DRAWN.cashTwin.base);
-    g.fillRect(0, 0, PX, PX);
-    g.fillStyle = 'rgba(30,50,25,0.3)';
-    for (let y = 0; y < PX; y += 5) g.fillRect(0, y, PX, 1);
-    g.fillStyle = '#d6b45a';
-    g.fillRect(PX * 0.2, 0, PX * 0.07, PX);
-    g.fillRect(PX * 0.73, 0, PX * 0.07, PX);
-  },
-  cashLoose: (g, r) => {
-    // Loose, worn notes with no band: ragged edges of darker and lighter paper.
-    g.fillStyle = css(DRAWN.cashLoose.base);
-    g.fillRect(0, 0, PX, PX);
-    for (let y = 0; y < PX; y += 4) {
-      g.fillStyle = `rgba(${r.next() > 0.5 ? '20,35,18' : '200,215,170'},${0.12 + r.next() * 0.18})`;
-      g.fillRect(0, y, PX, 2);
-    }
-  },
-};
-
-function paint(surface: Drawn): CanvasTexture | undefined {
-  const canvas = typeof document === 'undefined' ? undefined : document.createElement('canvas');
-  const g = canvas?.getContext('2d', { willReadFrequently: true });
-  if (!canvas || !g) return undefined; // no canvas (tests, headless): plain colours
-  canvas.width = PX;
-  canvas.height = PX;
-  PAINTERS[surface](g, new SeededRng(`bank-surface:${surface}`));
-  const texture = new CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
 }

@@ -202,7 +202,7 @@ export function buildFacade(
     display.position.set(site.x + x, 1.62, front + 0.385);
     root.add(display);
     glows.push({ material: screen, day: 0.6, night: 1.6 });
-    put(solid(0.4, 0.18, 0.1, 'deposit', materials), x - 0.04, 1.2, 0.43); // keypad
+    put(solid(0.4, 0.18, 0.1, 'darkSteel', materials), x - 0.04, 1.2, 0.43); // keypad
     put(solid(0.36, 0.05, 0.04, 'brass', materials), x, 0.88, 0.4); // card slot plate
     put(solid(0.3, 0.07, 0.06, 'brass', materials), x, 0.76, 0.41); // cash tray
   }
