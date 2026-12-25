@@ -129,6 +129,26 @@ describe('SquadView', () => {
     ]);
   });
 
+  it('keeps its buttons while only health, places and tasks change', () => {
+    const { v, sent } = make();
+    v.hidden = false;
+    v.update(message({ role: null, denied: 'role_taken' }));
+    const take = button(v.panel, 'Take Driver');
+    take?.focus();
+    const [ana, ben, cy] = message().members;
+    if (!ana || !ben || !cy) throw new Error('three members');
+    v.update(message({ role: null, members: [ana, { ...ben, hp: 15, x: 80, task: null }, cy] }));
+    expect(button(v.panel, 'Take Driver')).toBe(take);
+    expect(document.activeElement).toBe(take);
+    expect(v.panel.querySelector('.squad-members')?.textContent).toContain('Ben · 15 HP');
+    expect(v.panel.querySelector('[role="alert"]')).not.toBeNull(); // long enough to be read
+    take?.click();
+    expect(sent).toEqual([{ t: 'role_pick', role: 'driver' }]);
+    v.update(message({ role: 'driver' }));
+    expect(button(v.panel, 'Give up Driver')).toBeDefined();
+    expect(v.panel.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('gives the squad-mates’ places to the minimap', () => {
     const { v } = make();
     v.update(message());
