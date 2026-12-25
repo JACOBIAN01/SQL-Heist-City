@@ -7,7 +7,8 @@ import {
   type Scene,
 } from 'three';
 import { SpriteNodeMaterial } from 'three/webgpu';
-import { instancedDynamicBufferAttribute, mrt, smoothstep, uniform, uv, vec4 } from 'three/tsl';
+import { instancedDynamicBufferAttribute, smoothstep, uniform, uv } from 'three/tsl';
+import { noMotion } from './noMotion';
 
 /** One puff, spark or lick of flame as it is let go. Sizes in metres, speeds in m/s. */
 export interface Particle {
@@ -75,7 +76,7 @@ export class Particles {
     material.colorNode = own.rgb.mul(this.light);
     material.opacityNode = own.a.mul(smoothstep(0.1, 1, uv().sub(0.5).length().mul(2)).oneMinus());
     // Motion is worked out from the mesh, which for a pool of quads is not where any of them is.
-    material.mrtNode = mrt({ velocity: vec4(0) });
+    material.mrtNode = noMotion();
     // One quad per particle: a point in WebGPU is never wider than a pixel.
     this.points = new Sprite(material);
     this.points.count = capacity;

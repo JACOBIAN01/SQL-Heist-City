@@ -9,16 +9,9 @@ import {
   type Scene,
 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import {
-  attribute,
-  cameraPosition,
-  mrt,
-  positionGeometry,
-  smoothstep,
-  varying,
-  vec4,
-} from 'three/tsl';
+import { attribute, cameraPosition, positionGeometry, smoothstep, varying } from 'three/tsl';
 import { glowOf } from './Puffs';
+import { noMotion } from '../noMotion';
 
 export interface Spark {
   readonly x: number;
@@ -75,7 +68,7 @@ export class Sparks {
       blending: AdditiveBlending,
       side: 2,
     });
-    m.mrtNode = mrt({ velocity: vec4(0) });
+    m.mrtNode = noMotion();
     const at = attribute<'vec4'>('aAt', 'vec4');
     const way = attribute<'vec4'>('aWay', 'vec4');
     const along = way.xyz.normalize();

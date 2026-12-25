@@ -13,7 +13,6 @@ import {
   int,
   ivec2,
   mix,
-  mrt,
   positionGeometry,
   positionWorld,
   textureLoad,
@@ -25,6 +24,7 @@ import {
 import { powerLeft } from './blackout';
 import { visibility } from './haze';
 import { NO_GLOW, type LightGrid } from './LightGrid';
+import { noMotion } from './noMotion';
 
 /** The air shines this far around a light, as a share of the light's own reach. */
 const SHARE = 0.36;
@@ -71,8 +71,8 @@ export class AirGlow {
       depthWrite: false,
       fog: false,
     });
-    // Air has no motion of its own: leave that of what is behind it (see render/Particles.ts).
-    material.mrtNode = mrt({ velocity: vec4(0) });
+    // Air has no motion of its own: leave that of what is behind it (see noMotion).
+    material.mrtNode = noMotion();
     const row = int(instanceIndex);
     const load = (column: number): Node<'vec4'> =>
       varying(textureLoad(this.grid.lights, ivec2(column, row)));

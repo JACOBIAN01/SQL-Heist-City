@@ -15,7 +15,6 @@ import {
   cameraViewMatrix,
   float,
   mix,
-  mrt,
   positionGeometry,
   smoothstep,
   uniform,
@@ -28,6 +27,7 @@ import {
 import type { LightGrid } from '../LightGrid';
 import { indoorsAt } from '../rooms';
 import { SKY } from '../skyLight';
+import { noMotion } from '../noMotion';
 
 /** The box of rain around you (m): its sides and its height. */
 const BOX = 34;
@@ -67,8 +67,8 @@ const instanced = (square: PlaneGeometry): InstancedBufferGeometry => {
 
 function waterMaterial(name: string): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial({ name, transparent: true, depthWrite: false, fog: false });
-  // Leaves the motion of what is behind it alone (see render/Particles.ts).
-  m.mrtNode = mrt({ velocity: vec4(0) });
+  // Leaves the motion of what is behind it alone (see noMotion).
+  m.mrtNode = noMotion();
   return m;
 }
 

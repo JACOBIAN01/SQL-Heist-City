@@ -18,7 +18,6 @@ import {
   cameraPosition,
   cameraViewMatrix,
   mix,
-  mrt,
   positionGeometry,
   positionView,
   screenUV,
@@ -32,6 +31,7 @@ import {
 import type { LightGrid } from '../LightGrid';
 import { SKY } from '../skyLight';
 import { cloudStuff } from '../sky/Clouds';
+import { noMotion } from '../noMotion';
 
 /** One puff of smoke or dust, or one lick of fire, as it is let go. Metres, seconds, m/s. */
 export interface Puff {
@@ -268,8 +268,6 @@ function puffMaterial({ grid, distances }: Around): MeshBasicNodeMaterial {
     blendSrc: OneFactor,
     blendDst: OneMinusSrcAlphaFactor,
   });
-  // Air has no motion of its own: leave that of what is behind it.
-  m.mrtNode = mrt({ velocity: vec4(0) });
   const at = attribute<'vec4'>('aAt', 'vec4');
   const look = varying(attribute<'vec4'>('aLook', 'vec4'));
   const state = attribute<'vec4'>('aState', 'vec4');
@@ -290,7 +288,7 @@ function puffMaterial({ grid, distances }: Around): MeshBasicNodeMaterial {
   /** Where the sun is, as you see it: x to your right, y up, z towards you. */
   const sun = varying(cameraViewMatrix.mul(vec4(SKY.sunDirection, 0)).xyz);
 
-  // The engine's own way to a colour is not used: this is what goes out, already mixed with what it hides.
+  // The engine's own way to a colour is not used: this goes out, already mixed with what it hides.
   m.outputNode = Fn(() => {
     // Each is turned its own way.
     const angle = seed.mul(6.283).add(seed.sub(0.5).mul(age).mul(0.5));
@@ -355,5 +353,6 @@ function puffMaterial({ grid, distances }: Around): MeshBasicNodeMaterial {
       .mul(mix(1, 0.3, SKY.night));
     return vec4(colour.mul(hides).add(shines), hides);
   })();
+  m.mrtNode = noMotion(m.outputNode as Node<'vec4'>);
   return m;
 }

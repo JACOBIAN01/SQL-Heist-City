@@ -5,7 +5,6 @@ import {
   bumpMap,
   float,
   mix,
-  mrt,
   positionWorld,
   smoothstep,
   texture,
@@ -16,6 +15,7 @@ import {
 import { hollows, letItRain } from '../../../render/wetGround';
 import { cellOnSheet, drawPaintSheet } from './paintSheet';
 import type { Mark } from './planPaint';
+import { noMotion } from '../../../render/noMotion';
 
 /** Above the ground, so that the two never fight over a dot (m). */
 const LIFT = 0.012;
@@ -113,6 +113,6 @@ function paintMaterial(): MeshStandardNodeMaterial {
   material.metalnessNode = what.y.mul(0.55);
   material.roughnessNode = mix(float(0.82), float(0.42), what.y);
   material.normalNode = bumpMap(texture(sheet.height, uv()).r, float(1.6));
-  material.mrtNode = mrt({ velocity: vec4(0) });
+  material.mrtNode = noMotion();
   return letItRain(material);
 }

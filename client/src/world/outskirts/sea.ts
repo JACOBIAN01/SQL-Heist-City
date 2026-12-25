@@ -5,7 +5,6 @@ import {
   cameraViewMatrix,
   float,
   mix,
-  mrt,
   positionGeometry,
   positionWorld,
   smoothstep,
@@ -21,6 +20,7 @@ import { hollows } from '../../render/wetGround';
 import { WIND_WAY } from '../../render/wind';
 import { ACROSS } from './FarShore';
 import { lateAt, seaClock, WAVE_EVERY } from './shore';
+import { noMotion } from '../../render/noMotion';
 
 /** The water reaches the far shore, and far to both sides (m). */
 const OUT = ACROSS + 10;
@@ -73,7 +73,7 @@ export class Sea {
 
   constructor(o: OutskirtsLayout) {
     const m = new MeshStandardNodeMaterial({ name: 'sea', metalness: 0, transparent: true });
-    m.mrtNode = mrt({ velocity: vec4(0) });
+    m.mrtNode = noMotion();
     /** Metres out from the edge of the beach, and along it. */
     const out = positionGeometry.z;
     const along = positionGeometry.x;

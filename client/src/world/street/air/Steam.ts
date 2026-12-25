@@ -6,7 +6,6 @@ import {
   cameraViewMatrix,
   float,
   mix,
-  mrt,
   positionGeometry,
   smoothstep,
   texture,
@@ -21,6 +20,7 @@ import type { LightGrid } from '../../../render/LightGrid';
 import { SKY } from '../../../render/skyLight';
 import { hollows } from '../../../render/wetGround';
 import type { Mark } from '../paint/planPaint';
+import { noMotion } from '../../../render/noMotion';
 
 /** Of all lids, one in this many breathes. */
 const ONE_IN = 3;
@@ -74,7 +74,7 @@ export class Steam {
 
   private material(grid?: LightGrid): MeshBasicNodeMaterial {
     const m = new MeshBasicNodeMaterial({ name: 'steam', transparent: true, depthWrite: false });
-    m.mrtNode = mrt({ velocity: vec4(0) });
+    m.mrtNode = noMotion();
     const puff = attribute<'vec4'>('aPuff', 'vec4');
     const turns = this.clock.div(LIFE).add(puff.z);
     const age = turns.fract().toVar();

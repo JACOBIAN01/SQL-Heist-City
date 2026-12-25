@@ -11,7 +11,6 @@ import {
   attribute,
   float,
   mix,
-  mrt,
   positionWorld,
   smoothstep,
   texture,
@@ -28,6 +27,7 @@ import { turnAlong, turnNormal } from '../plan';
 import { sideOf } from './Face';
 import { BOARD_FOOT, houseTop, type Advert, type HousePlan, type HouseSide } from './house';
 import { POSTERS } from './planAdverts';
+import { noMotion } from '../../../render/noMotion';
 
 const COLUMNS = 2;
 const ROWS = POSTERS.length / COLUMNS;
@@ -292,7 +292,7 @@ export class Adverts {
     // The lamps stand below: the foot of a board is brightest.
     const lamps = uv().y.mul(ROWS).fract().oneMinus().mul(0.8).add(0.35);
     material.emissiveNode = picture.mul(lamps).mul(this.night).mul(old.oneMinus()).mul(2.4);
-    material.mrtNode = mrt({ velocity: vec4(0) });
+    material.mrtNode = noMotion();
     return letItRain(obeyBlackout(material));
   }
 

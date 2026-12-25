@@ -1,7 +1,8 @@
 import { BufferAttribute, BufferGeometry, Mesh, type Vector3 } from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { DoubleSide } from 'three';
-import { mrt, uniform, vec3, vec4 } from 'three/tsl';
+import { uniform, vec3 } from 'three/tsl';
+import { noMotion } from '../noMotion';
 
 /** At most one stroke in this many milliseconds, and how often there is one. */
 const EVERY = 9000;
@@ -77,7 +78,7 @@ export class Lightning {
     });
     material.colorNode = vec3(0.75, 0.82, 1).mul(this.glow);
     material.opacityNode = this.glow.min(1);
-    material.mrtNode = mrt({ velocity: vec4(0) });
+    material.mrtNode = noMotion();
     this.bolt = new Mesh(geometry, material);
     this.bolt.name = 'lightning';
     this.bolt.frustumCulled = false;
