@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AdminUser, AuditEntry, Pool, Role } from '@heist/shared';
+import type { AdminUser, AgeStatus, AuditEntry, Pool, Role } from '@heist/shared';
 import { api } from './client';
 
 // --- Pools
@@ -78,5 +78,32 @@ export function useUpdateUser() {
       password?: string;
     }) => api<{ user: AdminUser }>(`/users/${id}`, { method: 'PUT', body }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['users'] }),
+  });
+}
+
+// --- Students' accounts
+export interface StudentAccount {
+  readonly id: number;
+  readonly displayName: string;
+  readonly email: string;
+  readonly ageStatus: AgeStatus;
+}
+
+/** Students whose name or email contains `q`; asks nothing until there is something to look for. */
+export function useStudentSearch(q: string) {
+  return useQuery({
+    queryKey: ['players', q],
+    queryFn: async () =>
+      (await api<{ players: StudentAccount[] }>(`/players?${new URLSearchParams({ q })}`)).players,
+    enabled: q !== '',
+  });
+}
+
+export function useResetAge() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      api<{ player: StudentAccount }>(`/players/${id}/age/reset`, { method: 'POST' }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['players'] }),
   });
 }

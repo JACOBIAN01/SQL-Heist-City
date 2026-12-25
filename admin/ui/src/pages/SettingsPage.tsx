@@ -18,6 +18,7 @@ import { GoogleSignInCard } from './GoogleSignInCard';
 import { NameRulesCard } from './NameRulesCard';
 import { REWARD_LABELS } from './rewardLabels';
 import { SectionCard } from './SectionCard';
+import { StudentAgeCard } from './StudentAgeCard';
 
 type NumericKey = Exclude<keyof ChallengeSettings, 'hintCostMode' | 'taskKinds'>;
 
@@ -110,6 +111,7 @@ export function SettingsPage() {
             note="The youngest age allowed to play (asked once; the birth year is not kept) and how long data is kept before it is deleted: unused student accounts, archived classes, open briefs. 0 keeps for ever. See docs/privacy.md."
             editable={isAdmin}
           />
+          {isAdmin && <StudentAgeCard />}
         </>
       )}
       {group === 'security' &&
