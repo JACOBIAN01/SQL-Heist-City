@@ -1043,6 +1043,6 @@ Recordings are still wanted: the one large free library does not let programs fe
 | 65.3 | A full match | a real server, sixty bots, and a player who runs, shoots, steals a car, crashes and takes a photograph; no errors | ✅ docs/performance.md |
 | 65.4 | When things go wrong | a lost graphics chip does not end the match; a slower laptop finds its sharpness fast and remembers it | ✅ |
 | 65.5 | Album | the same nine views before and after | ✅ [docs/album](album/README.md) |
-| 65.6 | Last checks | everything CI runs, and the end-to-end tests | |
+| 65.6 | Last checks | everything CI runs, and the end-to-end tests | ✅ 3,513 tests and all nine end-to-end tests |
 | 65.7 | Student laptops | the match on a real MacBook Pro and a gaming laptop | needs the machines |
 | 65.8 | A bigger map? | decided | needs the owner |
