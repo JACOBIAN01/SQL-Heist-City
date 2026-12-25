@@ -284,7 +284,9 @@ scene.add(mapObject);
 // Interiors are drawn only near a bank, and only the storeys that can be seen (BankLod).
 const bankLod = new BankLod(MAP.banks ?? [], BANK_LAYOUTS);
 if (bankMaterials) {
-  scene.add(buildBankShells(MAP, bankMaterials));
+  const shells = buildBankShells(MAP, bankMaterials);
+  scene.add(shells);
+  bankLod.add(shells);
   const fixtures = buildBankFixtures(MAP, bankMaterials);
   scene.add(fixtures);
   bankLod.add(fixtures);

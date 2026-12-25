@@ -190,7 +190,7 @@ export class BankShellBuilder {
       if (!own) {
         own = new Group();
         own.name = `storey-${storey}`;
-        own.userData = { bankTier: this.site.tier, storey };
+        own.userData = { bankTier: this.site.tier, storey, shell: true };
         storeys.set(storey, own);
         group.add(own);
       }

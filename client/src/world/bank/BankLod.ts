@@ -4,13 +4,15 @@ import type { Room } from '../../render/rooms';
 
 /**
  * How much of a bank's inside is drawn. Detail is for whoever can see it:
- * nobody beyond `range` metres of the building, and from the street only the
+ * nobody beyond `range` metres of the building (the walls behind the door a good way further), and from the street only the
  * ground floor (through the door). Inside, the player's own storey and the
  * one above and below it, which is all the stairwells and the lift show.
  */
 export const BANK_LOD = {
   /** Metres from the footprint beyond which no interior is drawn. */
   range: 40,
+  /** The ground floor's own walls and floor: without them you would look right through the open door. */
+  shellRange: 160,
   /** From the street, small things on the ground floor (cups, screens) are drawn only this near. */
   fineRange: 14,
   /** Storeys above and below the player's that are still drawn inside. */
@@ -23,6 +25,8 @@ interface Entry {
   readonly storey: number | undefined;
   /** Small detail (windows, desks, vaults): drawn only on the player's own storey. */
   readonly fine: boolean;
+  /** Walls, floors and ceilings rather than what stands between them. */
+  readonly shell: boolean;
   readonly bank: { rect: Rect; height: number };
 }
 
@@ -75,16 +79,17 @@ export class BankLod {
   /** Registers every tagged group under `root`. */
   add(root: Object3D): void {
     root.traverse((o) => {
-      const { bankTier, storey, fine, exterior } = o.userData as {
+      const { bankTier, storey, fine, shell, exterior } = o.userData as {
         bankTier?: number;
         storey?: number;
         fine?: boolean;
+        shell?: boolean;
         exterior?: boolean;
       };
       if (bankTier === undefined || (storey === undefined && !exterior)) return;
       const bank = this.banks.get(bankTier);
       if (bank && !this.entries.some((e) => e.group === o))
-        this.entries.push({ group: o, storey, fine: fine === true, bank });
+        this.entries.push({ group: o, storey, fine: fine === true, shell: shell === true, bank });
     });
   }
 
@@ -100,7 +105,8 @@ export class BankLod {
       if (e.storey === undefined) {
         // The street front: always there from outside, and from the ground floor looking out.
         e.group.visible = !inside || here === 0;
-      } else if (distance > this.settings.range) e.group.visible = false;
+      } else if (distance > (e.shell ? this.settings.shellRange : this.settings.range))
+        e.group.visible = false;
       else if (!inside)
         // From the street: the ground floor, through the door.
         e.group.visible = e.storey === 0 && (!e.fine || distance <= this.settings.fineRange);
