@@ -190,6 +190,8 @@ Machine: MacBook Air M1 (2020), 7-core GPU, 8 GB, on battery. Slower than the mi
 
 **Without a graphics chip** (CI, very old computers) the game draws through WebGL 2 with no effects and no shadows. In Chromium's SwiftShader on the same machine it answers after 7.4 s in the tutorial and 8.0 s in the city; the WebGL engine took 10.3 s and 11.0 s.
 
+Since Phase 66.6 its shaders are made in turns once you play, about a second of them per frame, and all at once behind the loading screen. On GitHub's computers one frame of a match had taken 17 s, and the server took the player for gone.
+
 ## Phase 54 — light, before and after
 Same machine and method as Phase 53, sharpness from 1.6×.
 

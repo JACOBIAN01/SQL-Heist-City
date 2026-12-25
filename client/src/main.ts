@@ -1964,6 +1964,7 @@ await Promise.race([
 ]);
 sound.prepare();
 covered = false;
+shaders?.startPlaying?.();
 loading.done();
 clearStage?.();
 if (spot) vehicles.onSnapshot(performance.now(), spotCars(spot), []);
