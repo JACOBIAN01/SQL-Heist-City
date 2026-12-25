@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROP_KINDS } from '../planStreet';
-import { awningGeometry, propGeometry, SHELTER } from './propShapes';
+import { awningGeometry, farGeometry, propGeometry, SHELTER } from './propShapes';
 
 /** The most triangles one of a kind may have: lamps are drawn by the dozen, a stall is not. */
 const MOST = { lamp: 700, bollard: 500, meter: 1200 } as Record<string, number>;
@@ -17,6 +17,17 @@ describe('propGeometry', () => {
     const triangles = (g.index?.count ?? g.getAttribute('position').count) / 3;
     expect(triangles).toBeLessThan(MOST[kind] ?? 9000);
     for (const v of g.getAttribute('normal').array) expect(Number.isFinite(v)).toBe(true);
+  });
+
+  it('has a simple shape for what is seen from far off, as tall as the real one', () => {
+    for (const kind of ['lamp', 'signal'] as const) {
+      const [near, far] = [propGeometry(kind), farGeometry(kind)];
+      if (!far) throw new Error(`no far shape for ${kind}`);
+      near.computeBoundingBox();
+      far.computeBoundingBox();
+      expect(far.boundingBox?.max.y).toBeCloseTo(near.boundingBox?.max.y ?? 0, 0);
+      expect((far.index?.count ?? far.getAttribute('position').count) / 3).toBeLessThan(110);
+    }
   });
 
   it('keeps the bus shelter on the pavement', () => {

@@ -2,7 +2,7 @@ import type { BufferGeometry } from 'three';
 import { BoxGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PropKind } from '../planStreet';
-import { signalGeometry, signGeometry } from '../signs/signShapes';
+import { farSignalGeometry, signalGeometry, signGeometry } from '../signs/signShapes';
 import { ball, box, GLASS, lathe, ring, soft, solid, tube } from './solid';
 
 const IRON = 0x1d2124;
@@ -432,6 +432,22 @@ export function propGeometry(kind: PropKind): BufferGeometry {
   if (kind === 'signal') return signalGeometry();
   if (kind === 'sign') return signGeometry();
   return mergeGeometries(SHAPES[kind]()) as BufferGeometry;
+}
+
+/**
+ * The same from far off, for what is seen the whole length of a street: a dozen triangles where
+ * nobody could tell the difference.
+ */
+export function farGeometry(kind: PropKind): BufferGeometry | undefined {
+  if (kind === 'signal') return farSignalGeometry();
+  if (kind !== 'lamp') return undefined;
+  const { height, reach } = LAMP;
+  return mergeGeometries([
+    tube(0.13, height, IRON, [0, height / 2, 0], { metal: 0.5 }, 4, 0.08),
+    box(0.06, 0.06, reach, IRON, [0, height - 0.05, reach / 2], { metal: 0.5 }),
+    box(0.3, 0.09, 0.74, IRON, [0, height + 0.02, reach], { metal: 0.5 }),
+    box(0.2, 0.03, 0.52, 0xffd9a0, [0, height - 0.04, reach + 0.04], { glow: 1 }),
+  ]) as BufferGeometry;
 }
 
 /** An awning a metre wide, stretched to the shop's width when placed; tinted per shop. */

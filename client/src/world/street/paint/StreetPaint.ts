@@ -105,6 +105,8 @@ function paintMaterial(): MeshStandardNodeMaterial {
   const often = spots(17).mul(0.5).add(0.25);
   const left = smoothstep(0, 0.16, flakes.add(0.42).sub(what.x.mul(often.add(0.55))));
   material.colorNode = vec4(dot.rgb.mul(tint).mul(spots(3).mul(0.3).add(0.78)), 1);
+  // Most of a crack's or a stain's square is empty: nothing there is worth working out its light.
+  material.maskNode = dot.a.greaterThan(0.02);
   material.opacityNode = dot.a.mul(
     mix(float(1), left, what.x.greaterThan(0.001).select(float(1), float(0))),
   );

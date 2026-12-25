@@ -22,7 +22,7 @@ import {
   type StreetProp,
 } from './planStreet';
 import { createFurnitureMaterial } from './furniture/furnitureMaterial';
-import { awningGeometry, LAMP, propGeometry, SHELTER } from './furniture/propShapes';
+import { awningGeometry, farGeometry, LAMP, propGeometry, SHELTER } from './furniture/propShapes';
 import { planCountry } from '../outskirts/planCountry';
 import { obeyBlackout } from '../../render/blackout';
 import { ShopFronts } from './ShopFronts';
@@ -35,6 +35,8 @@ import { ARM } from './signs/signShapes';
 const KERB = 0.15;
 /** Drawn this far (m); worked out again each time the viewer has gone this much further. */
 const SEEN = 130;
+/** Beyond this (m) a lamp or a signal is drawn in its simple shape, without a shadow. */
+const FINE = 60;
 /** Lamps are seen from further: at night a street is a row of lights. */
 const LAMPS_SEEN = 320;
 const MOVED = 10;
@@ -101,6 +103,7 @@ export class StreetProps {
   /** Something was knocked over at (x, z). */
   onKnock: ((x: number, z: number, kind: PropKind) => void) | undefined;
   private readonly meshes = new Map<PropKind, InstancedMesh>();
+  private readonly far = new Map<PropKind, InstancedMesh>();
   private readonly awnings: InstancedMesh;
   private readonly pools: InstancedMesh;
   private readonly signs: ShopSigns;
@@ -145,17 +148,22 @@ export class StreetProps {
     };
     const signs = createSignMaterial(this.clock, this.nightGlow);
     for (const kind of PROP_KINDS) {
-      const geometry = propGeometry(kind);
       const count = this.props.filter((p) => p.kind === kind).length;
-      const isSign = SIGNS.has(kind);
-      if (isSign) {
-        geometry.setAttribute('aPhase', new InstancedBufferAttribute(new Float32Array(count), 1));
-        geometry.setAttribute(
-          'aCell',
-          new InstancedBufferAttribute(new Float32Array(count * 4), 4),
-        );
+      const makeOne = (geometry: BufferGeometry): InstancedMesh => {
+        if (!SIGNS.has(kind)) return make(geometry, material, count);
+        const own = (size: number) =>
+          new InstancedBufferAttribute(new Float32Array(count * size), size);
+        geometry.setAttribute('aPhase', own(1));
+        geometry.setAttribute('aCell', own(4));
+        return make(geometry, signs, count);
+      };
+      const simple = farGeometry(kind);
+      if (simple) {
+        const mesh = makeOne(simple);
+        mesh.name = `street-${kind}-far`;
+        this.far.set(kind, mesh);
       }
-      const mesh = make(geometry, isSign ? signs : material, count);
+      const mesh = makeOne(propGeometry(kind));
       mesh.castShadow = !CASTS_NONE.has(kind);
       mesh.receiveShadow = true;
       mesh.name = `street-${kind}`;
@@ -285,8 +293,11 @@ export class StreetProps {
   }
 
   private place(kind: PropKind): void {
-    const mesh = this.meshes.get(kind);
-    if (!mesh) return;
+    const fine = this.meshes.get(kind);
+    if (!fine) return;
+    const far = this.far.get(kind);
+    fine.count = 0;
+    if (far) far.count = 0;
     let n = 0;
     for (const p of this.near) {
       if (p.kind !== kind) continue;
@@ -302,10 +313,12 @@ export class StreetProps {
         );
       }
       this.dummy.updateMatrix();
-      mesh.setMatrixAt(n, this.dummy.matrix);
+      const mesh = far && this.at && distance(p, this.at) > FINE ? far : fine;
+      const i = mesh.count++;
+      mesh.setMatrixAt(i, this.dummy.matrix);
       if (p.face) {
-        mesh.geometry.getAttribute('aPhase').setX(n, p.face.phase);
-        mesh.geometry.getAttribute('aCell').setXYZW(n, ...p.face.cell);
+        mesh.geometry.getAttribute('aPhase').setX(i, p.face.phase);
+        mesh.geometry.getAttribute('aCell').setXYZW(i, ...p.face.cell);
       }
       if (kind === 'lamp') {
         this.dummy.position.x += Math.sin(p.turn) * LAMP.reach;
@@ -318,11 +331,12 @@ export class StreetProps {
       }
       n++;
     }
-    mesh.count = n;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (SIGNS.has(kind))
+    for (const mesh of far ? [fine, far] : [fine]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (!SIGNS.has(kind)) continue;
       for (const name of ['aPhase', 'aCell'])
         (mesh.geometry.getAttribute(name) as InstancedBufferAttribute).needsUpdate = true;
+    }
     if (kind !== 'lamp') return;
     this.pools.count = n;
     this.pools.instanceMatrix.needsUpdate = true;

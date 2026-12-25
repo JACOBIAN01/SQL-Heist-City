@@ -74,6 +74,29 @@ export function signalGeometry(): BufferGeometry {
   ]) as BufferGeometry;
 }
 
+/** The signal as seen from the next street: a post, an arm, two boxes and their lamps. */
+export function farSignalGeometry(): BufferGeometry {
+  const { height, reach, head: over } = ARM;
+  const lamps = (x: number, y: number, z: number) => [
+    box(0.5, 1.22, 0.2, BLACK, [x, y, z]),
+    ...[Part.Red, Part.Amber, Part.Green].map((part, i) =>
+      piece(
+        new PlaneGeometry(0.23, 0.23),
+        [0xd8201a, 0xe89a16, 0x18c060][i] ?? 0,
+        [x, y + 0.34 - i * 0.34, z + 0.12],
+        part,
+      ),
+    ),
+  ];
+  return mergeGeometries([
+    box(0.18, height + 0.2, 0.18, STEEL, [0, height / 2, 0]),
+    box(reach, 0.12, 0.12, STEEL, [-reach / 2, height, 0]),
+    ...lamps(-over, height - 0.1, 0.1),
+    ...lamps(-0.02, 3.4, 0.16),
+    piece(new PlaneGeometry(1.84, 0.34), 0xffffff, [-1.5, height - 0.32, 0.08], Part.Plate),
+  ]) as BufferGeometry;
+}
+
 /** A plate on a thin post, facing +z. */
 export function signGeometry(): BufferGeometry {
   return mergeGeometries([

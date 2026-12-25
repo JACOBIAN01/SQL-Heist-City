@@ -63,7 +63,7 @@ export const soft = (
   colour: number,
   at: At,
   stuff?: Stuff,
-) => solid(new RoundedBoxGeometry(w, h, d, 2, r), colour, at, stuff);
+) => solid(new RoundedBoxGeometry(w, h, d, 1, r), colour, at, stuff);
 
 export const tube = (
   r: number,
