@@ -1202,3 +1202,17 @@
     animation: none;
   }
 }
+
+/* The picture under it stands still for good (render/chipLost.ts). */
+.picture-lost {
+  position: fixed;
+  inset: 40% 0 auto;
+  z-index: 60;
+  width: min(34rem, 90vw);
+  margin: 0 auto;
+  padding: 1rem 1.25rem;
+  border-radius: var(--gx-radius);
+  background: var(--gx-panel);
+  color: var(--gx-text);
+  font: 1rem/1.5 var(--gx-body);
+}

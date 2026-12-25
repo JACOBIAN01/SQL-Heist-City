@@ -40,7 +40,7 @@ describe('the game look (39.1)', () => {
     }
   });
 
-  it('keeps the bundled face small (the first-load budget is 8 MB)', () => {
+  it('keeps the bundled face small (it is in the first load)', () => {
     const fonts = join(__dirname, 'fonts');
     const bytes = readdirSync(fonts)
       .filter((f) => f.endsWith('.woff2'))

@@ -40,6 +40,22 @@ describe('BankLod', () => {
     expect(shown(groups)).toEqual([false, false, false]);
   });
 
+  it('keeps the walls behind the open door further off, or you would see through the bank', () => {
+    const root = new Group();
+    const shell = [0, 1].map((storey) => {
+      const g = new Group();
+      g.userData = { bankTier: 1, storey, shell: true };
+      root.add(g);
+      return g;
+    });
+    const lod = new BankLod([site], layouts);
+    lod.add(root);
+    lod.update(100, 0, 50 + BANK_1.depth / 2 + 100);
+    expect(shown(shell)).toEqual([true, false]);
+    lod.update(100, 0, 50 + BANK_1.depth / 2 + 200);
+    expect(shown(shell)).toEqual([false, false]);
+  });
+
   it('draws only the ground floor from the street, near the bank', () => {
     const { lod, groups } = scene();
     lod.update(100, 0, 50 + BANK_1.depth / 2 + 10);

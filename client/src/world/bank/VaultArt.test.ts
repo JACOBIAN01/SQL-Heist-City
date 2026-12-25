@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { Box3, Vector3, type Mesh } from 'three';
-import { HEIST_MAP, box, type MapBox } from '@heist/shared';
+import { Box3, Vector3, type InstancedMesh, type Mesh } from 'three';
+import {
+  FITTING_HEIGHT,
+  HEIST_MAP,
+  box,
+  wallRunRect,
+  type MapBox,
+  type WallRun,
+} from '@heist/shared';
 import { createBankMaterials } from './bankMaterials';
-import { VaultArt, buildVaultDoor, poseVaultDoor } from './VaultArt';
+import { VaultArt } from './VaultArt';
+import { buildVaultDoor, poseVaultDoor } from './VaultDoor';
+import { cashShelves, depositWalls } from './vaultFittings';
 import { VAULT_TIMING } from './vaultAnimation';
 
 const materials = createBankMaterials();
@@ -23,17 +32,20 @@ describe('buildVaultDoor', () => {
   it('swings into the vault, away from the console', () => {
     const centre = () => {
       rig.root.updateMatrixWorld(true);
-      // The leaf's merged steel (disc, knuckles) hangs from the pivot; take the middle of its bounds.
-      const leaf = rig.pivot.children.find(
-        (c) => (c as Mesh).isMesh && !(c as Mesh & { isInstancedMesh?: boolean }).isInstancedMesh,
-      );
-      return leaf ? new Box3().setFromObject(leaf).getCenter(new Vector3()) : new Vector3();
+      return new Box3().setFromObject(rig.pivot).getCenter(new Vector3());
     };
     poseVaultDoor(rig, { wheel: 0, bolts: Array(12).fill(0), swing: 0 });
     const shut = centre();
     poseVaultDoor(rig, { wheel: 0, bolts: Array(12).fill(1), swing: 1 });
     const open = centre();
     expect(open.x).toBeGreaterThan(shut.x + 0.5); // east: into the vault
+  });
+
+  it('fits its hole: shut, only the bolts reach past the ring', () => {
+    poseVaultDoor(rig, { wheel: 0, bolts: Array(12).fill(1), swing: 0 });
+    for (const b of rig.bolts) expect(b.at.length() + 0.16).toBeLessThan(rig.radius);
+    poseVaultDoor(rig, { wheel: 0, bolts: Array(12).fill(0), swing: 0 });
+    for (const b of rig.bolts) expect(b.at.length() + 0.16).toBeGreaterThan(rig.radius + 0.05);
   });
 
   it('draws the bolts back toward the middle', () => {
@@ -45,39 +57,44 @@ describe('buildVaultDoor', () => {
 });
 
 describe('VaultArt', () => {
-  it('dresses the heist map’s vault: door, keypad, beacon, deposit boxes and cash shelves', () => {
+  it('stocks the vault: deposit boxes with two locks each, bundled notes and gold', () => {
     const art = new VaultArt(HEIST_MAP, materials);
-    expect(art.root.getObjectByName('vault-door')).toBeDefined();
     art.onVaults([{ id: HEIST_MAP.vaults?.[0]?.id ?? '', tier: 1, locks: 3, opened: 0 }], 0);
-    // Deposit boxes and cash: a mesh with the deposit material, and an instanced stack of notes.
-    let deposit = false;
-    let cash = false;
-    art.root.traverse((o) => {
-      const m = (o as { material?: unknown }).material;
-      if (m === materials.deposit) deposit = true;
-      if (m === materials.cash) cash = true;
-    });
-    expect(deposit).toBe(true);
-    expect(cash).toBe(true);
+    const count = (name: string) => {
+      let n = 0;
+      art.root.traverse((o) => {
+        if (o.name.startsWith(name)) n += (o as InstancedMesh).count;
+      });
+      return n;
+    };
+    expect(count('box-doors')).toBeGreaterThan(100);
+    expect(count('box-locks')).toBe(count('box-doors'));
+    expect(count('cash-bricks')).toBeGreaterThan(50);
+    expect(count('gold')).toBeGreaterThan(10);
   });
 
-  it('stocks the shelves with three kinds of bundle, each tinted per bundle', () => {
-    const art = new VaultArt(HEIST_MAP, materials);
-    const kinds = new Set<unknown>();
-    art.root.traverse((o) => {
-      const mesh = o as { material?: unknown; instanceColor?: unknown; isInstancedMesh?: boolean };
-      if (
-        mesh.isInstancedMesh &&
-        [materials.cash, materials.cashTwin, materials.cashLoose].includes(mesh.material as never)
-      ) {
-        kinds.add(mesh.material);
-        expect(mesh.instanceColor).toBeTruthy();
+  it('keeps every box, note and bar inside the space its collider takes', () => {
+    const run: WallRun = { x: 2, z: -3, width: 4, facing: '-x' };
+    const r = wallRunRect(run, { x: 10, z: 20 });
+    for (const g of [
+      depositWalls([run], { x: 10, z: 20 }, 6, materials),
+      cashShelves([run], { x: 10, z: 20 }, 6, materials),
+    ])
+      for (const mesh of g.children as InstancedMesh[]) {
+        // A box left open sticks out into the room.
+        if (mesh.name.startsWith('box-')) continue;
+        mesh.computeBoundingBox();
+        const b = mesh.boundingBox as Box3;
+        expect(b.min.x).toBeGreaterThan(r.minX - 0.02);
+        expect(b.max.x).toBeLessThan(r.maxX + 0.02);
+        expect(b.min.z).toBeGreaterThan(r.minZ - 0.02);
+        expect(b.max.z).toBeLessThan(r.maxZ + 0.02);
+        expect(b.min.y).toBeGreaterThan(5.99);
+        expect(b.max.y).toBeLessThan(6 + FITTING_HEIGHT + 0.02);
       }
-    });
-    expect(kinds.size).toBe(3);
   });
 
-  it('seats the door in a deep steel jamb: a sleeve through the wall, a threshold and rivets', () => {
+  it('seats the door in a deep steel jamb: a sleeve through the wall, a step and rivets', () => {
     const door = new VaultArt(HEIST_MAP, materials).root.getObjectByName('vault-door');
     if (!door) throw new Error('no door');
     door.updateMatrixWorld(true);
@@ -93,18 +110,16 @@ describe('VaultArt', () => {
     );
   });
 
-  it('opens the door over time once the last lock falls, and flashes the alarm', () => {
+  it('opens the door over time once the last lock falls, turning on its hinge', () => {
     const art = new VaultArt(HEIST_MAP, materials);
     const id = HEIST_MAP.vaults?.[0]?.id ?? '';
     art.onVaults([{ id, tier: 1, locks: 3, opened: 2 }], 0);
     art.onVaults([{ id, tier: 1, locks: 3, opened: 3 }], 1);
     const door = art.root.getObjectByName('vault-door');
-    const pivot = door?.children.find((c) =>
-      c.children.some((k) => (k as { isInstancedMesh?: boolean }).isInstancedMesh),
-    );
-    art.update(1.1, 0.1, () => true);
+    const pivot = door?.getObjectByName('vault-leaf');
+    art.update(1.1, 0.1);
     expect(pivot?.rotation.y ?? 0).toBeCloseTo(0);
-    art.update(1 + VAULT_TIMING.swingDelay + VAULT_TIMING.swing + 0.5, 0.1, () => true);
+    art.update(1 + VAULT_TIMING.swingDelay + VAULT_TIMING.swing + 0.5, 0.1);
     expect(pivot?.rotation.y ?? 0).toBeCloseTo(VAULT_TIMING.swingAngle);
   });
 });

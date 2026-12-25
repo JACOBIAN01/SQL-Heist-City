@@ -7,6 +7,7 @@ import {
   type MapAnchor,
 } from '@heist/shared';
 import type { AudioOut, LoopHandle, PlayOptions, Point } from './AudioEngine';
+import { revsAt } from './CarAudio';
 import { GameAudio, type HeardCar, type HeardPlayer, type HearingFrame } from './GameAudio';
 import type { SoundName } from './synth';
 
@@ -18,6 +19,7 @@ class RecordingOut implements AudioOut {
     at?: Point;
     rate: number;
     volume: number;
+    muffled: number;
     stopped: boolean;
   }[] = [];
   now = 0;
@@ -31,6 +33,7 @@ class RecordingOut implements AudioOut {
       ...(options.at ? { at: options.at } : {}),
       rate: options.rate ?? 1,
       volume: options.volume ?? 1,
+      muffled: 0,
       stopped: false,
     };
     this.loops.push(entry);
@@ -38,6 +41,7 @@ class RecordingOut implements AudioOut {
       move: (at) => (entry.at = at),
       setRate: (r) => (entry.rate = r),
       setVolume: (v) => (entry.volume = v),
+      setMuffled: (m) => (entry.muffled = m),
       stop: () => (entry.stopped = true),
     };
   }
@@ -117,7 +121,7 @@ describe('GameAudio: guns', () => {
     expect(out.played[0]?.options.at).toBeUndefined(); // in your own hands
     audio.onEvent({ e: 'shot', shooter: 1, endX: 0, endY: 0, endZ: 0, hit: 'body', target: 2 });
     audio.onEvent({ e: 'shot', shooter: 1, endX: 0, endY: 0, endZ: 0, hit: 'miss', target: 0 });
-    expect(out.names()).toEqual(['shot-rifle', 'hit']);
+    expect(out.names()).toEqual(['shot-rifle', 'casing', 'hit']);
   });
 
   it('plays someone else’s shot from where they stand, with their gun, carrying far', () => {
@@ -128,6 +132,21 @@ describe('GameAudio: guns', () => {
       options: { at: { x: 30, y: 1.4, z: 0 }, echo: true },
     });
     expect(out.played[0]?.options.range).toBe(DEFAULT_AUDIO_SETTINGS.shotRange);
+  });
+
+  it('lets a bullet that passes close by hiss, from the side it passes on, and no other', () => {
+    const { out, audio } = setup();
+    audio.update(frame()); // your ears are at (0, 1.6, 4)
+    const shot = (endX: number, endZ: number) =>
+      audio.onEvent({ e: 'shot', shooter: 2, endX, endY: 1.6, endZ, hit: 'miss', target: 0 });
+    shot(-30, 6); // from (30, 1.4, 0), past your left
+    const by = out.played.filter((p) => p.name === 'whizz');
+    expect(by).toHaveLength(1);
+    expect(by[0]?.options.at?.z).toBeLessThan(4);
+    expect(by[0]?.options.delay).toBeGreaterThan(0.02);
+    shot(20, 0); // stopped by a wall long before you
+    shot(30, 60); // fired another way
+    expect(out.played.filter((p) => p.name === 'whizz')).toHaveLength(1);
   });
 
   it('clicks on an empty gun, but not on every step while the trigger is held', () => {
@@ -244,6 +263,27 @@ describe('GameAudio: cars', () => {
     expect(out.live('engine')).toHaveLength(DEFAULT_AUDIO_SETTINGS.maxEngines);
   });
 
+  it('goes up through the gears: the revs fall at each change, and end at full', () => {
+    const revs = Array.from({ length: 101 }, (_, i) => revsAt(i / 100, 5));
+    const changes = revs.filter((r, i) => i > 0 && r < (revs[i - 1] as number)).length;
+    expect(changes).toBe(4);
+    expect(revs[0]).toBe(0);
+    expect(revs[100]).toBe(1);
+  });
+
+  it('sounds higher coming at you than driving away', () => {
+    const rateAfter = (metresASecond: number) => {
+      const { out, audio } = setup();
+      for (let i = 0; i < 60; i++)
+        audio.update(
+          frame({ cars: [car({ driver: 7, speed: 15, x: 30 + (i / 60) * metresASecond })] }),
+        );
+      return out.live('engine-high')[0]?.rate ?? 0;
+    };
+    expect(rateAfter(-15)).toBeGreaterThan(rateAfter(0));
+    expect(rateAfter(0)).toBeGreaterThan(rateAfter(15));
+  });
+
   it('crashes when a car suddenly loses speed, not when it brakes', () => {
     const { out, audio } = setup();
     audio.update(frame({ cars: [car({ driver: 7, speed: 15 })] }));
@@ -310,6 +350,18 @@ describe('GameAudio: heist and ambience', () => {
     expect(out.live('wind')).toHaveLength(1);
     audio.update({ ...frame(), rain: 0 });
     expect(out.live('rain')).toHaveLength(0);
+  });
+
+  it('has birds by day, crickets by night, and people talking where people are', () => {
+    const { out, audio } = setup();
+    audio.update(frame({ night: 0, people: 20 }));
+    expect(out.live('birds')).toHaveLength(1);
+    expect(out.live('murmur')).toHaveLength(1);
+    expect(out.live('crickets')).toHaveLength(0);
+    audio.update(frame({ night: 1, people: 0 }));
+    expect(out.live('birds')).toHaveLength(0);
+    expect(out.live('murmur')).toHaveLength(0);
+    expect(out.live('crickets')).toHaveLength(1);
   });
 
   it('plays the chosen radio station only while you drive, and remembers the dial', () => {

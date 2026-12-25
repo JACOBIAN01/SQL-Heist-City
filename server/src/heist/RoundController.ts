@@ -71,6 +71,11 @@ export class RoundController {
     if (this.phase === 'ended') this.start();
   }
 
+  /** Nobody is in this round any more: whoever comes next gets a whole one of their own. */
+  startAfresh(): void {
+    this.start();
+  }
+
   /** New players may join early in a round and between rounds, so nobody joins a race already decided. */
   canJoin(): boolean {
     return (

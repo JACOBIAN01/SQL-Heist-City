@@ -29,6 +29,7 @@
     "db:seed": "npm run db:seed -w @heist/admin --",
     "size": "node scripts/check-bundle-size.mjs",
     "e2e": "playwright test",
+    "look": "node e2e/look.mjs",
     "load:bots": "npm run load:bots -w @heist/server --",
     "db:migrate": "npm run db:migrate -w @heist/server --",
     "pg:dev": "node scripts/pg-dev.mjs",

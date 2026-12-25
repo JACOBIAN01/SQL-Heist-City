@@ -43,4 +43,5 @@ export const hi: Partial<Record<MessageKey, string>> = {
   'settings.textScale': 'अक्षरों का आकार',
   'action.fire': 'गोली चलाएँ',
   'action.jump': 'कूदें',
+  'loading.city': 'शहर तैयार हो रहा है',
 };

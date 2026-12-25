@@ -32,6 +32,17 @@ describe('InputSampler', () => {
     expect(input.sample().moveY).toBe(-127);
   });
 
+  it('keeps the body still while the keys are for something else, but still knows what is held', () => {
+    key('keydown', 'KeyW');
+    key('keydown', 'Space');
+    input.setStick(1, 0);
+    input.setStill(true);
+    expect(input.sample()).toMatchObject({ moveX: 0, moveY: 0, buttons: 0 });
+    expect(input.isHeld('forward')).toBe(true);
+    input.setStill(false);
+    expect(input.sample().moveY).toBe(127);
+  });
+
   it('cancels opposite keys', () => {
     key('keydown', 'KeyA');
     key('keydown', 'KeyD');

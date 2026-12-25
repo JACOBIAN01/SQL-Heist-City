@@ -191,6 +191,22 @@ describe('joining', () => {
     expect(match.join(PROTOCOL_VERSION, 'Between', new FakeConnection()).ok).toBe(true);
   });
 
+  it('gives a whole new round to whoever comes to one that everybody has left', () => {
+    const { match, wait } = setup();
+    const first = match.join(PROTOCOL_VERSION, 'First', new FakeConnection());
+    if (!first.ok) throw new Error('join failed');
+    match.heist.openLock('bank-1:vault', 1);
+    wait(7);
+    match.leave(first.player.id);
+    const next = new FakeConnection();
+    expect(match.join(PROTOCOL_VERSION, 'Next', next).ok).toBe(true);
+    expect(rounds(next).at(-1)).toMatchObject({ phase: 'playing', endsInSec: 12 });
+    expect(next.jsonOf('vaults').at(-1)?.vaults[0]?.opened).toBe(0);
+    wait(7);
+    const late = match.join(PROTOCOL_VERSION, 'Late', new FakeConnection());
+    expect(late).toMatchObject({ ok: false, code: CLOSE_ROUND });
+  });
+
   it('is always open on the sandbox, which has no rounds', () => {
     const { match, wait } = setup(quick, TEST_MAP);
     wait(30);

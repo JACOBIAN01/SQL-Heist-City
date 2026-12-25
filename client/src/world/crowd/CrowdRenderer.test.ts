@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   AnimationClip,
   Bone,
@@ -6,7 +6,6 @@ import {
   BufferGeometry,
   DataUtils,
   Group,
-  InstancedMesh,
   MeshStandardMaterial,
   PlaneGeometry,
   QuaternionKeyframeTrack,
@@ -14,12 +13,15 @@ import {
   Skeleton,
   SkinnedMesh,
   Texture,
+  Matrix4,
+  Vector3,
 } from 'three';
 import { DEFAULT_ATMOSPHERE_SETTINGS, mapById, type CityLayout } from '@heist/shared';
-import { SEAT, bakePedestrian } from './bakePedestrian';
+import { bakeMeanwhile, bakePedestrian, type BakedPedestrian } from './bakePedestrian';
+import { MOVES, sampleMoves } from './moves';
 import { CrowdModel } from './CrowdModel';
 import { CrowdRenderer } from './CrowdRenderer';
-import type { Figure } from './PedestrianMesh';
+import { posesAt, type Figure, type PedestrianMesh } from './PedestrianMesh';
 import { DRESSED } from '../../entities/clothRegions';
 import { PaintedBody, RealClothes } from './pedestrianPaint';
 
@@ -62,6 +64,8 @@ function dressed() {
     bone.name = name;
     return bone;
   });
+  /** Face and clothes on one sheet. */
+  const map = new Texture();
   const part = (kind: 'head' | 'body', pieces: readonly (readonly string[])[]) => {
     const n = pieces.length * 4;
     const geometry = new BufferGeometry();
@@ -77,7 +81,6 @@ function dressed() {
     geometry.setAttribute('skinIndex', new BufferAttribute(joints, 4));
     geometry.setAttribute('skinWeight', new BufferAttribute(weights, 4));
     geometry.setIndex(pieces.flatMap((_, k) => [0, 1, 2, 2, 1, 3].map((v) => k * 4 + v)));
-    const map = new Texture();
     const mesh = new SkinnedMesh(
       geometry,
       new MeshStandardMaterial({ name: `rocketbox_${kind}`, map }),
@@ -99,26 +102,33 @@ function dressed() {
 }
 
 const figure = (over: Partial<Figure>): Figure => ({
-  x: 0,
-  y: 0,
-  z: 0,
-  heading: 0,
+  at: { x: 0, y: 0, z: 0, heading: 0 },
+  before: { x: 0, y: 0, z: 0, heading: 0 },
   move: 'walk',
   time: 0,
+  timeBefore: 0,
+  was: 'walk',
+  wasTime: 0,
+  left: 0,
   shirt: 0xc0392b,
   seed: 1,
   ...over,
 });
+
+const regionsOf = (baked: BakedPedestrian) => {
+  const region = baked.near.attributes.region;
+  return Array.from({ length: region?.count ?? 0 }, (_, i) => region?.getX(i));
+};
 
 describe('people in real clothes', () => {
   it('keep their textures, and only whole tops and trousers take a dye', () => {
     const baked = bakePedestrian(dressed(), new Map());
     expect(baked.paint).toBeInstanceOf(RealClothes);
     const { top, asIs, legs, head } = DRESSED;
-    expect([...(baked.geometry.getAttribute('region').array as Float32Array)]).toEqual(
+    expect(regionsOf(baked)).toEqual(
       [top, legs, asIs, asIs, asIs, head].flatMap((region) => [region, region, region, region]),
     );
-    expect(baked.geometry.getAttribute('uv').getX(0)).toBe(0.25);
+    expect(baked.near.attributes.uv?.getX(0)).toBe(0.25);
   });
 
   it('wear the colour of the plain figure they are from afar, and differ in the rest', () => {
@@ -128,20 +138,9 @@ describe('people in real clothes', () => {
     expect(trousers.size).toBeGreaterThan(2);
   });
 
-  it('sit at the wheel with their legs inside the car', () => {
-    const clips = new Map([[SEAT.clip, new AnimationClip(SEAT.clip, 0, [])]]);
-    const { poses, moves } = bakePedestrian(dressed(), clips);
-    const { width, data } = poses.image;
-    const height = (move: 'sit' | 'idle') =>
-      DataUtils.fromHalfFloat((data as Uint16Array)[moves[move].start * 2 * width * 4 + 1] ?? NaN);
-    expect(height('sit')).toBeCloseTo(SEAT.floor, 2); // would be 0.42 m below the road
-    expect(height('idle')).toBe(0);
-    expect(moves.sit.seconds).toBeGreaterThan(0);
-  });
-
   it('keep to the uniform when they have one', () => {
-    const region = bakePedestrian(dressed(), new Map(), true).geometry.getAttribute('region');
-    expect(new Set(region.array as Float32Array)).toEqual(new Set([DRESSED.asIs, DRESSED.head]));
+    const baked = bakePedestrian(dressed(), new Map(), { uniformed: true });
+    expect(new Set(regionsOf(baked))).toEqual(new Set([DRESSED.asIs, DRESSED.head]));
   });
 
   it('say so when a texture is missing, instead of walking about black', () => {
@@ -150,30 +149,82 @@ describe('people in real clothes', () => {
     expect(() => bakePedestrian(body, new Map())).toThrow(/texture/);
   });
 
-  it('never share a compiled shader with painted bodies', () => {
+  it('are not painted the way plain bodies are', () => {
     const { template, clips } = body();
-    const painted = bakePedestrian(template, clips).paint;
-    expect(painted).toBeInstanceOf(PaintedBody);
-    expect(painted.key).not.toBe(bakePedestrian(dressed(), new Map()).paint.key);
+    expect(bakePedestrian(template, clips).paint).toBeInstanceOf(PaintedBody);
   });
 });
 
 describe('bakePedestrian', () => {
-  it('writes every pose of every vertex, positions and normals', () => {
+  it('writes every bone of every pose', () => {
     const { template, clips } = body();
     const baked = bakePedestrian(template, clips);
     const { start, count } = baked.moves.walk;
-    expect(baked.poses.image.width).toBe(4);
-    const data = baked.poses.image.data as Uint16Array;
-    const at = (frame: number, row: number) => {
-      const o = (frame * 2 + row) * 4 * 4;
-      return [...data.slice(o, o + 3)];
+    const { width, data } = baked.poses.image;
+    expect(width).toBe(3); // one bone
+    const rowOf = (frame: number) => {
+      const o = frame * width * 4;
+      return [...(data as Uint16Array).slice(o, o + 4)].map(DataUtils.fromHalfFloat);
     };
-    expect(at(start, 0)).not.toEqual(at(start + count / 2, 0));
-    expect(at(start, 1)).toEqual(at(start + count / 2, 1)); // turning about z leaves z-normals alone
-    expect(baked.geometry.getAttribute('region').getX(0)).toBe(1);
+    expect(rowOf(start)).toEqual([1, 0, 0, 0]);
+    // Half-way it has turned a quarter about z: what was along x is along y now.
+    const half = rowOf(start + Math.round(count / 2));
+    expect(half[0]).toBeLessThan(0.2);
+    expect(half[1]).toBeLessThan(-0.95);
+    expect(baked.near.attributes.region?.getX(0)).toBe(1);
+  });
+
+  it('comes to the same when the work is spread over frames', async () => {
+    const { template, clips } = body();
+    let frames = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => frames * 1000 + tick++);
+    let tick = 0;
+    const slowly = await bakeMeanwhile(() => Promise.resolve(frames++), template, clips);
+    clock.mockRestore();
+    const atOnce = bakePedestrian(template, clips);
+    expect(frames).toBeGreaterThan(3);
+    expect(slowly.poses.image.data).toEqual(atOnce.poses.image.data);
+    expect(slowly.near.index).toEqual(atOnce.near.index);
+  });
+
+  it('knows where the hand is in every pose, for what it holds', () => {
+    const { template, clips } = body();
+    const baked = bakePedestrian(template, clips);
+    const at = new Vector3(1, 0, 0);
+    const { start, count } = baked.moves.walk;
+    at.applyMatrix4(baked.handAt(start + Math.round(count / 2), new Matrix4()));
+    expect(at.y).toBeGreaterThan(0.95);
+  });
+
+  it('reads the recordings of one sex once, however many bodies move by them', () => {
+    const { clips } = body();
+    expect(sampleMoves(clips, 'F')).toBe(sampleMoves(clips, 'F'));
+    expect(Object.keys(sampleMoves(clips, 'M').moves)).toEqual(Object.keys(MOVES));
   });
 });
+
+describe('posesAt', () => {
+  const moves = {
+    walk: { start: 10, count: 4, seconds: 1, loop: true },
+    down: { start: 20, count: 4, seconds: 1, loop: false },
+  } as unknown as BakedPedestrian['moves'];
+  const at = (move: 'walk' | 'down', time: number) => {
+    const out = { from: 0, to: 0, share: 0 };
+    posesAt({ moves }, move, time, out);
+    return out;
+  };
+
+  it('goes round in a loop and stays down after a fall', () => {
+    expect(at('walk', 0.875)).toEqual({ from: 13, to: 10, share: 0.5 });
+    expect(at('walk', 1)).toMatchObject({ from: 10, to: 11 });
+    expect(at('down', 5)).toMatchObject({ from: 23, to: 23 });
+  });
+});
+
+const countsIn = (scene: Scene) =>
+  scene.children
+    .filter((c) => c.name === 'pedestrians')
+    .map((c) => (c.visible ? (c as PedestrianMesh['mesh']).geometry.instanceCount : 0));
 
 describe('CrowdRenderer', () => {
   const setup = (settings = crowdSettings) => {
@@ -189,12 +240,14 @@ describe('CrowdRenderer', () => {
     expect(all).toBeGreaterThan(0);
     expect(renderer.drawn.near).toBe(0);
     const { template, clips } = body();
-    renderer.setBodies([bakePedestrian(template, clips), bakePedestrian(template, clips)]);
+    renderer.addBody(bakePedestrian(template, clips));
+    renderer.addBody(bakePedestrian(template, clips));
     renderer.update({ x: 0, z: 0 }, 0.016);
     expect(renderer.drawn.near).toBeGreaterThan(0);
     expect(renderer.drawn.near + renderer.drawn.far).toBe(all);
-    // Two kinds of body and the figures far away: three draw calls for everybody.
-    expect(scene.children.filter((c) => c instanceof InstancedMesh)).toHaveLength(3);
+    // Two builds, close by and further off: four draw calls for everybody at most.
+    expect(scene.children.filter((c) => c.name === 'pedestrians')).toHaveLength(4);
+    expect(renderer.drawn.far).toBe(0);
   });
 
   it('only places people within the draw radius', () => {
@@ -205,16 +258,33 @@ describe('CrowdRenderer', () => {
     expect(small.renderer.drawn.far).toBeLessThan(wide.renderer.drawn.far);
   });
 
+  it('leaves out those behind you, but for the few whose shadow reaches the picture', () => {
+    const scene = new Scene();
+    const crowd = new CrowdModel(city, crowdSettings, 'x');
+    const renderer = new CrowdRenderer(scene, crowd, crowdSettings);
+    const { template, clips } = body();
+    renderer.addBody(bakePedestrian(template, clips));
+    const here = { x: 0, z: 0 };
+    const drawnFacing = (ahead?: { x: number; z: number }) => {
+      renderer.update({ ...here, ...(ahead && { ahead }) }, 0.1);
+      return renderer.drawn.near;
+    };
+    const everybody = drawnFacing();
+    const [north, south] = [drawnFacing({ x: 0, z: -1 }), drawnFacing({ x: 0, z: 1 })];
+    expect(north).toBeLessThan(everybody * 0.6);
+    expect(south).toBeLessThan(everybody * 0.6);
+    expect(north).toBeGreaterThan(5);
+  });
+
   it('seats drivers close enough to be seen', () => {
     const { scene, renderer } = setup(() => ({ ...crowdSettings(), drawRadius: 1 }));
     const { template, clips } = body();
-    renderer.setBodies([bakePedestrian(template, clips)]);
+    renderer.addBody(bakePedestrian(template, clips));
     renderer.update({ x: 0, z: 0 }, 0.016, [
       { id: 1, x: 5, z: 0, yaw: 0 },
       { id: 2, x: 200, z: 0, yaw: 0 },
     ]);
-    const people = scene.children.find((c) => c.name === 'pedestrians') as InstancedMesh;
-    expect(people.count).toBe(1);
+    expect(countsIn(scene)).toEqual([1, 0]);
   });
 
   it('puts an officer in a patrol car once there is one, and anybody until then', () => {
@@ -225,13 +295,11 @@ describe('CrowdRenderer', () => {
         { id: 1, x: 5, z: 0, yaw: 0 },
         { id: 2, x: 6, z: 0, yaw: 0, officer: true },
       ]);
-      return scene.children
-        .filter((c) => c.name === 'pedestrians')
-        .map((c) => (c as InstancedMesh).count);
+      return countsIn(scene);
     };
-    renderer.setBodies([bakePedestrian(template, clips)]);
-    expect(counts()).toEqual([2]);
+    renderer.addBody(bakePedestrian(template, clips));
+    expect(counts()).toEqual([2, 0]);
     renderer.setOfficer(bakePedestrian(template, clips));
-    expect(counts()).toEqual([1, 1]);
+    expect(counts()).toEqual([1, 0, 1, 0]);
   });
 });

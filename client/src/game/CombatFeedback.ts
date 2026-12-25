@@ -42,13 +42,18 @@ export interface CombatFeedbackDeps {
   readonly onDryFire?: () => void;
   /** The magazine is being changed (true), or the new one is in (false). */
   readonly onReload?: (changing: boolean) => void;
-  /** A bullet, anybody's, stopped here; `person` when it was somebody that stopped it. */
-  readonly onImpact?: (end: Vec3, person: boolean) => void;
+  /**
+   * A bullet, anybody's, stopped here; `person` when it was somebody that stopped it. `from`: the
+   * barrel it came out of, when that is known.
+   */
+  readonly onImpact?: (end: Vec3, person: boolean, from: Vec3 | undefined, shooter: number) => void;
   readonly myId: () => number;
   readonly myName: () => string;
   readonly nameOf: (id: number) => string;
   /** Cars, which stop bullets. */
   readonly cars?: () => Iterable<CarFootprint>;
+  /** The end of somebody's barrel, your own included, if their gun is up. */
+  readonly muzzleOf?: (id: number) => Vec3 | undefined;
   /** Last drawn position of another player, to start their trail from. */
   readonly positionOf: (id: number) => Vec3 | undefined;
 }
@@ -166,9 +171,13 @@ export class CombatFeedback {
       const d = rayCar(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, other, length);
       if (d !== undefined) length = Math.min(length, d);
     }
-    // Start a little ahead of and below the eye so the trail appears to leave the gun.
+    // With the gun not up yet: a little ahead of and below the eye, about where it will be.
     this.deps.tracers.add(
-      { x: origin.x + dir.x * 0.8, y: origin.y - 0.25 + dir.y * 0.8, z: origin.z + dir.z * 0.8 },
+      this.deps.muzzleOf?.(this.deps.myId()) ?? {
+        x: origin.x + dir.x * 0.8,
+        y: origin.y - 0.25 + dir.y * 0.8,
+        z: origin.z + dir.z * 0.8,
+      },
       { x: origin.x + dir.x * length, y: origin.y + dir.y * length, z: origin.z + dir.z * length },
     );
   }
@@ -177,18 +186,17 @@ export class CombatFeedback {
     const { hud } = this.deps;
     const me = this.deps.myId();
     if (event.e === 'shot') {
-      this.deps.onImpact?.({ x: event.endX, y: event.endY, z: event.endZ }, event.hit !== 'miss');
+      const at = this.deps.positionOf(event.shooter);
+      const from =
+        this.deps.muzzleOf?.(event.shooter) ??
+        (at ? { x: at.x, y: at.y + 1.4, z: at.z } : undefined);
+      const end = { x: event.endX, y: event.endY, z: event.endZ };
+      this.deps.onImpact?.(end, event.hit !== 'miss', from, event.shooter);
       if (event.shooter === me) {
         if (event.hit !== 'miss') hud.showHitMarker(event.hit === 'head');
         return; // own trail was already drawn when the shot was fired
       }
-      const from = this.deps.positionOf(event.shooter);
-      if (from) {
-        this.deps.tracers.add(
-          { x: from.x, y: from.y + 1.4, z: from.z },
-          { x: event.endX, y: event.endY, z: event.endZ },
-        );
-      }
+      if (from) this.deps.tracers.add(from, end);
     } else if (event.e === 'punch') {
       if (event.by === me && event.target !== 0) hud.showHitMarker(false);
     } else if (event.e === 'kill') {

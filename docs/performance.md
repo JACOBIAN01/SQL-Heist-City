@@ -169,3 +169,215 @@ Targets: 60 fps where possible, **30 fps floor** on the lowest device, on Low.
 |---|---|---|---|---|
 | _to fill_ | | | | |
 
+
+## Phase 53 — the picture, before and after WebGPU
+`npm run look -- --out <folder>` photographs and times ten fixed views (nine in Phase 53) (`client/src/render/cameraSpots.ts`) in Chromium at 1440×900 and 2× pixels. Every frame is waited for until the graphics chip is done, so the numbers are the whole cost of a frame and not the screen's rhythm. Compare runs from one machine only, with nothing else busy: with other programs working, the same view read 28 ms instead of 19.
+
+Machine: MacBook Air M1 (2020), 7-core GPU, 8 GB, on battery. Slower than the minimum machine.
+
+| View | WebGL, bloom + FXAA (p50 / p95 ms) | WebGPU, bloom + upscaling from 1.6× (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 19 / 20.4 | 11.7 / 12.9 | 253 | 546 |
+| junction | 18.1 / 21.4 | 11.4 / 12.2 | 207 | 388 |
+| golden | 18.9 / 20.4 | 11.9 / 12.7 | 254 | 544 |
+| night | 18.6 / 22.1 | 11.2 / 11.9 | 215 | 309 |
+| storm | 19.1 / 20.9 | 12.2 / 14.6 | 289 | 442 |
+| wetnight | 18.6 / 19.8 | 12.3 / 15.3 | 290 | 445 |
+| lobby | 19.3 / 24 | 11.4 / 12.2 | 258 | 522 |
+| hill | 16.2 / 17.1 | 9.3 / 11.5 | 172 | 71 |
+| pier | 16.4 / 17.4 | 9.2 / 9.7 | 139 | 101 |
+
+**Shaders.** The city's first frame compiles 71 pipelines, and the last is ready about 3 s after the page opens, in a browser that has seen them before (for a first visit see Phase 54). It was 92 and 3.9 s until meshes of a kind shared theirs (`render/sharedShaders.ts`): Three.js gives every bone and instance buffer a number of its own in the shader's text, so each player who joined would have compiled a new set.
+
+**Without a graphics chip** (CI, very old computers) the game draws through WebGL 2 with no effects and no shadows. In Chromium's SwiftShader on the same machine it answers after 7.4 s in the tutorial and 8.0 s in the city; the WebGL engine took 10.3 s and 11.0 s.
+
+## Phase 54 — light, before and after
+Same machine and method as Phase 53, sharpness from 1.6×.
+
+| View | Phase 53 (p50 ms) | Phase 54 (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 11.7 | 17.2 / 18.1 | 236 | 513 |
+| junction | 11.4 | 16.4 / 16.7 | 223 | 368 |
+| golden | 11.9 | 17.2 / 19.3 | 236 | 513 |
+| lowsun (new) | – | 14.5 / 14.9 | 101 | 272 |
+| night | 11.2 | 16.2 / 16.6 | 196 | 281 |
+| storm | 12.2 | 17.3 / 18.2 | 270 | 412 |
+| wetnight | 12.3 | 17.8 / 18 | 271 | 416 |
+| lobby | 11.4 | 17.1 / 17.4 | 239 | 488 |
+| hill | 9.3 | 14.2 / 14.4 | 292 | 70 |
+| pier | 9.2 | 14.7 / 16.6 | 309 | 100 |
+
+This laptop is slower than the minimum machine. Where it cannot keep 60 a second it draws a little less sharply (`SharpnessControl`); the effects stay on.
+
+**A first visit.** A browser that has never seen the shaders needs far longer than one that has them stored, and the numbers above hide it. Measured by changing a number in every shader, so nothing is found in a store (dev server, same laptop):
+
+| | Before | After |
+|---|---|---|
+| Longest freeze | 17.7 s | 1.3 s, behind the loading screen |
+| Frozen in all | 25.5 s | 1.9 s |
+| The city is ready, first visit | about 30 s | 9.4 s |
+| The city is ready, later visits | – | 6.4 s |
+| Longest frame after that | 1.2 s | 50 ms |
+
+## Phases 55 and 56 — night city and weather
+Same laptop and method, sharpness 1.6× pinned. Since 55.6 the whole city is drawn in full detail.
+
+| View | Phase 54 (p50 ms) | Phase 56 (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 17.2 | 21.7 / 29.6 | 245 | 843 |
+| junction | 16.4 | 21.2 / 23.3 | 239 | 1,031 |
+| golden | 17.2 | 21.5 / 23.6 | 245 | 841 |
+| lowsun | 14.5 | 17.9 / 19.1 | 105 | 429 |
+| traffic (new) | – | 34.9 / 36.7 | 268 | 926 |
+| shops (new) | – | 29.3 / 30.7 | 61 | 313 |
+| night | 16.2 | 26.9 / 34.4 | 203 | 590 |
+| storm | 17.3 | 24 / 26 | 282 | 874 |
+| wetnight | 17.8 | 31.2 / 33.4 | 283 | 868 |
+| lobby | 17.1 | 21.3 / 25.7 | 247 | 811 |
+| hill | 14.2 | 19.5 / 22.5 | 318 | 1,153 |
+| pier | 14.7 | 19.2 / 20.3 | 334 | 1,153 |
+
+At the sharpness this laptop settles on by itself (1.08×): street 13.7, shops 15.4, wetnight 18.3, traffic 20.0 ms.
+
+**A first visit.** `node e2e/first-visit.mjs` measures it with shaders no browser has seen (`--warm` for a later visit). By Phase 56 the longer shaders had made it slow: about 24 s until all 106 were ready, and the page opened only then. Now the passes that make the picture go first, then what is in view, and the page opens when those are ready; the rest is made behind the game. Measured with other work running on the laptop:
+
+| | First visit | Later visit |
+|---|---|---|
+| The city opens after | 12.0 s | 4.2 s |
+| Worst freeze before that | 1.8 s | 1.6 s |
+| Worst freeze in the game | 0.1 s | 0.1 s |
+| Last shader ready after | 14.9 s | 8.5 s |
+
+## Phase 58 — buildings
+Same laptop and method, sharpness 1.6× pinned.
+
+| View | Phase 56 (p50 ms) | Phase 58 (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 21.7 | 23.2 / 23.7 | 254 | 587 |
+| junction | 21.2 | 24.8 / 25.3 | 253 | 512 |
+| golden | 21.5 | 23.5 / 24.2 | 254 | 588 |
+| traffic | 34.9 | 39.1 / 42.7 | 275 | 665 |
+| shops | 29.3 | 31.1 / 32 | 66 | 283 |
+| night | 26.9 | 32.1 / 33.9 | 210 | 449 |
+| storm | 24 | 25.8 / 26.4 | 289 | 521 |
+| wetnight | 31.2 | 34.5 / 35.5 | 290 | 515 |
+| hill | 19.5 | 19.7 / 20.1 | 334 | 311 |
+| pier | 19.2 | 19.6 / 20.3 | 350 | 317 |
+
+The traffic view also has the car models of Phase 57 in it. A first visit opens after 11.3 s, a later one after 5.2 s.
+
+## Phase 59 — streets
+Same laptop, sharpness 1.6× pinned. macOS was indexing in the background, so the old and the new version were timed in turns.
+
+| View | Phase 58 (p50 ms) | Phase 59 (p50 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 23.7 | 27.4 | 252 | 883 |
+| night | 29.8 | 35.0 | 214 | 739 |
+
+Of the 3.7 ms by day, the paint on the road takes 1.6 (it is lit a second time over the road below it) and the furniture 1.9. Steam, litter, cables and shop windows are not measurable. The other views, not timed against the old version: junction 26.9, traffic 42.4, shops 32.6, golden 27.6, wetnight 39.5.
+
+For Phase 65: mix the paint into the road's own material, so that the road is lit once.
+
+## Phase 60 — nature and coast
+Same laptop, sharpness 1.6× pinned, 60 frames each. Not timed in turns with the old version: the Phase 59 and 58 numbers are from their own runs.
+
+| View | Before (p50 ms) | Phase 60 (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 27.4 | 28.5 / 31.5 | 261 | 1,109 |
+| night | 35.0 | 36.7 / 39.4 | 223 | 969 |
+| storm | 31.1 | 30.5 / 30.9 | 293 | 1,030 |
+| hill | 19.7 (Phase 58) | 24.9 / 29.1 | 320 | 1,359 |
+| pier | 19.6 (Phase 58) | 23.5 / 26.1 | 337 | 1,356 |
+
+The grass is 780,000 of the triangles on the hill and on the beach. The first download is 1.1 MB smaller (the old kit) and 1.6 MB larger (four photographs of the ground).
+
+## Phase 61 — people
+Same laptop, sharpness 1.6× pinned, 60 frames each, 9 s after loading (so everybody has arrived).
+
+| View | Phase 60 (p50 ms) | Phase 61 (p50 / p95 ms) | draw calls | k triangles |
+|---|---|---|---|---|
+| street | 28.5 | 30.5 / 33.2 | 281 | 1,225 |
+| night | 36.7 | 38.7 / 40.4 | 242 | 1,071 |
+| storm | 30.5 | 32.0 / 32.4 | 310 | 1,142 |
+
+Measured in turns with the crowd hidden, it takes 1.5–2 ms with 700 people in the city, and took 3.6 with 300 before two changes: bodies far away follow two bones instead of four, and nobody is drawn who is behind you and further than their shadow reaches. Baking a body took 80 ms at once and is now spread over frames; arriving people show up as 45 ms frames at worst. 18 MB more streams once play has started.
+
+## Phase 62 — action
+
+Sharpness 1.6 on the development laptop, 90 frames each. "Hail" is three bullets every frame into whatever stands there; "blast" is the two seconds after an explosion 5 m in front of you, with its smoke over most of the screen.
+
+| View | quiet (p50 / p95 ms) | hail | blast |
+|---|---|---|---|
+| street | 32.0 / 34.3 | 31.6 / 32.8 | 48.4 / 50.5 |
+| night | 40.3 / 41.5 | 40.2 / 41.0 | 57.9 / 60.1 (before the last saving) |
+| storm | 32.6 / 33.3 | 32.7 / 33.3 | 53.1 / 54.5 (before the last saving) |
+
+- Of the blast, smoke is 7–9 ms and flying glass, marks and broken windows about 5 ms. In play the picture gets less sharp for those moments (these runs hold it still).
+- Tracing one bullet against the houses takes about 0.1–0.3 ms, and at most ten a frame are traced.
+- The guns add 1.8 MB, fetched after play has started; the first load is 24.0 MB of 25.6.
+
+## Phase 63 — banks
+
+Sharpness 1.5 on the development laptop, half of the frames faster than:
+
+| Place | before | after |
+|---|---|---|
+| lobbies (banks 2 and 5) | 15–18 ms | 20.4 / 24.3 |
+| tellers, bank 5 | 15–18 | 21.1 |
+| offices (banks 3 and 5) | 15–18 | 21.8 / 23.7 |
+| boardroom, bank 5 | 15–18 | 24.3 |
+
+- A furnished bank draws at most about 120 calls and 380 thousand triangles.
+- Cups, screens and papers are drawn only on your own storey, and from the street only within 14 m.
+- Seen from the spawn without WebGPU the city draws about 1,350 thousand triangles, and the tutorial yard (which has a bank in it) about 230 thousand; the limits in the end-to-end test are now 1,500 and 300.
+- The first load is 23.6 MB of 25.6; furniture and pictures (3.0 MB) are fetched after play has started.
+
+## Phase 65 — final check
+
+**One needless cost was large.** The walls, floors and ceilings of all five banks were drawn from top to bottom wherever you stood. Without them, on the 2020 MacBook Air (M1, 7-core graphics, 8 GB; slower than any student's laptop), sharpness 1.6× pinned, on battery and with a file sync running:
+
+| View | Before (p50 ms) | After (p50 / p95 ms) | draw calls before → after | k triangles |
+|---|---|---|---|---|
+| street | 32.5 | 30.3 / 32.1 | 402 → 232 | 1,226 |
+| junction | 32.2 | 30.1 / 31.8 | 389 → 213 | 1,179 |
+| golden | 32.6 | 29.7 / 31.1 | 402 → 231 | 1,222 |
+| lowsun | 26.2 | 25.4 / 26.2 | 181 → 144 | 1,145 |
+| traffic | 47.4 | 43.9 / 45.2 | 445 → 222 | 1,374 |
+| cars | 37.2 | 35.0 / 37.4 | 411 → 224 | 1,353 |
+| shops | 37.3 | 36.9 / 39.4 | 106 | 858 |
+| night | 37.9 | 36.7 / 37.8 | 337 → 198 | 1,069 |
+| storm | 35.7 | 30.6 / 31.8 | 496 → 231 | 1,173 |
+| wetnight | 42.4 | 39.0 / 40.3 | 495 → 232 | 1,169 |
+| lobby | 33.6 | 29.2 / 30.1 | 478 → 264 | 1,302 |
+| hill | 28.7 | 24.3 / 26.1 | 487 → 210 | 1,366 |
+| pier | 28.6 | 24.3 / 27.3 | 529 → 215 | 1,399 |
+
+These hold the sharpness still. Before the change, at 1.0× street took 21.5, traffic 29.1 and lobby 22.2 ms, and at 0.7×, the lowest step, 18.7, 23.2 and 20.6.
+
+**Memory.** Surfaces, cars and the crowd's poses were kept in ordinary memory after they were uploaded. Letting go of them saves about 540 MB; a match now holds 450–550 MB of its own data there.
+
+**A match** (`?play`, the game server, 60 bots and the database on that same laptop), by the frames the browser showed:
+
+| | fps | p50 / p95 / p99 (ms) | worst |
+|---|---|---|---|
+| running through the city | 40 | 16.7 / 33.4 / 50.1 | 467, as others arrived |
+| shooting | 43 | 16.7 / 33.4 / 33.4 | 100 |
+| the SQL menu open | 55 | 16.7 / 16.8 / 33.3 | 167 |
+| photo mode | 59 | 16.7 / 16.7 / 33.3 | 33 |
+| in the hills | 58 | 16.7 / 16.8 / 33.4 | 50 |
+
+Two later runs, with a car stolen, crashed and driven until it blew up, were slower: 31–43 fps, and 16–27 fps with the battery nearly empty and the file sync taking two cores or more. They are written down here because they happened, not because they say much about the game. No error was logged in any run.
+
+**Still to do on real machines:** the table under Phase 22.6 is empty. A MacBook Pro has from 10 to 40 graphics cores; this laptop has 7.
+
+## Phase 66: sharpness, and what it costs (2026-12-25)
+The same MacBook Air, at 1440 × 780 and two pixels per CSS pixel, mean time between frames:
+
+| View | before, 0.7× (lowest) | now, 1.15× (lowest) | before, 1.6× |
+|---|---|---|---|
+| street | 23.8 ms (42 fps) | 27.2 ms (37 fps) | 33.7 ms (30 fps) |
+| night | 24.5 ms (41 fps) | 29.9 ms (33 fps) | – |
+
+One frame of the street, measured alone: about 14 ms cost the same however few pixels are drawn. From 0.7× to 1.15× adds 3.2 ms, and a finished picture of 1.6 instead of 1 pixel per CSS pixel 2.2 ms. That is why the steps below 1.15× are gone: they made the picture soft and won very little.
+
+In a live match (no bots) it settled at 1.34× and 43–49 fps. The laptop was charging from nearly empty and syncing files all the while.

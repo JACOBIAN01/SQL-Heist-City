@@ -3,15 +3,20 @@ import { Scene } from 'three';
 import { VehicleFlag, type VehicleWire } from '@heist/shared';
 import { I18n } from '../i18n/I18n';
 import { PoliceScene } from './PoliceScene';
+import { SkyWay } from './SkyWay';
 
 const car = (id: number, flags: number): VehicleWire =>
   ({ id, x: id * 5, z: 0, yaw: 0, flags }) as VehicleWire;
 
 describe('PoliceScene', () => {
-  const setup = () => {
+  const setup = (skyWay = new SkyWay()) => {
     const toast = vi.fn();
     const rotor = vi.fn();
-    return { police: new PoliceScene(new Scene(), new I18n('en'), { toast, rotor }), toast, rotor };
+    return {
+      police: new PoliceScene(new Scene(), new I18n('en'), { toast, rotor, skyWay: () => skyWay }),
+      toast,
+      rotor,
+    };
   };
 
   it('marks the area being searched, and only then', () => {
@@ -45,6 +50,16 @@ describe('PoliceScene', () => {
     police.handle({ t: 'helicopters', list: [] });
     police.update([], { x: 0, y: 0, z: 0 }, 1 / 60);
     expect(rotor).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('leads them round a tower the server knows nothing of', () => {
+    const { police } = setup(new SkyWay([{ minX: -10, maxX: 10, minZ: -10, maxZ: 10 }]));
+    const at = { id: 1, x: 60, y: 38, z: 0, lookX: 0, lookZ: 0 };
+    police.handle({ t: 'helicopters', list: [at] });
+    police.handle({ t: 'helicopters', list: [{ ...at, x: 0 }] });
+    for (let i = 0; i < 300; i++) police.update([], { x: 0, y: 0, z: 0 }, 1 / 60);
+    const drawn = police.helicopters.nearest({ x: 0, y: 0, z: 0 });
+    expect(Math.hypot(drawn?.x ?? 0, drawn?.z ?? 0)).toBeGreaterThan(15);
   });
 
   it('shows an arrest until it is broken or done', () => {

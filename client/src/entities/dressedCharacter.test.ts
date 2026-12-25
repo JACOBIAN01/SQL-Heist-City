@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { AnimationMixer, Group, Object3D, Vector3, type AnimationClip } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PEOPLE, UNIFORMS } from '@heist/shared';
-import { MOVES, SEAT } from '../world/crowd/bakePedestrian';
+import { MOVES, SEAT } from '../world/crowd/moves';
 import { thresholdsFor } from './animation';
 import {
   STREET,
@@ -117,6 +117,68 @@ describe.each(PEOPLE)('the crew: %s', (who) => {
     expect(meshes.every((m) => m.primitives.length === 1)).toBe(true);
   });
 
+  it('puts one foot on a kerb and the other in the gutter, and bends the knee for it', () => {
+    const flat = person();
+    settle(flat);
+    const c = person();
+    // The kerb runs along under the left foot (−x, facing −z); the body stands on it.
+    c.standOn({ floorAt: (x) => (x < 0 ? 0.15 : 0) });
+    c.object.position.y = 0.15;
+    settle(c);
+    expect(at(c, 'foot_l').y).toBeCloseTo(at(flat, 'foot_l').y + 0.15, 2);
+    expect(at(c, 'foot_r').y).toBeCloseTo(at(flat, 'foot_r').y, 2);
+    expect(at(c, 'pelvis').y).toBeCloseTo(at(flat, 'pelvis').y, 1);
+  });
+
+  it('climbs a step instead of jumping onto it, and takes a wall for no step at all', () => {
+    const c = person();
+    let step = 0;
+    c.standOn({ floorAt: () => step });
+    settle(c);
+    const before = at(c, 'pelvis').y;
+    step = c.object.position.y = 0.3;
+    c.update(still, 1 / 60);
+    expect(at(c, 'pelvis').y - before).toBeLessThan(0.06);
+    settle(c);
+    expect(at(c, 'pelvis').y - before).toBeCloseTo(0.3, 2);
+    step = 2;
+    settle(c);
+    expect(at(c, 'pelvis').y - before).toBeCloseTo(0.3, 2);
+  });
+
+  it('lies the feet along a slope', () => {
+    const c = person();
+    c.standOn({ floorAt: (_x, _y, z) => -z * 0.3 });
+    settle(c);
+    const flat = person();
+    settle(flat);
+    const rise = (who: GltfCharacter) => at(who, 'ball_l').y - at(who, 'foot_l').y;
+    expect(rise(c) - rise(flat)).toBeGreaterThan(0.02);
+  });
+
+  it('turns the head to where they look, but not right round, and not the body', () => {
+    const c = person();
+    settle(c);
+    const facing = () => {
+      c.object.updateMatrixWorld(true);
+      const head = c.object.getObjectByName('Head') as Object3D;
+      const ahead = new Vector3(0, 0, 1).transformDirection(head.matrixWorld);
+      return Math.atan2(-ahead.x, -ahead.z);
+    };
+    const rest = facing();
+    const chest = at(c, 'hand_l');
+    c.setGaze(0.8);
+    settle(c);
+    expect(facing() - rest).toBeCloseTo(0.8, 1);
+    expect(at(c, 'hand_l').distanceTo(chest)).toBeLessThan(0.05);
+    c.setGaze(-1.6);
+    settle(c);
+    expect(facing() - rest).toBeCloseTo(-1.15, 1);
+    c.setGaze(Math.PI);
+    settle(c);
+    expect(facing() - rest).toBeCloseTo(0, 1);
+  });
+
   it('stands on the ground, upright, whichever set the clip is from', () => {
     const c = person();
     settle(c);
@@ -196,12 +258,14 @@ describe.each(PEOPLE)('the crew: %s', (who) => {
 });
 
 describe.each(STREET)('the street: %s', (who) => {
-  const body = jsonOf(`dressed/${who}.glb`);
+  const body = jsonOf(`street/${who}.glb`);
 
-  it('is nothing but a light body and head, in two textures', () => {
+  it('is a body and a head, close by and from afar, on two sheets', () => {
     const skinned = body.nodes.filter((n) => n.skin !== undefined).map((n) => n.name);
-    expect(skinned).toHaveLength(2);
-    expect(skinned.every((name) => name.endsWith(LOD_SUFFIX))).toBe(true);
+    expect(skinned).toHaveLength(4);
+    expect(skinned.filter((name) => name.endsWith(LOD_SUFFIX))).toHaveLength(2);
+    // Hands are one piece: a finger more is a bone more for every pose of everybody.
+    expect(body.nodes.filter((n) => /^(index|thumb)_/.test(n.name))).toEqual([]);
     const { materials, images } = body as unknown as {
       materials: { name: string }[];
       images: unknown[];
@@ -209,7 +273,7 @@ describe.each(STREET)('the street: %s', (who) => {
     // The crowd tells head from clothes by these names.
     expect(materials.map((m) => m.name).sort()).toEqual(['rocketbox_body', 'rocketbox_head']);
     expect(images).toHaveLength(2);
-    expect(bytes(`dressed/${who}.glb`).length).toBeLessThan(300_000);
+    expect(bytes(`street/${who}.glb`).length).toBeLessThan(600_000);
   });
 
   it('does every move of the crowd, and fits under the roof of a car', async () => {
@@ -218,10 +282,14 @@ describe.each(STREET)('the street: %s', (who) => {
     const recorded = await Promise.all([
       clipsOf('animations.glb'),
       clipsOf('dressed/animations.glb'),
+      clipsOf('street/moves.glb'),
     ]);
     const clips = clipsFor(root, recorded.flat());
-    for (const { clip } of Object.values(MOVES))
+    const sex = who.startsWith('f') ? 'F' : 'M';
+    for (const move of Object.values(MOVES)) {
+      const clip = 'own' in move ? `${move.own}_${sex}` : move.shared;
       expect(clips.get(clip)?.tracks.length, clip).toBeGreaterThan(20);
+    }
     const mixer = new AnimationMixer(root);
     mixer.clipAction(clips.get(SEAT.clip) as AnimationClip).play();
     mixer.setTime(0);

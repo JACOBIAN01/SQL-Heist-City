@@ -29,6 +29,7 @@ export const PHONE_APPS: readonly PhoneApp[] = [
   { action: 'league', glyph: '⚑', label: 'phone.league', tint: '#8a4b2c' },
   { action: 'collection', glyph: '◈', label: 'phone.chips', tint: '#4c5fb0' },
   { action: 'review', glyph: '↺', label: 'phone.review', tint: '#6b6b6b' },
+  { action: 'photo', glyph: '◉', label: 'phone.camera', tint: '#39424e' },
   { action: 'settings', glyph: '⚙', label: 'phone.settings', tint: '#4a4f57' },
 ];
 

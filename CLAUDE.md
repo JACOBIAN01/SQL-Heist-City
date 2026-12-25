@@ -10,12 +10,12 @@ A lightweight, browser-based, multiplayer 3D game (target **100 players/match**,
 2. **Multiple small, meaningful commits per phase.** One logical change per commit. Never one big commit.
 3. **Questions are 100% configurable.** No question text, tier, reward value, cost, lockout, or hint hard-coded in game code. All live in the DB and are editable via the admin backend.
 4. **Server-authoritative.** The client never sees reference solutions, never decides damage, cash, or grading.
-5. **Performance budgets are requirements:** play starts within 8 MB (the rest streams), 30 fps floor on a 2020+ laptop with 8 GB, server tick <15 ms at 100 players.
+5. **Performance budgets are requirements:** play starts within 25 MB (up to 300 MB more streams), 60 fps target and 30 fps floor on an Apple-chip MacBook Pro or a gaming laptop, server tick <15 ms at 100 players.
 
 6. **OOP + SOLID + design patterns where they earn their place** (full rules in docs/rules.md §6 and docs/design-principles.md). Every pattern/SOLID application gets a short `// Why:` comment at the class/interface explaining the benefit. No patterns for decoration.
 
 ## Stack
-- Client: TypeScript, Vite, Three.js, CodeMirror 6 (SQL)
+- Client: TypeScript, Vite, Three.js (WebGPU, WebGL 2 as a fallback), CodeMirror 6 (SQL)
 - Game server: Node.js + TypeScript, `ws`, binary protocol, 20 Hz tick
 - Admin: Node.js + Express REST API + React web UI (Vite)
 - DB: PostgreSQL for everything stored (questions, users, settings, players, classes, the learning record). Grading sandboxes are in-memory SQLite via Node's built-in `node:sqlite`, chosen for its authorizer hook. Requires Node ≥ 24
@@ -48,6 +48,7 @@ npm run bot -w @heist/server -- 3    # dev bots that walk in circles (needs the 
 npm run runner:dev -- start   # the sealed Python runner (Piston in Docker); then CODE_RUNNER_URL=http://127.0.0.1:2000
 npm run load:bots -- --players 60,100,200 --seconds 20   # server tick cost per player count (in-process; add --mode socket for real clients)
 npm run load:bots -- --code http://127.0.0.1:2000   # 100 students submitting Python to that runner beside 100 bots
+npm run look -- --out <folder>   # photographs and times the views the look is judged by (client on :5173)
 npm run fuzz:sql -w @heist/server -- --iterations 3000 --seed x   # SQL sandbox fuzzer (runs nightly with 10 000)
 deploy/k8s/local-up.sh                          # the Kubernetes manifests on minikube with locally built images
 SITE_HOST=heist.school.org deploy/k8s/deploy.sh production sha-<commit>   # deploy a GHCR tag (CI does this)

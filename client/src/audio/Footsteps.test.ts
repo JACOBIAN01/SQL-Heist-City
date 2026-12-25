@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { box, DEFAULT_AUDIO_SETTINGS, strideAt, type GameMap } from '@heist/shared';
-import { FootstepTracker, surfaceAt } from './Footsteps';
+import { DEFAULT_AUDIO_SETTINGS, strideAt } from '@heist/shared';
+import { FootstepTracker } from './Footsteps';
 
 const s = DEFAULT_AUDIO_SETTINGS;
 const DT = 1 / 60;
@@ -35,25 +35,5 @@ describe('FootstepTracker', () => {
     const t = new FootstepTracker(s);
     t.update(0, 0, true, DT);
     expect(t.update(50, 0, true, DT)).toBe(false);
-  });
-});
-
-describe('surfaceAt', () => {
-  const map: GameMap = {
-    id: 'm',
-    halfSize: 50,
-    spawns: [],
-    boxes: [
-      box('interior', 0, 0, 10, 0.2, 10, 3.8), // a bank floor, top at 4
-      box('crate', 20, 0, 2, 1, 2),
-      box('kerb', -20, 0, 4, 0.15, 4),
-    ],
-  };
-
-  it('tells the street, a bank floor, a crate and a kerb apart', () => {
-    expect(surfaceAt(map, 30, 0, 30)).toBe('concrete');
-    expect(surfaceAt(map, 0, 4, 0)).toBe('tile');
-    expect(surfaceAt(map, 20, 1, 0)).toBe('metal');
-    expect(surfaceAt(map, -20, 0.15, 0)).toBe('concrete');
   });
 });

@@ -1,0 +1,80 @@
+.photo {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+.photo[hidden] {
+  display: none;
+}
+/* Everything else on the screen is gone while the camera is out. */
+body.taking-photo > :not(canvas, .photo, script, style) {
+  visibility: hidden !important;
+}
+.photo-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  width: max-content;
+  max-width: min(60rem, 94vw);
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.6rem;
+  background: #0b0e13b8;
+  color: #f3f5f8;
+  font-family: var(--gx-body, system-ui, sans-serif);
+  font-size: 0.85rem;
+  pointer-events: auto;
+}
+.photo-help {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+  color: #c9d0da;
+}
+.photo-looks {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.photo-bar button {
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #ffffff38;
+  border-radius: 0.4rem;
+  background: #ffffff14;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.photo-bar button:hover {
+  background: #ffffff2b;
+}
+.photo-bar button[aria-pressed='true'] {
+  border-color: #fff;
+  background: #f3f5f8;
+  color: #0b0e13;
+}
+.photo-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+}
+.photo-flash.on {
+  animation: photo-flash 0.35s ease-out;
+}
+@keyframes photo-flash {
+  from {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .photo-flash.on {
+    animation: none;
+  }
+}

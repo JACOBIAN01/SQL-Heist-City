@@ -1,34 +1,46 @@
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { materialOpacity, positionGeometry, uniform, varying } from 'three/tsl';
 import {
   AdditiveBlending,
   CircleGeometry,
   Color,
+  InstancedBufferAttribute,
   InstancedMesh,
-  MeshBasicMaterial,
   Object3D,
   type BufferGeometry,
   type Material,
-  type MeshStandardMaterial,
   type Scene,
 } from 'three';
 import type { CityLayout } from '@heist/shared';
-import { createBakedColourMaterial } from '../../render/bakedColourMaterial';
+import { SOFT_ROUND, type LightGrid, type StreetLight } from '../../render/LightGrid';
 import type { CrowdCar } from '../crowd/CrowdModel';
 import {
   planStreet,
   PROP_KINDS,
   type PropKind,
   type Shopfront,
+  isTree,
   type StreetProp,
 } from './planStreet';
-import { awningGeometry, LAMP, propGeometry } from './propShapes';
+import { createTreeMaterial } from '../nature/treeMaterial';
+import { createFurnitureMaterial } from './furniture/furnitureMaterial';
+import { awningGeometry, LAMP, propGeometry, SHELTER, simplerShapes } from './furniture/propShapes';
 import { planCountry } from '../outskirts/planCountry';
 import { obeyBlackout } from '../../render/blackout';
+import { ShopFronts } from './ShopFronts';
 import { ShopSigns } from './ShopSigns';
+import { CYCLE, lampAt } from './signs/signals';
+import { createSignMaterial } from './signs/signMaterial';
+import { ARM } from './signs/signShapes';
 
 /** Top of the sidewalk (m). */
 const KERB = 0.15;
 /** Drawn this far (m); worked out again each time the viewer has gone this much further. */
 const SEEN = 130;
+/** Trees make the hills green from anywhere in the city (m). */
+const TREES_SEEN = 700;
+/** Lamps are seen from further: at night a street is a row of lights. */
+const LAMPS_SEEN = 320;
 const MOVED = 10;
 /** A car this fast (m/s) knocks things over when it comes this close (m, beyond its own size). */
 const KNOCK_SPEED = 3;
@@ -37,6 +49,35 @@ const FALL_SECONDS = 0.45;
 /** Put back after this long (s), once nobody is this close (m). */
 const BACK_AFTER = 45;
 const BACK_CLEAR = 45;
+
+/** What a lamp gives: nearly white, a little warm, and down onto the street in a wide beam. */
+const LAMP_LIGHT = {
+  reach: 17,
+  r: 275,
+  g: 165,
+  b: 74,
+  dx: 0,
+  dy: -1,
+  dz: 0,
+  edge: 0.2,
+  core: 0.92,
+  mains: true,
+} as const;
+
+const SIGNS: ReadonlySet<PropKind> = new Set(['signal', 'sign']);
+/** Too small, or too flat on the ground, for a shadow anybody would miss. */
+const CASTS_NONE: ReadonlySet<PropKind> = new Set(['bollard', 'meter', 'grate']);
+/** The light in the roof of a bus shelter. */
+const SHELTER_LIGHT = { reach: 7, r: 17, g: 15, b: 11 } as const;
+/** Signals this near (m) colour the road under them, and how far each does. */
+const SIGNALS_SHINE = 60;
+const SIGNAL_REACH = 9;
+const SIGNAL_COLOURS = { red: [26, 1.4, 0.8], amber: [24, 11, 0.8], green: [1.2, 22, 9] } as const;
+
+interface Level {
+  readonly from: number;
+  readonly mesh: InstancedMesh;
+}
 
 interface Fallen {
   since: number;
@@ -51,16 +92,36 @@ interface Fallen {
  * standing somewhere is a place and a turn.
  */
 export class StreetProps {
-  readonly nightGlow = { value: 0 };
+  readonly nightGlow = uniform(0);
+  /** Match seconds, kept small: signals repeat themselves. */
+  private readonly clock = uniform(0);
+  /** One for all, filled in anew for each: the grid copies it. */
+  private readonly scratchLight: StreetLight = {
+    ...SOFT_ROUND,
+    x: 0,
+    y: 0,
+    z: 0,
+    reach: SIGNAL_REACH,
+    r: 0,
+    g: 0,
+    b: 0,
+    mains: true,
+  };
   /** Something was knocked over at (x, z). */
   onKnock: ((x: number, z: number, kind: PropKind) => void) | undefined;
   private readonly meshes = new Map<PropKind, InstancedMesh>();
+  /** Its simpler shapes, for what is farther off; those throw no shadow past the first. */
+  private readonly simpler = new Map<PropKind, readonly Level[]>();
   private readonly awnings: InstancedMesh;
   private readonly pools: InstancedMesh;
   private readonly signs: ShopSigns;
+  /** The ground floors of the shops. */
+  readonly fronts: ShopFronts;
   private readonly props: readonly StreetProp[];
   private readonly shops: readonly Shopfront[];
   private near: StreetProp[] = [];
+  /** The light of every lamp in the city. */
+  private readonly lampLights = new Map<StreetProp, StreetLight>();
   private readonly fallen = new Map<StreetProp, Fallen>();
   private readonly dummy = new Object3D();
   private readonly tilt = new Object3D();
@@ -68,16 +129,25 @@ export class StreetProps {
   private at: { x: number; z: number } | undefined;
   private time = 0;
 
-  constructor(scene: Scene, city: CityLayout) {
+  constructor(
+    scene: Scene,
+    city: CityLayout,
+    /** Lamps really light the street (LightGrid), so their light need not be painted on it. */
+    private readonly realLight = false,
+  ) {
     const plan = planStreet(city);
     this.props = [...plan.props, ...planCountry(city)];
     this.shops = plan.shops;
-    const material: MeshStandardMaterial = createBakedColourMaterial({
-      name: 'street',
-      nightGlow: this.nightGlow,
-      roughness: 0.85,
-      metalness: 0,
-    });
+    for (const p of this.props) {
+      if (p.kind !== 'lamp') continue;
+      this.lampLights.set(p, {
+        ...LAMP_LIGHT,
+        x: p.x + Math.sin(p.turn) * LAMP.reach,
+        y: (p.y ?? KERB) + LAMP.height - 0.15,
+        z: p.z + Math.cos(p.turn) * LAMP.reach,
+      });
+    }
+    const material = createFurnitureMaterial(this.nightGlow);
     const make = (geometry: BufferGeometry, m: Material, capacity: number): InstancedMesh => {
       const mesh = new InstancedMesh(geometry, m, Math.max(1, capacity));
       mesh.frustumCulled = false;
@@ -85,13 +155,33 @@ export class StreetProps {
       scene.add(mesh);
       return mesh;
     };
+    const trees = createTreeMaterial();
+    const signs = createSignMaterial(this.clock, this.nightGlow);
     for (const kind of PROP_KINDS) {
-      const mesh = make(
-        propGeometry(kind),
-        material,
-        this.props.filter((p) => p.kind === kind).length,
+      const count = this.props.filter((p) => p.kind === kind).length;
+      const makeOne = (geometry: BufferGeometry): InstancedMesh => {
+        if (!SIGNS.has(kind)) return make(geometry, isTree(kind) ? trees : material, count);
+        const own = (size: number) =>
+          new InstancedBufferAttribute(new Float32Array(count * size), size);
+        geometry.setAttribute('aPhase', own(1));
+        geometry.setAttribute('aCell', own(4));
+        return make(geometry, signs, count);
+      };
+      const simpler = simplerShapes(kind);
+      const [least, ...rest] = simpler;
+      // Without a real graphics chip a tree is its middle shape even from close by.
+      const plain = !realLight && isTree(kind) ? least : undefined;
+      this.simpler.set(
+        kind,
+        (plain ? rest : simpler).map(({ from, geometry }, i) => {
+          const mesh = makeOne(geometry);
+          mesh.name = `street-${kind}-${i + 1}`;
+          mesh.castShadow = isTree(kind) && i === 0;
+          return { from, mesh };
+        }),
       );
-      mesh.castShadow = kind === 'tree' || kind === 'lamp' || kind === 'stall';
+      const mesh = makeOne(plain?.geometry ?? propGeometry(kind));
+      mesh.castShadow = !CASTS_NONE.has(kind);
       mesh.receiveShadow = true;
       mesh.name = `street-${kind}`;
       this.meshes.set(kind, mesh);
@@ -105,14 +195,77 @@ export class StreetProps {
       this.meshes.get('lamp')?.instanceMatrix.count ?? 0,
     );
     this.pools.visible = false;
+    this.pools.name = 'street-lamp-pools';
     this.signs = new ShopSigns(scene, Math.max(1, this.shops.length));
+    this.fronts = new ShopFronts(scene, Math.max(1, this.shops.length));
   }
 
-  setNight(night: number): void {
+  setNight(night: number, hour: number): void {
     this.nightGlow.value = night;
-    this.pools.visible = night > 0.05;
-    (this.pools.material as MeshBasicMaterial).opacity = 0.34 * night;
+    this.pools.visible = !this.realLight && night > 0.05;
+    (this.pools.material as MeshBasicNodeMaterial).opacity = 0.34 * night;
     this.signs.setNight(night);
+    this.fronts.set(night, hour);
+  }
+
+  /** Every lamp that stands and is near enough to matter, and the shops. */
+  shine(into: LightGrid): void {
+    if (this.nightGlow.value < 0.05) return;
+    const { r, g, b } = LAMP_LIGHT;
+    const on = this.nightGlow.value;
+    for (const p of this.near) {
+      if (p.kind !== 'lamp' || this.fallen.has(p)) continue;
+      const light = this.lampLights.get(p);
+      if (!light) continue;
+      light.r = r * on;
+      light.g = g * on;
+      light.b = b * on;
+      into.add(light);
+    }
+    this.fronts.shine(into);
+    this.shineSignals(into);
+    this.shineShelters(into);
+  }
+
+  private shineShelters(into: LightGrid): void {
+    const { scratchLight: light } = this;
+    const night = this.nightGlow.value;
+    for (const p of this.near) {
+      if (p.kind !== 'shelter' || this.fallen.has(p)) continue;
+      light.x = p.x - Math.sin(p.turn) * 0.25;
+      light.y = KERB + SHELTER.height - 0.2;
+      light.z = p.z - Math.cos(p.turn) * 0.25;
+      light.reach = SHELTER_LIGHT.reach;
+      light.r = SHELTER_LIGHT.r * night;
+      light.g = SHELTER_LIGHT.g * night;
+      light.b = SHELTER_LIGHT.b * night;
+      into.add(light);
+    }
+  }
+
+  /** The colour that the signals around you throw on the road. */
+  private shineSignals(into: LightGrid): void {
+    const { at, scratchLight: light } = this;
+    if (!at) return;
+    for (const p of this.near) {
+      if (p.kind !== 'signal' || !p.face || this.fallen.has(p)) continue;
+      if (distance(p, at) > SIGNALS_SHINE) continue;
+      const [r, g, b] = SIGNAL_COLOURS[lampAt(this.clock.value, p.face.phase)];
+      const [ax, az] = [Math.cos(p.turn), -Math.sin(p.turn)];
+      light.x = p.x - ax * ARM.head + Math.sin(p.turn) * 0.6;
+      light.y = ARM.height - 0.2;
+      light.reach = SIGNAL_REACH;
+      light.z = p.z - az * ARM.head + Math.cos(p.turn) * 0.6;
+      light.r = r * this.nightGlow.value;
+      light.g = g * this.nightGlow.value;
+      light.b = b * this.nightGlow.value;
+      into.add(light);
+    }
+  }
+
+  /** The clock the server's traffic goes by. */
+  setClock(matchSeconds: number): void {
+    this.clock.value = matchSeconds % CYCLE;
   }
 
   /** Once a frame. `cars` are the moving ones. */
@@ -130,7 +283,7 @@ export class StreetProps {
     }
     if (!this.at || Math.hypot(viewer.x - this.at.x, viewer.z - this.at.z) > MOVED) {
       this.at = { x: viewer.x, z: viewer.z };
-      this.near = this.props.filter((p) => distance(p, viewer) < SEEN);
+      this.near = this.props.filter((p) => distance(p, viewer) < seenFrom(p.kind));
       for (const kind of PROP_KINDS) changed.add(kind);
       this.placeShops(this.shops.filter((s) => distance(s, viewer) < SEEN));
     }
@@ -142,6 +295,7 @@ export class StreetProps {
     const fx = -Math.sin(car.yaw);
     const fz = -Math.cos(car.yaw);
     for (const p of this.near) {
+      if (p.kind === 'grate') continue;
       const dx = p.x - car.x;
       const dz = p.z - car.z;
       if (Math.abs(dx) > car.length || Math.abs(dz) > car.length) continue;
@@ -155,8 +309,11 @@ export class StreetProps {
   }
 
   private place(kind: PropKind): void {
-    const mesh = this.meshes.get(kind);
-    if (!mesh) return;
+    const fine = this.meshes.get(kind);
+    if (!fine) return;
+    const simpler = this.simpler.get(kind) ?? [];
+    fine.count = 0;
+    for (const s of simpler) s.mesh.count = 0;
     let n = 0;
     for (const p of this.near) {
       if (p.kind !== kind) continue;
@@ -171,8 +328,18 @@ export class StreetProps {
           this.tilt.quaternion.multiply(this.undo(f.toward).quaternion),
         );
       }
+      this.dummy.scale.setScalar(p.scale ?? 1);
       this.dummy.updateMatrix();
-      mesh.setMatrixAt(n, this.dummy.matrix);
+      this.dummy.scale.setScalar(1);
+      const away = this.at ? distance(p, this.at) : 0;
+      const mesh = simpler.findLast((s) => away > s.from)?.mesh ?? fine;
+      const i = mesh.count++;
+      mesh.setMatrixAt(i, this.dummy.matrix);
+      if (p.tint !== undefined) mesh.setColorAt(i, this.colour.setHex(p.tint));
+      if (p.face) {
+        mesh.geometry.getAttribute('aPhase').setX(i, p.face.phase);
+        mesh.geometry.getAttribute('aCell').setXYZW(i, ...p.face.cell);
+      }
       if (kind === 'lamp') {
         this.dummy.position.x += Math.sin(p.turn) * LAMP.reach;
         this.dummy.position.z += Math.cos(p.turn) * LAMP.reach;
@@ -184,8 +351,14 @@ export class StreetProps {
       }
       n++;
     }
-    mesh.count = n;
-    mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of [fine, ...simpler.map((s) => s.mesh)]) {
+      mesh.visible = mesh.count > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      if (!SIGNS.has(kind)) continue;
+      for (const name of ['aPhase', 'aCell'])
+        (mesh.geometry.getAttribute(name) as InstancedBufferAttribute).needsUpdate = true;
+    }
     if (kind !== 'lamp') return;
     this.pools.count = n;
     this.pools.instanceMatrix.needsUpdate = true;
@@ -211,15 +384,19 @@ export class StreetProps {
     this.awnings.instanceMatrix.needsUpdate = true;
     if (this.awnings.instanceColor) this.awnings.instanceColor.needsUpdate = true;
     this.signs.place(shops);
+    this.fronts.place(shops);
   }
 }
+
+const seenFrom = (kind: PropKind): number =>
+  isTree(kind) ? TREES_SEEN : kind === 'lamp' || kind === 'signal' ? LAMPS_SEEN : SEEN;
 
 const distance = (p: { x: number; z: number }, v: { x: number; z: number }): number =>
   Math.hypot(p.x - v.x, p.z - v.z);
 
 /** Warm, brightest in the middle, gone at the rim. */
-function lightPool(): MeshBasicMaterial {
-  const m = new MeshBasicMaterial({
+function lightPool(): MeshBasicNodeMaterial {
+  const m = new MeshBasicNodeMaterial({
     color: 0xffc27a,
     transparent: true,
     opacity: 0,
@@ -228,19 +405,7 @@ function lightPool(): MeshBasicMaterial {
     polygonOffset: true,
     polygonOffsetFactor: -3,
   });
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vOut;')
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvOut = length(position.xz) / 4.2;',
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vOut;')
-      .replace(
-        '#include <color_fragment>',
-        '#include <color_fragment>\ndiffuseColor.a *= pow(1.0 - min(1.0, vOut), 1.6);',
-      );
-  };
+  const out = varying(positionGeometry.xz.length().div(4.2)).min(1);
+  m.opacityNode = materialOpacity.mul(out.oneMinus().pow(1.6));
   return obeyBlackout(m);
 }

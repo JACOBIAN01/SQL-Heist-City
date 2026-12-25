@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MeshBasicMaterial, MeshStandardMaterial, ShaderLib, Vector4 } from 'three';
+import { Vector4 } from 'three';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import { vec3 } from 'three/tsl';
 import { Blackout, obeyBlackout } from './blackout';
-
-const compile = (m: MeshStandardMaterial | MeshBasicMaterial, lib: 'standard' | 'basic') => {
-  const { vertexShader, fragmentShader } = ShaderLib[lib];
-  const shader = { uniforms: {} as Record<string, unknown>, vertexShader, fragmentShader };
-  m.onBeforeCompile(shader as never, undefined as never);
-  return shader;
-};
 
 describe('Blackout', () => {
   it('goes dark, stays dark and comes back', () => {
@@ -35,15 +30,19 @@ describe('Blackout', () => {
 });
 
 describe('obeyBlackout', () => {
-  it('dims what shines, whether the material is lit or not, and keeps its own hook', () => {
-    const lit = new MeshStandardMaterial();
-    lit.onBeforeCompile = (s) => void (s.uniforms.uMine = { value: 1 });
-    const a = compile(obeyBlackout(lit), 'standard');
-    expect(a.uniforms).toHaveProperty('uMine');
-    expect(a.uniforms).toHaveProperty('uBlackout');
-    expect(a.fragmentShader).toContain('totalEmissiveRadiance *=');
-    expect(a.vertexShader).toContain('vBlackoutAt =');
-    const b = compile(obeyBlackout(new MeshBasicMaterial()), 'basic');
-    expect(b.fragmentShader).toContain('diffuseColor.a *=');
+  it('dims what a lit material gives off, on top of nodes of its own', () => {
+    const plain = obeyBlackout(new MeshStandardNodeMaterial());
+    expect(plain.emissiveNode).not.toBeNull();
+    const own = new MeshStandardNodeMaterial();
+    own.emissiveNode = vec3(1);
+    const before = own.emissiveNode;
+    expect(obeyBlackout(own)).toBe(own);
+    expect(own.emissiveNode).not.toBe(before);
+    expect(own.opacityNode).toBeNull();
+  });
+
+  it('fades an unlit material, which is all light', () => {
+    const m = obeyBlackout(new MeshBasicNodeMaterial());
+    expect(m.opacityNode).not.toBeNull();
   });
 });

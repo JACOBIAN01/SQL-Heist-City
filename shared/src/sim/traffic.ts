@@ -48,6 +48,13 @@ export function laneGoing(v: { x: number; z: number }, i: number, j: number): La
 }
 
 /**
+ * What is painted where a street meets a junction, in metres back from the junction's edge: the
+ * crossing for people, the line cars wait behind, and where their noses stop. The server drives by
+ * it and the client paints it.
+ */
+export const STOP_LINE = { crossing: 0.7, deep: 3, line: 4.3, wide: 0.45, stop: 5.1 } as const;
+
+/**
  * Whose turn it is at a junction: north–south, east–west, or nobody (all red while the junction
  * clears). Junctions are offset from one another so a whole street is not red at once.
  */

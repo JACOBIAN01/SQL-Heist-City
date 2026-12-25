@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "size": 1024,
+  "surfaces": [
+    {
+      "name": "brickRed",
+      "metres": 1.4,
+      "hash": "32362701"
+    },
+    {
+      "name": "brickBrown",
+      "metres": 2.01,
+      "hash": "6b5fe796"
+    },
+    {
+      "name": "brickDark",
+      "metres": 1,
+      "hash": "ae141472"
+    },
+    {
+      "name": "brickPainted",
+      "metres": 1.8,
+      "hash": "c1d0e90c"
+    },
+    {
+      "name": "limestone",
+      "metres": 1.5,
+      "hash": "51fd9d24"
+    },
+    {
+      "name": "granite",
+      "metres": 2.3,
+      "hash": "fe9d1326"
+    },
+    {
+      "name": "concrete",
+      "metres": 2.71,
+      "hash": "9de52722"
+    },
+    {
+      "name": "concreteOld",
+      "metres": 2.16,
+      "hash": "921be1db"
+    },
+    {
+      "name": "stucco",
+      "metres": 1.998,
+      "hash": "bdc3cd22"
+    },
+    {
+      "name": "plaster",
+      "metres": 2,
+      "hash": "6ff6d5ad"
+    },
+    {
+      "name": "corrugated",
+      "metres": 1.12,
+      "hash": "7f743359"
+    },
+    {
+      "name": "metal",
+      "metres": 2.5,
+      "hash": "fb04053f"
+    },
+    {
+      "name": "shutter",
+      "metres": 2,
+      "hash": "2a76c3cf"
+    },
+    {
+      "name": "planks",
+      "metres": 2,
+      "hash": "1bd84cfc"
+    },
+    {
+      "name": "felt",
+      "metres": 20,
+      "hash": "fa0c289c"
+    },
+    {
+      "name": "gravel",
+      "metres": 2.12,
+      "hash": "f17e830e"
+    },
+    {
+      "name": "asphalt",
+      "metres": 3,
+      "hash": "12422a92"
+    },
+    {
+      "name": "asphaltFine",
+      "metres": 4.04,
+      "hash": "c592e4d5"
+    },
+    {
+      "name": "paving",
+      "metres": 1.8,
+      "hash": "b89d5d7e"
+    },
+    {
+      "name": "pavers",
+      "metres": 2,
+      "hash": "55babbfa"
+    },
+    {
+      "name": "turf",
+      "metres": 15,
+      "hash": "5902d0ac"
+    },
+    {
+      "name": "earth",
+      "metres": 1,
+      "hash": "e0abe811"
+    },
+    {
+      "name": "sand",
+      "metres": 1.5,
+      "hash": "95dc6ba1"
+    },
+    {
+      "name": "rock",
+      "metres": 2.7,
+      "hash": "76572c08"
+    }
+  ]
+}

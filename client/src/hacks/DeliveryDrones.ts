@@ -1,3 +1,4 @@
+import { uniform } from 'three/tsl';
 import { BoxGeometry, CylinderGeometry, Group, Mesh } from 'three';
 import type { Scene } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -31,7 +32,7 @@ const MATERIAL = createBakedColourMaterial({
   name: 'drone',
   roughness: 0.6,
   metalness: 0.2,
-  nightGlow: { value: 1 },
+  nightGlow: uniform(1),
   selfLight: 0.12,
 });
 

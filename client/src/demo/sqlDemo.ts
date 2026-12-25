@@ -15,7 +15,7 @@ import '../ui/style/look.css';
  * server over WebSocket (start it with `npm run dev:server`). Replaced by
  * the real game from Phase 5.
  */
-startSandboxScene(document.body);
+void startSandboxScene(document.body);
 
 const hud = document.getElementById('demo-hud') as HTMLElement;
 const status = h('div', { text: 'The world keeps running behind the panel.' });

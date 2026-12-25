@@ -48,26 +48,19 @@ const meshesOf = (c: GltfCharacter) => {
 const byName = (c: GltfCharacter, name: string) =>
   meshesOf(c).find((m) => (m.material as MeshStandardMaterial).name === name) as Mesh;
 
-/** Runs the material's shader hook on a minimal fake shader and returns what it produced. */
-function compile(material: MeshStandardMaterial) {
-  const shader = {
-    uniforms: {} as Record<string, { value: unknown }>,
-    vertexShader: '#include <common>\n#include <begin_vertex>',
-    fragmentShader: '#include <common>\n#include <map_fragment>',
-  };
-  material.onBeforeCompile(shader as never, undefined as never);
-  return shader;
-}
+const worn = (c: GltfCharacter) =>
+  (byName(c, 'body').material as MeshStandardMaterial).userData as Record<string, Color>;
 
 describe('GltfCharacter: look', () => {
   it('recolours the body by region through the shader, using this player’s colours', () => {
     const c = new GltfCharacter(template().root, clips, look, thresholds);
-    const shader = compile(byName(c, 'body').material as MeshStandardMaterial);
-    expect((shader.uniforms.uShirt?.value as Color).getHex()).toBe(0xff0000);
-    expect((shader.uniforms.uTrousers?.value as Color).getHex()).toBe(0x00ff00);
-    expect((shader.uniforms.uShoes?.value as Color).getHex()).toBe(0x0000ff);
-    expect(shader.vertexShader).toContain('attribute float _region');
-    expect(shader.fragmentShader).toContain('floor(vRegion + 0.5)');
+    expect(worn(c).shirt?.getHex()).toBe(0xff0000);
+    expect(worn(c).trousers?.getHex()).toBe(0x00ff00);
+    expect(worn(c).shoes?.getHex()).toBe(0x0000ff);
+    c.setLook({ outfit: 0x00ffff });
+    expect(worn(c).shirt?.getHex()).toBe(0x00ffff);
+    c.setLook({});
+    expect(worn(c).shirt?.getHex()).toBe(0xff0000);
   });
 
   it('gives each player their own colours but one shared compiled program', () => {
@@ -78,8 +71,8 @@ describe('GltfCharacter: look', () => {
     const mb = byName(b, 'body').material as MeshStandardMaterial;
     expect(ma).not.toBe(mb);
     expect(ma).not.toBe(t.parts.body.material);
-    expect((compile(mb).uniforms.uShirt?.value as Color).getHex()).toBe(0x123456);
-    expect((compile(ma).uniforms.uShirt?.value as Color).getHex()).toBe(0xff0000);
+    expect(worn(b).shirt?.getHex()).toBe(0x123456);
+    expect(worn(a).shirt?.getHex()).toBe(0xff0000);
     expect(ma.customProgramCacheKey()).toBe(mb.customProgramCacheKey());
   });
 
@@ -233,6 +226,26 @@ describe('GltfCharacter gun handling', () => {
     expect(flash.visible).toBe(false);
   });
 
+  it('tells once of each shot, when the gun is up, and where the barrel is then', () => {
+    const { c, gun } = armed();
+    const flash = new Group();
+    flash.name = 'muzzle-flash';
+    flash.position.set(0, 0.03, -0.5);
+    gun.add(flash);
+    const place = { muzzle: new Vector3(), breech: new Vector3(), way: new Vector3() };
+    c.fired();
+    c.update(still, 1 / 60);
+    expect(c.takeShot()).toBe(false); // still coming off the back
+    expect(c.gunPlace(place)).toBe(false);
+    for (let i = 0; i < 40; i++) c.update(still, 1 / 60);
+    expect(c.takeShot()).toBe(true);
+    expect(c.takeShot()).toBe(false);
+    expect(c.gunPlace(place)).toBe(true);
+    // The body looks down −z, and so does the barrel.
+    expect(place.way.z).toBeLessThan(-0.9);
+    expect(place.muzzle.z).toBeLessThan(place.breech.z - 0.3);
+  });
+
   it('stays at the ready while shooting, then lowers and slings the gun after a pause', () => {
     const { c } = armed();
     c.fired();
@@ -311,8 +324,8 @@ describe('GltfCharacter LOD', () => {
     expect(near.visible).toBe(false);
     expect(far?.visible).toBe(true);
     // The light body is recoloured like the full one.
-    expect((far?.material as MeshStandardMaterial).customProgramCacheKey()).toBe(
-      'heist-character-body',
+    expect(((far?.material as MeshStandardMaterial).userData.shirt as Color).getHex()).toBe(
+      0xff0000,
     );
     c.setFar(false);
     expect(near.visible).toBe(true);

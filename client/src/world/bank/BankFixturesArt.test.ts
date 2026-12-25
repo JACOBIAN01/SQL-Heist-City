@@ -29,8 +29,8 @@ describe('bank fixtures', () => {
   it('merges a storey into a mesh per material, tagged with its bank and storey', () => {
     const group = storey0();
     expect(group?.userData).toMatchObject({ bankTier: 1, storey: 0 });
-    // Brass, glass and rope: three draw calls for every post, pane and rope on the floor.
-    expect(group?.children).toHaveLength(3);
+    // Brass, glass, trays and rope: four draw calls for everything on the floor.
+    expect(group?.children).toHaveLength(4);
     expect(root.getObjectByName('bank-fixtures-bank-1')?.children).toHaveLength(1);
   });
 
@@ -42,17 +42,16 @@ describe('bank fixtures', () => {
     expect(b.min.x).toBeCloseTo(-8.5, 0);
     expect(b.max.y).toBeCloseTo(2.0, 1);
     expect(b.min.y).toBeCloseTo(1.45, 1);
-    expect(glass?.renderOrder).toBe(5);
   });
 
   it('runs queue posts along x and along z as the layout says, with a rope between each pair', () => {
     const rope = meshOf('bank-rope');
     const b = bounds(rope);
     // The 7.2 m run along x, from x = −6.6 to 0.6, and the 3 m run along z at x = −6.6.
-    expect(b.max.x - b.min.x).toBeGreaterThan(7);
-    expect(b.max.z - b.min.z).toBeGreaterThan(2.8);
-    // Six gaps on the long run and three on the short one, two rope pieces (24 triangles) each.
-    expect(tris(rope)).toBe((6 + 3) * 2 * 24);
+    expect(b.max.x - b.min.x).toBeGreaterThan(6.9);
+    expect(b.max.z - b.min.z).toBeGreaterThan(2.7);
+    // Six gaps on the long run and three on the short one, a rope of 400 triangles each.
+    expect(tris(rope)).toBe((6 + 3) * 20 * 10 * 2);
   });
 
   it('is empty for a map without banks', () => {

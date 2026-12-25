@@ -1,7 +1,7 @@
 import { DEFAULT_AUDIO_SETTINGS } from '@heist/shared';
 import { AudioEngine, type LoopHandle } from '../audio/AudioEngine';
 import { SynthSoundBank } from '../audio/SoundBank';
-import { LOOPS, SOUND_NAMES } from '../audio/synth';
+import { LOOPS, SOUND_NAMES, SYNTH_RATE } from '../audio/synth';
 
 // Standalone page (sounds.html): play each generated sound, near or far, to judge it by ear
 // and to compare it with a recording that might replace it.
@@ -13,7 +13,7 @@ const loops = new Map<string, LoopHandle>();
 
 const ear = () => {
   if (!engine) {
-    const ctx = new AudioContext();
+    const ctx = new AudioContext({ sampleRate: SYNTH_RATE });
     engine = new AudioEngine(ctx, new SynthSoundBank(ctx), DEFAULT_AUDIO_SETTINGS);
     engine.setListener({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }, { x: 0, y: 1, z: 0 });
   }

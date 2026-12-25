@@ -18,6 +18,7 @@ interface Remote {
   name: string;
   /** Where the model was last drawn; shot trails start here. */
   position: { x: number; y: number; z: number };
+  readonly moving: { vx: number; vz: number };
   flags: number;
   hp: number;
   far: boolean;
@@ -71,6 +72,11 @@ export class RemotePlayers {
     hp: number;
   }> {
     for (const [id, r] of this.remotes) yield { id, ...r.position, flags: r.flags, hp: r.hp };
+  }
+
+  /** How fast a player moved when last drawn (m/s): what a fall begins with. */
+  velocityOf(id: number): { readonly vx: number; readonly vz: number } | undefined {
+    return this.remotes.get(id)?.moving;
   }
 
   positionOf(id: number): { x: number; y: number; z: number } | undefined {
@@ -182,6 +188,15 @@ export class RemotePlayers {
     }
   }
 
+  bodyOf(id: number): CharacterRig | undefined {
+    return this.remotes.get(id)?.model;
+  }
+
+  /** The bodies of the others, by player. */
+  *bodies(): Iterable<readonly [number, CharacterRig]> {
+    for (const [id, remote] of this.remotes) yield [id, remote.model];
+  }
+
   /**
    * Poses every remote and advances animation. `serverTimeMs` is the estimated
    * server clock now; each player is drawn `baseDelayMs` behind it, or 1.5 update
@@ -209,6 +224,10 @@ export class RemotePlayers {
       remote.model.object.position.set(at.x, at.y, at.z);
       remote.model.ride?.(seat?.grip);
       remote.position = { x: at.x, y: at.y, z: at.z };
+      if (alive) {
+        remote.moving.vx = pose.vx;
+        remote.moving.vz = pose.vz;
+      }
       remote.flags = pose.flags;
       remote.hp = pose.hp;
       const aiming = (pose.flags & Flag.Aiming) !== 0;
@@ -231,6 +250,7 @@ export class RemotePlayers {
       remote.model.reload?.(alive && (pose.flags & Flag.Reloading) !== 0);
       remote.model.phone?.(alive && (pose.flags & Flag.Phone) !== 0);
       remote.model.setAimPitch(pose.pitch);
+      remote.model.setGaze?.(pose.yaw - remote.model.object.rotation.y);
       if (viewer) {
         const d = Math.hypot(pose.x - viewer.x, pose.z - viewer.z);
         const far = d > (remote.far ? FAR_EXIT : FAR_ENTER);
@@ -268,6 +288,7 @@ export class RemotePlayers {
       weapon: 0,
       name: this.names.get(id) ?? `Player ${id}`,
       position: { x: 0, y: 0, z: 0 },
+      moving: { vx: 0, vz: 0 },
       flags: 0,
       hp: 0,
       far: false,

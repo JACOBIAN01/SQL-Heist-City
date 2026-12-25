@@ -1,7 +1,7 @@
 # Architecture
 
 ## 1. Goals & constraints
-- Browser game, no install, **play starts within 8 MB** (the rest streams), 30 fps floor on a 2020+ laptop with 8 GB.
+- Browser game, no install, **play starts within 25 MB** (the rest streams), 60 fps target and 30 fps floor on an Apple-chip MacBook Pro or a gaming laptop.
 - **100 players per match** (config 60–200). One match per worker thread/process.
 - Server-authoritative; SQL grading only on the server.
 - All question/reward content is data, edited via admin.
@@ -82,7 +82,7 @@ The whole template (story, schema, generators, params, reference SQL, hints, fla
 Game server opens the DB read-only; admin writes. Admin pings `POST /internal/reload` (shared secret) → server refreshes its in-memory caches.
 
 ## 7. World & rendering approach (summary; detail in frontend.md)
-Seeded `CityLayout` (shared) is the source of truth: it yields colliders for server and client physics and, separately, kit-piece placements for rendering (Quaternius Downtown City MegaKit, see `city-kit.md`). One 64 m chunk = one block = one network cell. Pieces are merged per chunk per material, far chunks are impostors, only banks have real interiors. Single sun with near-only shadows, fog/sky, bloom+FXAA, day/night. Empty city (no NPCs).
+Seeded `CityLayout` (shared) is the source of truth: it yields colliders for server and client physics and, separately, the plan of what is drawn (frontend.md, "City art"). One 64 m chunk = one block = one network cell. Each chunk is one mesh, far chunks are impostors, only banks have real interiors. Single sun with near-only shadows, fog/sky, bloom+FXAA, day/night. Empty city (no NPCs).
 
 ## 8. Failure & safety
 - Grader runs in worker threads with hard timeouts; crash → challenge cancelled, player not penalised.

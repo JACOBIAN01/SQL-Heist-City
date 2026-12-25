@@ -22,6 +22,8 @@ export class Hotkeys {
 
   private watcher: ((action: Action) => void) | undefined;
 
+  private paused = false;
+
   private readonly holds = new Map<string, (down: boolean) => void>();
   private readonly held = new Set<string>();
 
@@ -57,14 +59,22 @@ export class Hotkeys {
     return this;
   }
 
+  /** While paused no key, button or touch does anything here (photo mode has the keys). */
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (paused) this.releaseAll();
+  }
+
   /** Does the action now, as a gamepad button or a touch control does. */
   trigger(action: Action): void {
+    if (this.paused) return;
     this.watcher?.(action);
     this.actionHandlers.get(action)?.('');
   }
 
   /** Holds or lets go of an action from a gamepad button or a touch control. */
   setHeld(action: Action, down: boolean): void {
+    if (this.paused) return;
     this.actionHolds.get(action)?.(down);
   }
 
@@ -102,7 +112,7 @@ export class Hotkeys {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
-    if (event.repeat || isTyping(event.target)) return;
+    if (this.paused || event.repeat || isTyping(event.target)) return;
     const heldAction = this.actionOn(event.code, this.actionHolds);
     if (heldAction) {
       this.heldBy.set(event.code, heldAction);

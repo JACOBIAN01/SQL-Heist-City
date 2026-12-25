@@ -23,7 +23,7 @@ describe('audio settings', () => {
 
   it('rejects impossible settings', () => {
     expect(() => audioSettingsSchema.parse({ volume: 2 })).toThrow();
-    expect(() => audioSettingsSchema.parse({ echoFeedback: 1 })).toThrow();
+    expect(() => audioSettingsSchema.parse({ echoSend: 2 })).toThrow();
     expect(() => audioSettingsSchema.parse({ maxVoices: 0 })).toThrow();
   });
 });

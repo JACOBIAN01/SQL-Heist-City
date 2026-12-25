@@ -6,11 +6,11 @@ import {
   SOUND_NAMES,
   SYNTH_RATE,
   synthesise,
-  VARIANTS,
+  variantsOf,
   type SoundName,
 } from './synth';
 
-const all = new Map<SoundName, Float32Array[]>(SOUND_NAMES.map((n) => [n, synthesise(n)]));
+const all = new Map<SoundName, readonly Float32Array[]>(SOUND_NAMES.map((n) => [n, synthesise(n)]));
 const peak = (pcm: Float32Array) => pcm.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 const rms = (pcm: Float32Array, from = 0, to = pcm.length) => {
   let sum = 0;
@@ -22,7 +22,7 @@ describe('synthesised sounds', () => {
   it('makes every variation of every sound: audible, finite, never clipping', () => {
     for (const name of SOUND_NAMES) {
       const list = all.get(name) ?? [];
-      expect(list, name).toHaveLength(VARIANTS[name]);
+      expect(list, name).toHaveLength(variantsOf(name));
       for (const pcm of list) {
         expect(pcm.length, name).toBeGreaterThan(0.05 * SYNTH_RATE);
         expect(pcm.every(Number.isFinite), name).toBe(true);
@@ -78,10 +78,10 @@ describe('synthesised sounds', () => {
     expect(low('shot-shotgun')).toBeGreaterThan(low('shot-smg'));
   });
 
-  it('stays small: under 2 s of samples for most sounds, under 5 MB in memory all told, radio tunes included', () => {
+  it('stays small: under 30 MB in memory all told, radio tunes and city sounds included', () => {
     let total = 0;
     for (const list of all.values()) for (const pcm of list) total += pcm.length;
-    expect(total * 4).toBeLessThan(5.2e6);
+    expect(total * 4).toBeLessThan(30e6);
   });
 });
 
@@ -100,15 +100,22 @@ describe('radio stations', () => {
 });
 
 describe('prepareSounds', () => {
-  it('makes one sound per idle slot until all are made', () => {
-    const slots: (() => void)[] = [];
-    prepareSounds((work) => slots.push(work));
-    let ran = 0;
-    while (slots.length) {
-      (slots.shift() as () => void)();
-      ran++;
+  it('takes what the other thread made, but not over what was made here, and ends it when all is in', () => {
+    const worker = new (class extends EventTarget {
+      ended = 0;
+      terminate(): void {
+        this.ended++;
+      }
+    })();
+    prepareSounds(worker);
+    const here = synthesise('hit');
+    for (const name of SOUND_NAMES) {
+      expect(worker.ended).toBe(0);
+      const data = { name, list: [new Float32Array(1)] };
+      worker.dispatchEvent(new MessageEvent('message', { data }));
     }
-    expect(ran).toBe(SOUND_NAMES.length + 1); // the last slot finds nothing left
+    expect(worker.ended).toBe(1);
+    expect(synthesise('hit')).toBe(here);
   });
 });
 
@@ -122,10 +129,10 @@ describe('SynthSoundBank', () => {
 
   it('turns every sound into buffers and wraps variation numbers around', () => {
     const bank = new SynthSoundBank(factory, ['step-concrete', 'hit']);
-    expect(bank.variations('step-concrete')).toBe(4);
+    expect(bank.variations('step-concrete')).toBe(6);
     const first = bank.get('step-concrete', 0);
-    expect(bank.get('step-concrete', 4)).toBe(first);
-    expect(bank.get('step-concrete', -4)).toBe(first);
+    expect(bank.get('step-concrete', 6)).toBe(first);
+    expect(bank.get('step-concrete', -6)).toBe(first);
     expect(first?.sampleRate).toBe(SYNTH_RATE);
     expect(first?.getChannelData(0)).toEqual((all.get('step-concrete') ?? [])[0]);
     expect(bank.get('siren', 0)).toBeUndefined();

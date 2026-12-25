@@ -1,30 +1,20 @@
 import type { Rect } from '@heist/shared';
+import type { HousePlan } from './building/house';
+import type { Surface } from './building/surfaces';
 
 /**
  * What a chunk of city art is made of, before any geometry exists. Pure data,
  * so the grammar can be tested without WebGL and merged in one pass.
  */
 
-/** Quarter turns about y. A kit piece faces +z; turn t faces it (sin t·90°, cos t·90°). */
+/** Quarter turns about y. Turn 0 faces +z; turn t faces (sin t·90°, cos t·90°). */
 export type Turn = 0 | 1 | 2 | 3;
 
-export interface Placement {
-  readonly piece: string;
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly turn: Turn;
-  /** Texture layer replacing the window's default fake interior. */
-  readonly interior?: string;
-}
-
-/** A horizontal surface facing up (road, sidewalk top, lot paving, roof). UVs are world-space. */
+/** A horizontal surface facing up (road, sidewalk top, lot paving). UVs are world-space. */
 export interface GroundQuad {
   readonly rect: Rect;
   readonly y: number;
-  readonly layer: string;
-  /** Metres per texture repeat. */
-  readonly tile: number;
+  readonly surface: Surface;
 }
 
 /** A vertical quad from `from` to `to`; it faces to the right of that direction (see wallNormal). */
@@ -33,22 +23,13 @@ export interface WallQuad {
   readonly to: { readonly x: number; readonly z: number };
   readonly bottom: number;
   readonly top: number;
-  readonly layer: string;
-  readonly tile: number;
+  readonly surface: Surface;
 }
 
-/** A building as a plain textured box: what a far chunk (impostor) draws instead of its facades. */
-export interface Mass {
-  readonly rect: Rect;
-  readonly height: number;
-  /** Wall texture; the roof uses the roof layer. */
-  readonly layer: string;
-}
-
-/** A building's outline for the sun's shadow map: every building, including banks drawn without a mass. */
+/** The outline of a building, or of one block of a tower, for the sun's shadow map. */
 export interface Caster {
   readonly rect: Rect;
-  /** Up to the top of the cornice. */
+  /** Up to the top of its parapet. */
   readonly height: number;
 }
 
@@ -56,10 +37,9 @@ export interface ChunkPlan {
   readonly id: string;
   /** The ground this chunk owns: its block and the streets to its north and west (and the outer ring at the edge). */
   readonly bounds: Rect;
-  readonly placements: readonly Placement[];
   readonly ground: readonly GroundQuad[];
   readonly walls: readonly WallQuad[];
-  readonly masses: readonly Mass[];
+  readonly houses: readonly HousePlan[];
   readonly casters: readonly Caster[];
 }
 

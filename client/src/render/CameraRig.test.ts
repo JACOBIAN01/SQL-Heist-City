@@ -48,4 +48,20 @@ describe('CameraRig', () => {
     rig.update(0, 0, 0, Math.PI, 0, 5);
     expect(Math.abs(camera.position.z)).toBeCloseTo(4);
   });
+
+  it('follows the head into a crouch and the feet up a stair, and a lift at once', () => {
+    const camera = new PerspectiveCamera();
+    const rig = new CameraRig(camera, open, { shoulder: 0 });
+    const at = (y: number, crouching: boolean, dt = 1 / 60) => {
+      rig.update(0, y, 0, 0, 0, dt, crouching);
+      return camera.position.y;
+    };
+    expect(at(0, false)).toBeCloseTo(1.55);
+    expect(at(0, true)).toBeGreaterThan(1.4);
+    expect(at(0, true, 2)).toBeCloseTo(1.55 * 0.65);
+    at(0, false, 2);
+    expect(at(0.3, false)).toBeLessThan(1.7);
+    expect(at(0.3, false, 2)).toBeCloseTo(1.85);
+    expect(at(6.3, false)).toBeCloseTo(7.85);
+  });
 });

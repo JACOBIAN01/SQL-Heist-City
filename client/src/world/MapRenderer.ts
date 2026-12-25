@@ -3,6 +3,7 @@ import {
   CanvasTexture,
   CylinderGeometry,
   Color,
+  Group,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -44,7 +45,7 @@ function groundTexture(tiles: number): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (ctx) {
     ctx.fillStyle = '#4a4f57';
     ctx.fillRect(0, 0, size, size);
@@ -65,7 +66,7 @@ function groundTexture(tiles: number): CanvasTexture {
  */
 /** `skip`: boxes something else draws (dressed banks); they still collide, they are just not boxes on screen. */
 export function buildMapObject(map: GameMap, skip: (b: MapBox) => boolean = () => false): Object3D {
-  const root = new Mesh();
+  const root = new Group();
   // Beyond the city's streets the land is drawn by itself (see Outskirts).
   const side = (map.city && map.ground ? map.city.halfSize : map.halfSize) * 2;
 

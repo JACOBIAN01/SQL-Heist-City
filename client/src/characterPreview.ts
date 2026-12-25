@@ -7,10 +7,11 @@ import {
   MeshBasicMaterial,
   PerspectiveCamera,
   Scene,
-  WebGLRenderer,
+  Vector3,
   type Object3D,
 } from 'three';
-import { MASK_SHAPES, type MaskShape } from '@heist/shared';
+import { createRenderer } from './render/createRenderer';
+import { MASK_SHAPES, WEAPON_IDS, type MaskShape } from '@heist/shared';
 import { CharacterModel, PALETTES } from './entities/CharacterModel';
 import type { CharacterRig } from './entities/CharacterRig';
 import {
@@ -20,12 +21,13 @@ import {
   gltfCharacterFactory,
 } from './entities/characterAssets';
 import { thresholdsFor, type MotionState } from './entities/animation';
-import { createGun } from './entities/GunModel';
-import { motorbikeTemplate } from './vehicles/motorbike';
-import { ON_THE_BAR, ON_THE_DRIVER } from './vehicles/RemoteVehicles';
+import { FLASH_NAME, createGun, loadGuns } from './entities/GunModel';
+import { loadCarAssets } from './vehicles/carAssets';
+import { DRIVER_BACK, SEAT_HEIGHT, ON_THE_BAR, ON_THE_DRIVER } from './vehicles/RemoteVehicles';
 
 // Development page: everybody you can be, seen from the front, wearing the look in the address.
-// ?pose=strafe|back|run|lean|dead|punch|down shows how they move; &gun puts a rifle up.
+// ?pose=strafe|back|run|lean|dead|punch|down|fall shows how they move; &gun=<id> puts a gun up,
+// ?rack shows all of those (&flash as they fire).
 // &law shows the uniforms, &people=plain the plain figures; &clip=<name> plays one clip, &strip=<n> as n moments of it,
 // &side looks from the side, &back from behind; ?pose=ride sits on a motorbike (&behind as a passenger).
 const params = new URLSearchParams(location.search);
@@ -37,7 +39,7 @@ const look = {
     : {}),
 };
 
-const renderer = new WebGLRenderer({ antialias: true });
+const { renderer } = await createRenderer({ plain: true });
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
 const scene = new Scene();
@@ -124,20 +126,67 @@ const POSES: Readonly<Record<string, MotionState>> = {
 const pose = params.get('pose') ?? '';
 const still: MotionState = POSES[pose] ?? { ...ground, speed: 0 };
 const gunUp = params.has('gun');
-if (gunUp) for (const rig of rigs) rig.holdItem(createGun('rifle'));
-if (pose === 'ride')
+if (gunUp || params.has('rack')) await loadGuns();
+if (gunUp) for (const rig of rigs) rig.holdItem(createGun(params.get('gun') || 'rifle'));
+if (params.has('rack')) {
+  // Every gun from its left side, and its flash with &flash.
+  for (const rig of rigs) rig.object.visible = false;
+  scene.background = new Color(0x9aa4ad);
+  WEAPON_IDS.forEach((id, i) => {
+    const gun = createGun(id);
+    if (!gun) return;
+    gun.rotation.y = -Math.PI / 2;
+    gun.position.set(0.12 - (i % 2) * 0.1, 1.95 - i * 0.29, 0);
+    const flash = gun.getObjectByName(FLASH_NAME);
+    if (flash) flash.visible = params.has('flash');
+    scene.add(gun);
+  });
+  camera.position.set(0, 1.4, -2.9);
+  camera.lookAt(0, 1.4, 0);
+}
+if (pose === 'ride') {
+  const cars = await loadCarAssets();
   for (const rig of rigs) {
     // As RemoteVehicles.riders seats them: a little behind the middle of the bike, feet off the road.
-    const bike = motorbikeTemplate();
-    bike.position.set(0, -0.28, -0.2);
-    // The game paints it; here the colours baked into it will do.
-    bike.traverse((n) => {
-      if ((n as Mesh).isMesh) (n as Mesh).material = new MeshBasicMaterial({ vertexColors: true });
-    });
+    const bike = cars.create('Motorbike').object;
+    bike.position.set(0, -SEAT_HEIGHT, -DRIVER_BACK);
     rig.object.add(bike);
-    rig.object.position.y = 0.28;
+    rig.object.position.y = SEAT_HEIGHT;
     rig.ride?.(params.has('behind') ? ON_THE_DRIVER : ON_THE_BAR);
   }
+}
+if (pose === 'step') {
+  // One foot on a kerb, one in the gutter; each looks another way.
+  rigs.forEach((rig, i) => {
+    const { x } = rig.object.position;
+    const kerb = new Mesh(
+      new BoxGeometry(0.6, 0.15, 1.3),
+      new MeshBasicMaterial({ color: 0x8a8a86 }),
+    );
+    kerb.position.set(x - 0.3, 0.075, 0);
+    scene.add(kerb);
+    rig.object.position.y = 0.15;
+    rig.standOn?.({ floorAt: (at) => (at < x ? 0.15 : 0) });
+    rig.setGaze?.((i - 3) * 0.4);
+  });
+}
+/** Each falls another way: shot from in front, behind and the side, in the head, on the run, by a car. */
+const SHOVES = [
+  ['chest', 0, 4.2, 0],
+  ['chest', 0, -4.2, 0],
+  ['chest', 4.2, 0, 0],
+  ['head', 1, 3.4, 0],
+  ['chest', 0.5, 1, 6],
+  ['pelvis', 1, 7, 0],
+] as const;
+function shove(rig: CharacterRig, i: number): void {
+  const [to, x, z, run] = SHOVES[i % SHOVES.length] as (typeof SHOVES)[number];
+  rig.letGo?.({ floorAt: () => 0 }, new Vector3(0, 0, -run), {
+    to,
+    velocity: new Vector3(x, 0, z),
+  });
+}
+if (pose === 'fall' && !params.has('at')) setTimeout(() => rigs.forEach(shove), 1500);
 if (pose === 'dead') for (const rig of rigs) rig.collapse?.();
 if (pose === 'punch' && !params.has('at'))
   setInterval(() => rigs.forEach((rig) => rig.punch?.()), 600);
@@ -148,6 +197,7 @@ if (frozen !== undefined)
     for (let i = 0; i < 30; i++) rig.update(still, 1 / 60);
     if (pose === 'punch') rig.punch?.();
     if (pose === 'down') rig.collapse?.(true);
+    if (pose === 'fall') shove(rig, rigs.indexOf(rig));
     for (let i = 0; i < frozen * 60; i++) {
       if (gunUp) rig.raise();
       rig.update(still, 1 / 60);

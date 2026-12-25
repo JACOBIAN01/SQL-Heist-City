@@ -2,7 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { resample } from '@gltf-transform/functions';
+import { dedup, resample } from '@gltf-transform/functions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { AnimationMixer, Matrix4, Quaternion, Vector3 } from 'three';
 import { fitSkeleton, ourBone, readFbx, readSkeleton } from './rocketbox.mjs';
@@ -17,7 +17,10 @@ const [, , recipeFile, sources, outFile] = process.argv;
 if (!outFile) throw new Error('usage: build-clips.mjs <recipe.json> <sources folder> <out.glb>');
 const recipe = JSON.parse(readFileSync(recipeFile, 'utf8'));
 const from = (file) => resolve(sources, file);
-const FPS = 30;
+/** Recordings for the crowd are kept coarser (`fps`), without fingers, and as small numbers (`compact`). */
+const FPS = recipe.fps ?? 30;
+/** A cut out of a long recording ends by melting into the moment before it began (s), so that it can go round. */
+const MELT = 0.5;
 const ONE = new Vector3(1, 1, 1);
 
 await MeshoptDecoder.ready;
@@ -70,21 +73,24 @@ async function fromGlb(file, clip) {
 }
 
 /** A Rocketbox recording: where its person's bones go, said in our skeleton's terms. */
-let person;
-function fromRocketbox(file) {
-  person ??= (() => {
-    const rest = new Map();
-    readFbx(from(recipe.rocketboxRest)).traverse((bone) => {
-      const ours = bone.isBone && ourBone(bone.name);
-      if (!ours) return;
-      const [at, turn] = [new Vector3(), new Quaternion()];
-      bone.matrixWorld.decompose(at, turn, new Vector3());
-      rest.set(ours, { at: at.multiplyScalar(0.01), turn });
-    });
-    const scale = rest.get('thigh_l').at.y / reference.get('thigh_l').at.y;
-    for (const joint of rest.values()) joint.at.divideScalar(scale);
-    return { rest, scale, fitted: fitSkeleton(reference, rest) };
-  })();
+const people = new Map();
+function fromRocketbox(file, restFile) {
+  const person =
+    people.get(restFile) ??
+    (() => {
+      const rest = new Map();
+      readFbx(from(restFile)).traverse((bone) => {
+        const ours = bone.isBone && ourBone(bone.name);
+        if (!ours) return;
+        const [at, turn] = [new Vector3(), new Quaternion()];
+        bone.matrixWorld.decompose(at, turn, new Vector3());
+        rest.set(ours, { at: at.multiplyScalar(0.01), turn });
+      });
+      const scale = rest.get('thigh_l').at.y / reference.get('thigh_l').at.y;
+      for (const joint of rest.values()) joint.at.divideScalar(scale);
+      return { rest, scale, fitted: fitSkeleton(reference, rest) };
+    })();
+  people.set(restFile, person);
   const { rest, scale, fitted } = person;
   const scene = readFbx(file);
   const clip = scene.animations.toSorted((a, b) => b.duration - a.duration)[0];
@@ -182,14 +188,41 @@ for (const { name, parent } of order) {
   else scene.addChild(node);
 }
 const report = [];
-for (const { name, file, clip: inFile, speed, still, square, start = 0, end } of recipe.clips) {
-  let clip = file.endsWith('.fbx') ? fromRocketbox(from(file)) : await fromGlb(from(file), inFile);
+for (const {
+  name,
+  file,
+  clip: inFile,
+  rest = recipe.rocketboxRest,
+  speed,
+  still,
+  square,
+  loop,
+  start = 0,
+  end,
+} of recipe.clips) {
+  let clip = file.endsWith('.fbx')
+    ? fromRocketbox(from(file), rest)
+    : await fromGlb(from(file), inFile);
   if (start || end) {
     const [a, b] = [start, end ?? clip.seconds].map((s) =>
       Math.round((s / clip.seconds) * (clip.poses.length - 1)),
     );
     const seconds = ((b - a) / (clip.poses.length - 1)) * clip.seconds;
-    clip = { seconds, poses: clip.poses.slice(a, b + 1) };
+    const poses = clip.poses.slice(a, b + 1);
+    if (loop) {
+      const melt = Math.min(a, Math.round(MELT * FPS));
+      for (let k = 0; k <= melt; k++) {
+        const [into, share] = [clip.poses[a - melt + k], k / melt];
+        const pose = poses[poses.length - 1 - melt + k];
+        poses[poses.length - 1 - melt + k] = {
+          hips: pose.hips.clone().lerp(into.hips, share),
+          turns: new Map(
+            [...pose.turns].map(([b, q]) => [b, q.clone().slerp(into.turns.get(b), share)]),
+          ),
+        };
+      }
+    }
+    clip = { seconds, poses };
   }
   if (square) {
     const [hips, parent] = ['pelvis', reference.get('pelvis').parent].map((b) => reference.get(b));
@@ -224,7 +257,12 @@ for (const { name, file, clip: inFile, speed, still, square, start = 0, end } of
         doc
           .createAccessor()
           .setType(path === 'rotation' ? 'VEC4' : 'VEC3')
-          .setArray(Float32Array.from(values))
+          .setArray(
+            recipe.compact && path === 'rotation'
+              ? Int16Array.from(values, (v) => Math.round(v * 32767))
+              : Float32Array.from(values),
+          )
+          .setNormalized(Boolean(recipe.compact) && path === 'rotation')
           .setBuffer(buffer),
       );
     const channel = doc
@@ -235,6 +273,7 @@ for (const { name, file, clip: inFile, speed, still, square, start = 0, end } of
     animation.addSampler(sampler).addChannel(channel);
   };
   for (const bone of clip.poses[0].turns.keys()) {
+    if (recipe.fingers === false && isFinger(bone)) continue;
     // Nobody sees a finger move at game distance, but a hand has to be closed round a gun: one pose each.
     const poses = isFinger(bone) || still ? clip.poses.slice(0, 1) : clip.poses;
     const hemisphere = new Quaternion();
@@ -261,7 +300,7 @@ for (const { name, file, clip: inFile, speed, still, square, start = 0, end } of
       `, seam ${((seam * 180) / Math.PI).toFixed(0)}°, drift ${drift.length().toFixed(2)} m`,
   );
 }
-await doc.transform(resample({ tolerance: 0.0005 }));
+await doc.transform(resample({ tolerance: 0.0005 }), dedup());
 await io.write(outFile, doc);
 console.log(report.join('\n'));
 console.log(`${dirname(outFile)}: ${(statSync(outFile).size / 1024).toFixed(0)} kB`);
