@@ -32,6 +32,22 @@ describe('the game look (39.1)', () => {
     }
   });
 
+  it('writes nothing smaller than 12 px, in a stylesheet or on the maps', () => {
+    const maps = join(SRC, 'ui/minimap');
+    const drawn = readdirSync(maps).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
+    for (const file of [...cssFiles(SRC), ...drawn.map((f) => join(maps, f))]) {
+      const text = readFileSync(file, 'utf8');
+      // The size in `font-size: 0.75rem`, `font: 600 0.75rem/1.2 …` and ctx.font = `bold 12px …`.
+      for (const [rule, size, unit] of text.matchAll(
+        /font(?:-size)?\s*[:=][^;]*?([\d.]+)(px|rem)/g,
+      ))
+        expect(
+          Number(size) * (unit === 'rem' ? 16 : 1),
+          `${rule} in ${file}`,
+        ).toBeGreaterThanOrEqual(12);
+    }
+  });
+
   it('falls back to the default palette, which the page never sets (39.2)', () => {
     // applyAccessibility() writes nothing for the default palette: these fallbacks are its colours.
     for (const key of ['good', 'bad', 'warn', 'info', 'accent', 'text', 'muted'] as const) {

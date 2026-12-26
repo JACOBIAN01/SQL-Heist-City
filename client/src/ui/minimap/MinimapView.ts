@@ -154,7 +154,7 @@ export class MinimapView {
     const north = project(0, -1, player.yaw, 1);
     const len = Math.hypot(north.x, north.y) || 1;
     ctx.fillStyle = COLOURS.player;
-    ctx.font = `bold 11px ${MAP_FONT}`;
+    ctx.font = `bold 12px ${MAP_FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('N', (north.x / len) * (r - 9), (north.y / len) * (r - 9));

@@ -350,7 +350,7 @@
 }
 .sqlp-example-label {
   margin: 8px 0 4px;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -374,7 +374,7 @@
 }
 .sqlp-keys {
   margin: 6px 0 0;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   color: var(--sqlp-muted);
 }
 .sqlp-keys kbd {
@@ -635,7 +635,7 @@
   border-color: var(--sqlp-accent);
 }
 .sqlp-item-label {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.2;
   text-align: center;
 }
@@ -645,7 +645,7 @@
   cursor: not-allowed;
 }
 .sqlp-item-why {
-  font-size: 0.625rem;
+  font-size: 0.75rem;
   line-height: 1.2;
   text-align: center;
   color: var(--sqlp-muted);
@@ -660,7 +660,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   color: var(--sqlp-muted);
   max-width: 28rem;
 }

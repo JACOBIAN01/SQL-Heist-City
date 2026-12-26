@@ -298,7 +298,7 @@
   right: 16px;
   top: 16px;
   padding: 0;
-  font: 600 0.7rem/1.2 var(--gx-display);
+  font: 600 0.75rem/1.2 var(--gx-display);
   letter-spacing: 0.1em;
   text-align: right;
   color: rgba(255, 255, 255, 0.85);
@@ -448,7 +448,7 @@
   position: absolute;
   left: 3px;
   top: 0;
-  font: 600 0.65rem/1.2 var(--gx-display);
+  font: 600 0.75rem/1.2 var(--gx-display);
   opacity: 0.8;
 }
 
@@ -551,7 +551,7 @@
   font-variant-numeric: tabular-nums;
 }
 .hud-award-for {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   opacity: 0.6;
 }
 .hud-table {

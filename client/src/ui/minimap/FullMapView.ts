@@ -212,7 +212,7 @@ export function drawDistricts(
     ctx.fillText(d.name.toUpperCase(), at.x, at.y);
     if (!d.landmark) continue;
     const l = toScreen(fit, d.landmark.x, d.landmark.z);
-    ctx.font = `600 11px ${MAP_FONT}`;
+    ctx.font = `600 12px ${MAP_FONT}`;
     ctx.strokeText(`★ ${d.landmark.name}`, l.x, l.y);
     ctx.fillStyle = '#fff';
     ctx.fillText(`★ ${d.landmark.name}`, l.x, l.y);

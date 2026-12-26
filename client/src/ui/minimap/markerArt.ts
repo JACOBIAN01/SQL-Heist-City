@@ -124,7 +124,7 @@ export function drawMarker(
       ctx.lineTo(at.x - 6, at.y);
       ctx.closePath();
       ctx.fill();
-      label('?', '#3a2600', 9);
+      label('?', '#3a2600', 12);
       return;
     case 'wanted':
       // A price on their head: an orange diamond with a dollar sign.
@@ -136,7 +136,7 @@ export function drawMarker(
       ctx.lineTo(at.x - 7, at.y);
       ctx.closePath();
       ctx.fill();
-      label('$', '#1a0a00', 9);
+      label('$', '#1a0a00', 12);
       return;
     case 'mate':
       // A squad-mate: a teal disc with their initial.
@@ -144,7 +144,7 @@ export function drawMarker(
       ctx.beginPath();
       ctx.arc(at.x, at.y, 6, 0, Math.PI * 2);
       ctx.fill();
-      label((m.name ?? '?').slice(0, 1).toUpperCase(), '#04262b', 9);
+      label((m.name ?? '?').slice(0, 1).toUpperCase(), '#04262b', 12);
       return;
     case 'foe':
       // A rival the lookout sees: a small red triangle.
@@ -167,12 +167,12 @@ export function drawMarker(
     case 'safehouse':
       ctx.fillStyle = MAP_COLOURS.safehouse;
       ctx.fillRect(at.x - 5, at.y - 5, 10, 10);
-      label('S', '#05210f', 9);
+      label('S', '#05210f', 12);
       return;
     case 'hospital':
       ctx.fillStyle = MAP_COLOURS.hospital;
       ctx.fillRect(at.x - 6, at.y - 6, 12, 12);
-      label('H', '#ffffff', 10);
+      label('H', '#ffffff', 12);
       return;
     case 'bank':
       drawBank(ctx, m, at, now);
@@ -208,7 +208,7 @@ function drawBank(ctx: CanvasRenderingContext2D, m: Marker, at: MapPoint, now: n
     ctx.stroke();
   }
   ctx.fillStyle = open ? '#15181d' : MAP_COLOURS.bankRing;
-  ctx.font = `bold 10px ${MAP_FONT}`;
+  ctx.font = `bold 12px ${MAP_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(m.tier ?? ''), at.x, at.y + 0.5);

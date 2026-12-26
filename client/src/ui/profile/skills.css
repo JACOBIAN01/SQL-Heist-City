@@ -194,7 +194,7 @@
 .squad-mate-role,
 .squad-mate-task {
   color: var(--gx-muted);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
 }
 .squad-hp {
   grid-column: 1 / -1;
