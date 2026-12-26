@@ -3,12 +3,11 @@ import {
   Box3,
   BoxGeometry,
   Group,
-  InstancedMesh,
-  Matrix4,
+  type InstancedBufferGeometry,
   Mesh,
   MeshBasicMaterial,
-  Vector3,
   type Object3D,
+  Vector3,
 } from 'three';
 import {
   BANK_1,
@@ -75,7 +74,8 @@ describe('the scanned furnishings', () => {
   const count = (scan: string) => {
     let n = 0;
     root.traverse((o: Object3D) => {
-      if (o instanceof InstancedMesh && o.name === scan) n += o.count;
+      if (o instanceof Mesh && o.name === scan)
+        n += (o.geometry as InstancedBufferGeometry).instanceCount;
     });
     return n;
   };
@@ -83,12 +83,10 @@ describe('the scanned furnishings', () => {
   it('stands a sofa wherever the layout has one, where it blocks you', () => {
     const sofas = placed.filter((p) => p.piece === 'Couch_Medium1');
     expect(count('sofa')).toBe(sofas.length);
-    const mesh = root.getObjectByName('sofa') as InstancedMesh;
-    const m = new Matrix4();
-    mesh.getMatrixAt(0, m);
-    const at = new Vector3().setFromMatrixPosition(m);
-    expect(at.x).toBeCloseTo(sofas[0]?.x ?? NaN);
-    expect(at.z).toBeCloseTo(sofas[0]?.z ?? NaN);
+    const { geometry } = root.getObjectByName('sofa') as Mesh;
+    // The last number of a row of its matrix is where it stands.
+    expect(geometry.getAttribute('placeX').getW(0)).toBeCloseTo(sofas[0]?.x ?? NaN);
+    expect(geometry.getAttribute('placeZ').getW(0)).toBeCloseTo(sofas[0]?.z ?? NaN);
   });
 
   it('hangs pictures on the walls and two cameras on every storey', () => {

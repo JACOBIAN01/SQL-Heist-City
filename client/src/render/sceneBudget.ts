@@ -6,6 +6,7 @@ import {
   Sphere,
   type BufferGeometry,
   type Camera,
+  type InstancedBufferGeometry,
   type Object3D,
   type Scene,
 } from 'three';
@@ -29,7 +30,8 @@ function trianglesOf(geometry: BufferGeometry): number {
   const drawn = Number.isFinite(geometry.drawRange.count)
     ? Math.min(count, geometry.drawRange.count)
     : count;
-  return drawn / 3;
+  const { instanceCount = 1 } = geometry as InstancedBufferGeometry;
+  return (drawn / 3) * (Number.isFinite(instanceCount) ? instanceCount : 1);
 }
 
 function shown(object: Object3D): boolean {

@@ -2,17 +2,17 @@ import {
   BufferAttribute,
   BufferGeometry,
   Group,
-  InstancedMesh,
   Matrix4,
   Mesh,
   Quaternion,
   Vector3,
-  type Material,
+  type MeshStandardMaterial,
   type Object3D,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { FurniturePieceId } from '@heist/shared';
+import { stillInstances } from '../../../render/stillInstances';
 
 /** The scanned pieces in furnishings.glb (tools/city/build-furnishings.mjs). */
 export const SCANS = [
@@ -45,7 +45,7 @@ export const SCANNED: Partial<Readonly<Record<FurniturePieceId, { scan: Scan; si
 /** One material's share of a scan. */
 interface Part {
   readonly geometry: BufferGeometry;
-  readonly material: Material;
+  readonly material: MeshStandardMaterial;
 }
 export type Furnishings = Readonly<Record<Scan, readonly Part[]>>;
 
@@ -56,7 +56,8 @@ export function furnishingsFrom(scene: Object3D): Furnishings {
   for (const name of SCANS) {
     const parts: Part[] = [];
     scene.getObjectByName(name)?.traverse((o) => {
-      if (o instanceof Mesh) parts.push({ geometry: inPlace(o), material: o.material as Material });
+      if (o instanceof Mesh)
+        parts.push({ geometry: inPlace(o), material: o.material as MeshStandardMaterial });
     });
     if (!parts.length) throw new Error(`furnishings: no ${name}`);
     out[name] = parts;
@@ -102,9 +103,7 @@ export class ScanSet {
     const group = new Group();
     for (const [scan, places] of this.at)
       for (const { geometry, material } of from[scan]) {
-        const mesh = new InstancedMesh(geometry, material, places.length);
-        places.forEach((m, i) => mesh.setMatrixAt(i, m));
-        mesh.computeBoundingSphere();
+        const mesh = stillInstances(geometry, material, places);
         mesh.receiveShadow = true;
         mesh.name = scan;
         group.add(mesh);

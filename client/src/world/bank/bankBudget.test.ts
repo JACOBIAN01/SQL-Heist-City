@@ -2,7 +2,14 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { InstancedMesh, Mesh, type BufferGeometry, type Object3D, Scene } from 'three';
+import {
+  InstancedMesh,
+  Mesh,
+  type BufferGeometry,
+  type InstancedBufferGeometry,
+  type Object3D,
+  Scene,
+} from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { BANK_LAYOUTS, cityMapById } from '@heist/shared';
@@ -46,7 +53,8 @@ function drawn(
     const g = o.geometry as BufferGeometry;
     const n = (g.index ? g.index.count : (g.attributes.position?.count ?? 0)) / 3;
     calls += Array.isArray(o.material) ? o.material.length : 1;
-    triangles += n * (o instanceof InstancedMesh ? o.count : 1);
+    const { instanceCount } = g as InstancedBufferGeometry;
+    triangles += n * (o instanceof InstancedMesh ? o.count : (instanceCount ?? 1));
   });
   return { calls, triangles };
 }
