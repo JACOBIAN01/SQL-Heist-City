@@ -184,6 +184,7 @@ import { lightRoomNear, ringAlarm } from './render/rooms';
 import { WarmUp } from './render/WarmUp';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { recoverFromChipLoss } from './render/chipLost';
+import { answers, isBroken, Rejoin } from './net/Rejoin';
 import { PlayPrompt } from './ui/hud/PlayPrompt';
 import { judgeComputer, readComputer } from './render/computerCheck';
 import { computeViewport } from './render/viewport';
@@ -968,6 +969,17 @@ const client = new GameClient(
     },
   },
 );
+const rejoin = new Rejoin({
+  reachable: () => answers([server.http('/lobby'), location.href]),
+  reload: () => location.reload(),
+  storage: sessionStorage,
+  show: (state) =>
+    playPrompt.setNotice(() =>
+      state.kind === 'countdown'
+        ? i18n.t('connection.rejoining', { seconds: state.seconds })
+        : i18n.t(state.kind === 'waiting' ? 'connection.waiting' : 'connection.gaveUp'),
+    ),
+});
 client.subscribe({
   welcome: (message) => {
     const next = followServerMap(MAP.id, message.mapId, location.search);
@@ -1011,7 +1023,11 @@ client.subscribe({
       if (event.hit !== 'miss' && event.target === client.playerId) me.hit();
     }
   },
-  closed: (reason) => {
+  closed: (reason, code) => {
+    if (isBroken(code)) {
+      void rejoin.start();
+      return;
+    }
     // The server said why (round under way, match full, out of date): show it and stay on screen.
     const why = reason.replace(/\.+$/, '');
     const signIn = /sign in|ticket/i.test(reason);
