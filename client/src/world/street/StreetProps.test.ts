@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { InstancedMesh } from 'three';
-import { Matrix4, Scene, Vector3 } from 'three';
+import { Matrix4, OrthographicCamera, Scene, Vector3 } from 'three';
 import { mapById, type CityLayout } from '@heist/shared';
 import { isTree, planStreet } from './planStreet';
 import type { LightGrid, StreetLight } from '../../render/LightGrid';
@@ -53,6 +53,60 @@ describe('StreetProps', () => {
     expect(drawn).toBeLessThan(
       planStreet(city).props.filter((p) => !/lamp|signal/.test(p.kind) && !isTree(p.kind)).length,
     );
+  });
+
+  const drawnIn = (scene: Scene) =>
+    scene.children.reduce((n, c) => n + ((c as InstancedMesh).count ?? 0), 0);
+
+  it('leaves out what is far behind you, and shows it when you turn round', () => {
+    const { scene, props } = setup();
+    const placesOf = () => {
+      const lamps = scene.children.filter((c) => /^street-lamp(-1)?$/.test(c.name));
+      const m = new Matrix4();
+      return (lamps as InstancedMesh[]).flatMap((mesh) =>
+        Array.from({ length: mesh.count }, (_, i) => {
+          mesh.getMatrixAt(i, m);
+          return { x: m.elements[12] - lamp.x, z: m.elements[14] - lamp.z };
+        }),
+      );
+    };
+    const all = drawnIn(scene);
+    const everywhere = placesOf();
+    const look = (z: number) => props.update({ ...lamp, ahead: { x: 0, z } }, 0.016, []);
+    look(1);
+    expect(drawnIn(scene)).toBeLessThan(all);
+    const north = placesOf();
+    // All of those ahead, in a wide view, and all of those near.
+    const needed = everywhere.filter(({ x, z }) => {
+      const away = Math.hypot(x, z);
+      return away < 60 || z / away > Math.cos((65 * Math.PI) / 180);
+    });
+    for (const p of needed) expect(north).toContainEqual(p);
+    look(-1);
+    expect(placesOf()).not.toEqual(north);
+    props.update(lamp, 0.016, []);
+    expect(drawnIn(scene)).toBe(all);
+  });
+
+  it('draws only those into a shadow map that can throw a shadow into it', () => {
+    const { scene } = setup();
+    const lamps = scene.children.find((c) => c.name === 'street-lamp') as InstancedMesh;
+    const all = lamps.count;
+    /** How many are drawn into a map of this radius (m), with the sun this steep (1 = overhead). */
+    const drawn = (radius: number, steep: number) => {
+      const sun = new OrthographicCamera(-radius, radius, radius, -radius);
+      sun.matrixWorld.elements[9] = steep;
+      const args = [undefined, lamps, undefined, sun, lamps.geometry, lamps.material, null];
+      lamps.onBeforeShadow(...(args as unknown as Parameters<InstancedMesh['onBeforeShadow']>));
+      const count = lamps.count;
+      lamps.onAfterShadow(...(args as unknown as Parameters<InstancedMesh['onAfterShadow']>));
+      expect(lamps.count).toBe(all);
+      return count;
+    };
+    expect(drawn(14, 0.9)).toBeGreaterThan(0);
+    expect(drawn(14, 0.9)).toBeLessThan(all);
+    expect(drawn(14, 0.4)).toBeGreaterThan(drawn(14, 0.9));
+    expect(drawn(60, 0.3)).toBe(all);
   });
 
   it('gives every standing lamp a light at night, and none by day', () => {

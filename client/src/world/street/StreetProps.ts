@@ -9,6 +9,7 @@ import {
   Object3D,
   type BufferGeometry,
   type Material,
+  type OrthographicCamera,
   type Scene,
 } from 'three';
 import type { CityLayout } from '@heist/shared';
@@ -42,6 +43,13 @@ const TREES_SEEN = 700;
 /** Lamps are seen from further: at night a street is a row of lights. */
 const LAMPS_SEEN = 320;
 const MOVED = 10;
+/** Everything this near is there (m), as it may throw its shadow past you; farther off, what is ahead. */
+const ALL_ROUND = 60;
+/** Ahead is up to 80° to either side: the widest view and a turn of `TURNED` fit in. */
+const AHEAD = Math.cos((80 * Math.PI) / 180);
+const TURNED = Math.cos((15 * Math.PI) / 180);
+/** Higher than all that stands in a street (m), for how far off its shadow can come from. */
+const HIGH = 14;
 /** A car this fast (m/s) knocks things over when it comes this close (m, beyond its own size). */
 const KNOCK_SPEED = 3;
 const KNOCK_REACH = 0.25;
@@ -77,6 +85,12 @@ const SIGNAL_COLOURS = { red: [26, 1.4, 0.8], amber: [24, 11, 0.8], green: [1.2,
 interface Level {
   readonly from: number;
   readonly mesh: InstancedMesh;
+}
+
+/** A direction on the ground, one metre long. */
+interface Heading {
+  readonly x: number;
+  readonly z: number;
 }
 
 interface Fallen {
@@ -127,6 +141,9 @@ export class StreetProps {
   private readonly tilt = new Object3D();
   private readonly colour = new Color();
   private at: { x: number; z: number } | undefined;
+  private ahead: Heading | undefined;
+  /** How far off each one of a mesh stands (m), nearest first. */
+  private readonly aways = new Map<InstancedMesh, number[]>();
   private time = 0;
 
   constructor(
@@ -177,11 +194,13 @@ export class StreetProps {
           const mesh = makeOne(geometry);
           mesh.name = `street-${kind}-${i + 1}`;
           mesh.castShadow = isTree(kind) && i === 0;
+          this.castNear(mesh);
           return { from, mesh };
         }),
       );
       const mesh = makeOne(plain?.geometry ?? propGeometry(kind));
       mesh.castShadow = !CASTS_NONE.has(kind);
+      this.castNear(mesh);
       mesh.receiveShadow = true;
       mesh.name = `street-${kind}`;
       this.meshes.set(kind, mesh);
@@ -268,8 +287,35 @@ export class StreetProps {
     this.clock.value = matchSeconds % CYCLE;
   }
 
-  /** Once a frame. `cars` are the moving ones. */
-  update(viewer: { x: number; z: number }, dtSeconds: number, cars: Iterable<CrowdCar>): void {
+  /**
+   * Lets only those things into a shadow map that can throw a shadow into it. Why: they are one mesh,
+   * so three.js would draw a whole district of them for the few metres around you.
+   */
+  private castNear(mesh: InstancedMesh): void {
+    const aways: number[] = [];
+    this.aways.set(mesh, aways);
+    let all = 0;
+    mesh.onBeforeShadow = (_renderer, _object, _camera, shadowCamera) => {
+      const { right } = shadowCamera as OrthographicCamera;
+      // How steeply the light falls: shadows are long, and come from far, when the sun is low.
+      const steep = Math.max(0.2, shadowCamera.matrixWorld.elements[9] ?? 1);
+      const reach = (right * Math.SQRT2 + HIGH) / steep + MOVED;
+      const beyond = aways.findIndex((away) => away > reach);
+      all = mesh.count;
+      if (beyond >= 0) mesh.count = Math.min(all, beyond);
+    };
+    mesh.onAfterShadow = () => {
+      mesh.count = all;
+    };
+  }
+
+  /** Once a frame. `cars` are the moving ones; without `ahead` it is drawn all round. */
+  update(
+    viewer: { x: number; z: number; ahead?: Heading },
+    dtSeconds: number,
+    cars: Iterable<CrowdCar>,
+  ): void {
+    const { ahead } = viewer;
     this.time += dtSeconds;
     const changed = new Set<PropKind>();
     for (const car of cars) this.hit(car, changed);
@@ -283,9 +329,17 @@ export class StreetProps {
     }
     if (!this.at || Math.hypot(viewer.x - this.at.x, viewer.z - this.at.z) > MOVED) {
       this.at = { x: viewer.x, z: viewer.z };
-      this.near = this.props.filter((p) => distance(p, viewer) < seenFrom(p.kind));
+      this.near = this.props
+        .map((p) => ({ p, away: distance(p, viewer) }))
+        .filter(({ p, away }) => away < seenFrom(p.kind))
+        .sort((a, b) => a.away - b.away)
+        .map(({ p }) => p);
+      this.ahead = ahead;
       for (const kind of PROP_KINDS) changed.add(kind);
       this.placeShops(this.shops.filter((s) => distance(s, viewer) < SEEN));
+    } else if (ahead && this.ahead ? facing(ahead, this.ahead) < TURNED : ahead !== this.ahead) {
+      this.ahead = ahead;
+      for (const kind of PROP_KINDS) changed.add(kind);
     }
     for (const kind of changed) this.place(kind);
   }
@@ -312,11 +366,15 @@ export class StreetProps {
     const fine = this.meshes.get(kind);
     if (!fine) return;
     const simpler = this.simpler.get(kind) ?? [];
-    fine.count = 0;
-    for (const s of simpler) s.mesh.count = 0;
+    for (const mesh of [fine, ...simpler.map((s) => s.mesh)]) {
+      mesh.count = 0;
+      this.awaysOf(mesh).length = 0;
+    }
     let n = 0;
     for (const p of this.near) {
       if (p.kind !== kind) continue;
+      const away = this.at ? distance(p, this.at) : 0;
+      if (away > ALL_ROUND && !this.isAhead(p, away)) continue;
       const f = this.fallen.get(p);
       this.dummy.position.set(p.x, p.y ?? KERB - 0.02, p.z);
       this.dummy.rotation.set(0, p.turn, 0);
@@ -331,9 +389,9 @@ export class StreetProps {
       this.dummy.scale.setScalar(p.scale ?? 1);
       this.dummy.updateMatrix();
       this.dummy.scale.setScalar(1);
-      const away = this.at ? distance(p, this.at) : 0;
       const mesh = simpler.findLast((s) => away > s.from)?.mesh ?? fine;
       const i = mesh.count++;
+      this.awaysOf(mesh).push(away);
       mesh.setMatrixAt(i, this.dummy.matrix);
       if (p.tint !== undefined) mesh.setColorAt(i, this.colour.setHex(p.tint));
       if (p.face) {
@@ -362,6 +420,16 @@ export class StreetProps {
     if (kind !== 'lamp') return;
     this.pools.count = n;
     this.pools.instanceMatrix.needsUpdate = true;
+  }
+
+  private awaysOf(mesh: InstancedMesh): number[] {
+    return this.aways.get(mesh) ?? [];
+  }
+
+  private isAhead(p: StreetProp, away: number): boolean {
+    const { at, ahead } = this;
+    if (!at || !ahead) return true;
+    return facing({ x: (p.x - at.x) / away, z: (p.z - at.z) / away }, ahead) > AHEAD;
   }
 
   private readonly back = new Object3D();
@@ -393,6 +461,9 @@ const seenFrom = (kind: PropKind): number =>
 
 const distance = (p: { x: number; z: number }, v: { x: number; z: number }): number =>
   Math.hypot(p.x - v.x, p.z - v.z);
+
+/** 1 for the same direction, 0 for square to it, -1 for the opposite one. */
+const facing = (a: Heading, b: Heading): number => a.x * b.x + a.z * b.z;
 
 /** Warm, brightest in the middle, gone at the rim. */
 function lightPool(): MeshBasicNodeMaterial {
