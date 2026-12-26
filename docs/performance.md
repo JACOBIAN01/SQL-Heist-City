@@ -383,6 +383,31 @@ One frame of the street, measured alone: about 14 ms cost the same however few p
 
 In a live match (no bots) it settled at 1.34× and 43–49 fps. The laptop was charging from nearly empty and syncing files all the while.
 
+## Phase 68: smooth on the owner's laptop (2026-12-26)
+The owner found the game rich but laggy on the same MacBook Air (M1, 7 graphics cores, no fan). Measured in a live match against the game server at 1.15×, 1440 × 780 with two pixels per CSS pixel, on battery, by the frames the browser showed. "Before" already has the first fix, the clouds:
+
+| | mean | p50 / p95 / p99 (ms) | worst | JavaScript, mean |
+|---|---|---|---|---|
+| running, before | 29.6 ms | – | several hundred ms | 16.9 ms |
+| running, after | 17.1 ms | 16.7 / 16.8 / 33.4 | 33 ms | 5.0 ms |
+| just joined, standing, before | 25 ms | 16.7 / – / – | – | – |
+| just joined, standing, after | 20.9 ms | 16.7 / 33.4 / 33.4 | 83 ms | 7.8 ms |
+
+These are single runs of some 12 s. The laptop slows down as it gets hot: the same view went from 29 to 46 ms within a minute. Short runs are good for comparing, not for promises.
+
+What it was:
+
+| Cause | Cost | Now |
+|---|---|---|
+| The clouds: the whole sky was drawn every frame, not a strip of it. Three.js ignores `RenderTarget.scissorTest` | 12 of 29 ms | too little to measure |
+| Shaders written during play: about 219 in the first 14 s, up to 690 ms in one frame | the freezes | 28, 5 of them over 40 ms, spread out |
+| The place of all 1,700 things worked out again for every shadow map | 5–8 % of the processor's time | once a frame, and not for the banks |
+| Street furniture behind you, and that of a whole district in the 14 m shadow map | 1–2 ms | not drawn |
+
+**The price:** loading takes 3–4 s longer on that laptop (dev server: 11.6–15.0 s against 8.7–10.6 s).
+
+**About the older numbers here:** `npm run look` and `__time()` draw neither the clouds nor the shadow maps again, so the times of Phases 56 to 66 are lower than what a player got. Trust a live match.
+
 ## QA audit, 2026-12-25 — the real city, not the bench map
 The bandwidth figures above come from `MATCH_MAP=bench`, which has no cars. In the city players play in, each client gets **7.4–7.8 KB/s** at 100 players (budget 4), about 3.3 KB/s of it moving traffic, which is sent at the full 20 Hz to everybody in range. The server tick stays inside its budget (p99 7.2–13.8 ms with 98 socket bots on the same laptop as the server and a browser). Full numbers: [review/qa-audit.md](review/qa-audit.md).
 
