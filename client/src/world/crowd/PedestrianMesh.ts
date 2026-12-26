@@ -10,6 +10,7 @@ import {
 } from 'three';
 import type { Node } from 'three/webgpu';
 import { attribute, float, ivec2, max, mix, textureLoad, vec3, vec4 } from 'three/tsl';
+import { ownPicture } from '../../render/ownPicture';
 import { ShapedStandardMaterial } from '../../render/shapedMaterials';
 import type { BakedPedestrian, PedestrianShape } from './bakePedestrian';
 import { SEAT, type Move } from './moves';
@@ -92,8 +93,9 @@ export class PedestrianMesh {
     baked.paint.attributes.forEach((name, i) =>
       geometry.setAttribute(name, new InterleavedBufferAttribute(this.own, 3, COLOURS_AT + i * 3)),
     );
-    this.mesh = new Mesh(geometry, material(baked, sharp));
+    this.mesh = new Mesh(geometry, materialFor(baked, sharp));
     this.mesh.name = 'pedestrians';
+    Object.assign(this.mesh.userData, baked.paint.pictures, { poses: baked.poses });
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
@@ -150,11 +152,20 @@ export class PedestrianMesh {
   dispose(): void {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
   }
 }
 
 type Vec4 = Node<'vec4'>;
+
+const materials = new Map<string, ShapedStandardMaterial>();
+
+/** One material for every body that is painted the same way: what is a body's own hangs on its mesh. */
+function materialFor(baked: BakedPedestrian, sharp: boolean): ShapedStandardMaterial {
+  const key = `${baked.paint.kind}, ${sharp ? 'near' : 'far'}`;
+  let m = materials.get(key);
+  if (!m) materials.set(key, (m = material(baked, sharp)));
+  return m;
+}
 
 function material(baked: BakedPedestrian, sharp: boolean): ShapedStandardMaterial {
   const m = new ShapedStandardMaterial({ name: 'pedestrian', roughness: 0.85 });
@@ -163,11 +174,12 @@ function material(baked: BakedPedestrian, sharp: boolean): ShapedStandardMateria
   const weights = attribute<'vec4'>('weights', 'vec4');
   const [pose, was] = [own('aPose'), own('aWas')];
 
+  const poses = ownPicture('poses', baked.poses);
   /** One row of the matrix that carries this vertex along, in one pose. */
   const rowIn = (at: Node<'float'>, row: number): Vec4 => {
     const y = at.add(0.5).toInt();
     const read = (joint: Node<'float'>, weight: Node<'float'>) =>
-      textureLoad(baked.poses, ivec2(joint.add(0.5).toInt().mul(3).add(row), y)).mul(weight);
+      textureLoad(poses, ivec2(joint.add(0.5).toInt().mul(3).add(row), y)).mul(weight);
     // From afar the two heaviest bones are enough: a hundred people are mostly far away.
     if (!sharp) {
       const both = weights.x.add(weights.y);

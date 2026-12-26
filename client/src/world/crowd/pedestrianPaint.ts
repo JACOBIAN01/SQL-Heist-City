@@ -9,12 +9,12 @@ import {
   select,
   smoothstep,
   step,
-  texture,
   uv,
   varying,
   vec3,
   vec4,
 } from 'three/tsl';
+import { ownPicture } from '../../render/ownPicture';
 import type { Figure } from './PedestrianMesh';
 
 const SKINS = [0xf0c8a4, 0xd9a27a, 0xb07a52, 0x8a5a3a, 0x5e3b26];
@@ -34,6 +34,10 @@ export interface PedestrianPaint {
   /** One colour per person under each of these attribute names. */
   readonly attributes: readonly string[];
   colours(figure: Figure): readonly number[];
+  /** Its pictures by name; {@link ownPicture} finds them on the mesh being drawn. */
+  readonly pictures: Readonly<Record<string, Texture>>;
+  /** Everybody of one kind is painted by one shader. */
+  readonly kind: string;
   /** What the shader paints a point with. `region` (float attribute) says what a vertex belongs to. */
   colour(): Node<'vec3'>;
   /** Folds, seams and features, where there are pictures of them: which way a point faces. */
@@ -48,6 +52,8 @@ const pick = (set: readonly number[], seed: number, salt: number) =>
 /** Plain colours by region: 0 skin, 1 shirt, 2 trousers, 3 shoes, 4 hair. */
 export class PaintedBody implements PedestrianPaint {
   readonly attributes = ['aSkin', 'aShirt', 'aTrousers', 'aHair'];
+  readonly kind = 'painted';
+  readonly pictures = {};
 
   colours({ seed, shirt }: Figure): readonly number[] {
     return [pick(SKINS, seed, 7), shirt, pick(TROUSERS, seed, 5), pick(HAIR, seed, 3)];
@@ -77,12 +83,17 @@ export class PaintedBody implements PedestrianPaint {
  */
 export class RealClothes implements PedestrianPaint {
   readonly attributes = ['aTop', 'aLegs'];
+  readonly kind: string;
+  readonly pictures: Readonly<Record<string, Texture>>;
 
   constructor(
     /** Face and clothes on one sheet. */
     private readonly sheet: Texture,
     private readonly folds: Texture | null,
-  ) {}
+  ) {
+    this.kind = folds ? 'clothes with folds' : 'clothes';
+    this.pictures = folds ? { sheet, folds } : { sheet };
+  }
 
   colours({ seed, shirt }: Figure): readonly number[] {
     return [shirt, pick(TROUSERS, seed, 3)];
@@ -96,7 +107,7 @@ export class RealClothes implements PedestrianPaint {
         select(region.greaterThan(0.5).and(region.lessThan(1.5)), vec4(own('aTop'), 1), vec4(0)),
       ),
     );
-    const cloth = texture(this.sheet, uv()).rgb;
+    const cloth = ownPicture('sheet', this.sheet, uv()).rgb;
     // Folds and seams show through as light and dark; bare skin takes no dye. It is reddish, but
     // unlike red cloth it has clearly more green than blue.
     const light = cloth.dot(vec3(0.3, 0.6, 0.1));
@@ -109,18 +120,24 @@ export class RealClothes implements PedestrianPaint {
   }
 
   relief(): Node<'vec3'> | null {
-    return this.folds && (normalMap(texture(this.folds, uv())) as unknown as Node<'vec3'>);
+    return (
+      this.folds && (normalMap(ownPicture('folds', this.folds, uv())) as unknown as Node<'vec3'>)
+    );
   }
 }
 
 /** An officer at the wheel: a face and a uniform, each its own picture, and nothing to dye. */
 export class TwoSheets implements PedestrianPaint {
   readonly attributes = [];
+  readonly kind = 'uniform';
+  readonly pictures: Readonly<Record<string, Texture>>;
 
   constructor(
     private readonly head: Texture,
     private readonly body: Texture,
-  ) {}
+  ) {
+    this.pictures = { head, body };
+  }
 
   colours(): readonly number[] {
     return [];
@@ -129,6 +146,10 @@ export class TwoSheets implements PedestrianPaint {
   colour(): Node<'vec3'> {
     // Both are read everywhere: a texture read inside a branch has no mip level to go by.
     const onHead = varying(select(region.lessThan(0.5), float(1), float(0)));
-    return mix(texture(this.body, uv()).rgb, texture(this.head, uv()).rgb, onHead);
+    return mix(
+      ownPicture('body', this.body, uv()).rgb,
+      ownPicture('head', this.head, uv()).rgb,
+      onHead,
+    );
   }
 }
