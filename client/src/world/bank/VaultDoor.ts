@@ -11,6 +11,7 @@ import {
 } from 'three';
 import type { MapBox } from '@heist/shared';
 import { mergeByMaterial } from '../../render/mergeByMaterial';
+import { stillInstances } from '../../render/stillInstances';
 import type { BankMaterials } from './bankMaterials';
 import { block, inMetres, plateWithHole, turned } from './metalwork';
 import { VAULT_TIMING } from './vaultAnimation';
@@ -141,7 +142,7 @@ function buildFrame(span: number, height: number, radius: number, materials: Ban
     const [x, y] = [Math.cos(a) * (hole + 0.165), cy + Math.sin(a) * (hole + 0.165)];
     heads.push(new Matrix4().makeRotationZ(a).setPosition(x, y, f + 0.058));
   }
-  group.add(instanced(rod(0.026, 0.03, 6), doorSteel, heads));
+  group.add(stillInstances(rod(0.026, 0.03, 6), doorSteel, heads));
   const rivets: Matrix4[] = [];
   const edge = 0.06;
   for (let x = -w / 2 + edge; x <= w / 2; x += (w - 2 * edge) / 12)
@@ -149,7 +150,7 @@ function buildFrame(span: number, height: number, radius: number, materials: Ban
   for (const side of [-1, 1])
     for (let y = 0.1; y < h - 0.12; y += 0.2)
       rivets.push(new Matrix4().makeTranslation(side * (w / 2 - edge), y, f));
-  group.add(instanced(new SphereGeometry(0.016, 10, 6), doorSteel, rivets));
+  group.add(stillInstances(new SphereGeometry(0.016, 10, 6), doorSteel, rivets));
   // A plate to walk over, so that nobody trips on the ring.
   part(group, block(1.3, 0.02, deep + 0.24), darkSteel, 0, 0.055, 0);
   for (const s of [-1, 1]) {
@@ -160,12 +161,6 @@ function buildFrame(span: number, height: number, radius: number, materials: Ban
   const post = inMetres(new CylinderGeometry(0.075, 0.075, 1.5, 24));
   part(group, post, darkSteel, -radius - HINGE.out, cy, -HINGE.back);
   return group;
-}
-
-function instanced(g: BufferGeometry, material: Material, at: readonly Matrix4[]): InstancedMesh {
-  const mesh = new InstancedMesh(g, material, at.length);
-  at.forEach((m, i) => mesh.setMatrixAt(i, m));
-  return mesh;
 }
 
 /** What turns with the door but not on it: the plug, its rim, the glass over the works, two dials. */

@@ -31,6 +31,15 @@ describe('stillInstances', () => {
       expect(boundingSphere?.containsPoint(new Vector3(x, 1, -x))).toBe(true);
   });
 
+  it('gives each its own shade, and leaves the material of unshaded ones alone', () => {
+    const shaded = stillInstances(box, wood, [at(1), at(2)], [0.5, 0.75]);
+    const colour = shaded.geometry.getAttribute('color');
+    expect([colour.getX(0), colour.getY(1), colour.getZ(1)]).toEqual([0.5, 0.75, 0.75]);
+    expect(shaded.material.vertexColors).toBe(true);
+    expect(stillInstances(box, wood, [at(1)]).material.vertexColors).toBe(false);
+    expect(stillInstances(box, wood, [at(3)], [1]).material).toBe(shaded.material);
+  });
+
   it('shares one material, and so one shader, between all meshes of the same stuff', () => {
     const [chairs, tables] = [
       stillInstances(box, wood, [at(1)]),

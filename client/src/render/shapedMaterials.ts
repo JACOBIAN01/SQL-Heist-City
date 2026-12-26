@@ -33,7 +33,7 @@ export class ShapedStandardMaterial extends MeshStandardNodeMaterial implements 
   shapeBeforeNode: Node<'vec3'> | null = null;
 
   /** A copy of a plain material (from a model file), ready to be given nodes. */
-  static from(plain: MeshStandardMaterial): ShapedStandardMaterial {
+  static from(plain: MeshStandardMaterial | MeshStandardNodeMaterial): ShapedStandardMaterial {
     const m = new ShapedStandardMaterial();
     m.copy(plain as unknown as MeshStandardNodeMaterial);
     m.alphaTest = plain.alphaTest; // an accessor, which copy() leaves out

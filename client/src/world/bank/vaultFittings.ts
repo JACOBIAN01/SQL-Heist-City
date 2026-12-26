@@ -1,17 +1,17 @@
 import {
   BufferGeometry,
-  Color,
   CylinderGeometry,
   Float32BufferAttribute,
   Group,
-  InstancedMesh,
   Matrix4,
   Quaternion,
   Vector3,
-  type Material,
+  type Mesh,
 } from 'three';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FITTING_HEIGHT, SeededRng, wallRunRect, type Point2, type WallRun } from '@heist/shared';
+import { stillInstances } from '../../render/stillInstances';
 import type { BankMaterials } from './bankMaterials';
 import { block, inMetres } from './metalwork';
 
@@ -52,7 +52,7 @@ class Many {
   constructor(
     private readonly name: string,
     private readonly geometry: BufferGeometry,
-    private readonly material: Material,
+    private readonly material: MeshStandardNodeMaterial,
   ) {}
 
   add(m: Matrix4, shade = 1): void {
@@ -60,15 +60,10 @@ class Many {
     this.shade.push(shade);
   }
 
-  mesh(): InstancedMesh | undefined {
+  mesh(): Mesh | undefined {
     if (!this.at.length) return undefined;
-    const mesh = new InstancedMesh(this.geometry, this.material, this.at.length);
+    const mesh = stillInstances(this.geometry, this.material, this.at, this.shade);
     mesh.name = this.name;
-    const colour = new Color();
-    this.at.forEach((m, i) => {
-      mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, colour.setScalar(this.shade[i] ?? 1));
-    });
     return mesh;
   }
 }

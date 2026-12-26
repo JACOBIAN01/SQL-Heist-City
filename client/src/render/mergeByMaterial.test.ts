@@ -3,12 +3,15 @@ import {
   BoxGeometry,
   Group,
   InstancedMesh,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   PlaneGeometry,
   SphereGeometry,
 } from 'three';
 import { mergeByMaterial } from './mergeByMaterial';
+import { stillInstances } from './stillInstances';
 
 const tris = (m: Mesh) => (m.geometry.index?.count ?? 0) / 3;
 
@@ -52,6 +55,17 @@ describe('mergeByMaterial', () => {
     const out = mergeByMaterial(root);
     expect(out.children).toHaveLength(4);
     expect(out.children.map((c) => c.renderOrder).sort()).toEqual([0, 0, 0, 5]);
+  });
+
+  it('keeps all of the rivets that stand still (stillInstances), and where they are', () => {
+    const root = new Group();
+    const places = [1, 2, 3].map((x) => new Matrix4().makeTranslation(x, 0, 0));
+    const rivets = stillInstances(new BoxGeometry(), new MeshStandardMaterial(), places);
+    root.position.y = 4;
+    root.add(rivets);
+    const [out] = mergeByMaterial(root).children as Mesh[];
+    expect(out?.geometry).toBe(rivets.geometry);
+    expect(out?.position.y).toBe(4);
   });
 
   it('leaves the source tree as it was', () => {

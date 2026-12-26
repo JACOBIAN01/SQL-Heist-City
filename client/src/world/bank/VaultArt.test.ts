@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Box3, Vector3, type InstancedMesh, type Mesh } from 'three';
+import { Box3, InstancedBufferGeometry, Matrix4, Vector3, type Mesh } from 'three';
 import {
   FITTING_HEIGHT,
   HEIST_MAP,
@@ -15,6 +15,23 @@ import { cashShelves, depositWalls } from './vaultFittings';
 import { VAULT_TIMING } from './vaultAnimation';
 
 const materials = createBankMaterials();
+
+/** One mesh drawn in many places (stillInstances). */
+const isMany = (o: object): o is Mesh<InstancedBufferGeometry> =>
+  (o as Mesh).geometry instanceof InstancedBufferGeometry;
+
+/** The box round all the places a mesh is drawn in. */
+function reach({ geometry }: Mesh): Box3 {
+  geometry.computeBoundingBox();
+  const all = new Box3();
+  const rows = ['placeX', 'placeY', 'placeZ'].map((name) => geometry.getAttribute(name));
+  for (let i = 0; i < (geometry as InstancedBufferGeometry).instanceCount; i++) {
+    const at = rows.flatMap((r) => [r?.getX(i), r?.getY(i), r?.getZ(i), r?.getW(i)] as number[]);
+    const place = new Matrix4().fromArray([...at, 0, 0, 0, 1]).transpose();
+    all.union((geometry.boundingBox as Box3).clone().applyMatrix4(place));
+  }
+  return all;
+}
 
 describe('buildVaultDoor', () => {
   // A door in a wall along z (thin in x) with the console to its west.
@@ -57,13 +74,28 @@ describe('buildVaultDoor', () => {
 });
 
 describe('VaultArt', () => {
+  it('draws the vault goods as the bank surfaces they are made of, by one shader each', () => {
+    const at = { x: 10, z: 20 };
+    const run: WallRun = { x: 2, z: -3, width: 4, facing: '-x' };
+    const [here, there] = [6, 12].map((floor) => depositWalls([run], at, floor, materials));
+    const lock = (g: typeof here) =>
+      g?.children.find((c) => c.name === 'box-locks') as Mesh<
+        InstancedBufferGeometry,
+        typeof materials.brass
+      >;
+    expect(lock(here).material.colorNode).toBe(materials.brass.colorNode);
+    expect(lock(here).material.normalNode).toBe(materials.brass.normalNode);
+    expect(lock(there).material).toBe(lock(here).material);
+  });
+
   it('stocks the vault: deposit boxes with two locks each, bundled notes and gold', () => {
     const art = new VaultArt(HEIST_MAP, materials);
     art.onVaults([{ id: HEIST_MAP.vaults?.[0]?.id ?? '', tier: 1, locks: 3, opened: 0 }], 0);
     const count = (name: string) => {
       let n = 0;
       art.root.traverse((o) => {
-        if (o.name.startsWith(name)) n += (o as InstancedMesh).count;
+        if (o.name.startsWith(name))
+          n += ((o as Mesh).geometry as InstancedBufferGeometry).instanceCount;
       });
       return n;
     };
@@ -80,11 +112,10 @@ describe('VaultArt', () => {
       depositWalls([run], { x: 10, z: 20 }, 6, materials),
       cashShelves([run], { x: 10, z: 20 }, 6, materials),
     ])
-      for (const mesh of g.children as InstancedMesh[]) {
+      for (const mesh of g.children as Mesh[]) {
         // A box left open sticks out into the room.
         if (mesh.name.startsWith('box-')) continue;
-        mesh.computeBoundingBox();
-        const b = mesh.boundingBox as Box3;
+        const b = reach(mesh);
         expect(b.min.x).toBeGreaterThan(r.minX - 0.02);
         expect(b.max.x).toBeLessThan(r.maxX + 0.02);
         expect(b.min.z).toBeGreaterThan(r.minZ - 0.02);
@@ -98,16 +129,16 @@ describe('VaultArt', () => {
     const door = new VaultArt(HEIST_MAP, materials).root.getObjectByName('vault-door');
     if (!door) throw new Error('no door');
     door.updateMatrixWorld(true);
-    const frame = door.children.filter(
-      (c) => (c as Mesh).isMesh && !(c as Mesh & { isInstancedMesh?: boolean }).isInstancedMesh,
-    );
+    const frame = door.children.filter((c) => (c as Mesh).isMesh && !isMany(c));
     // The sleeve runs 0.5 m through the wall: the merged frame reaches a quarter metre either side.
     const depth = new Box3();
     for (const c of frame) depth.union(new Box3().setFromObject(c));
     expect(depth.max.z - depth.min.z).toBeGreaterThan(0.45);
-    expect(door.children.some((c) => (c as { isInstancedMesh?: boolean }).isInstancedMesh)).toBe(
-      true,
-    );
+    // 24 bolt heads round the ring, and the rivets round the plate.
+    const many = door.children.filter(isMany).map((c) => c.geometry.instanceCount);
+    expect(many).toHaveLength(2);
+    expect(many[0]).toBe(24);
+    expect(many[1]).toBeGreaterThan(20);
   });
 
   it('opens the door over time once the last lock falls, turning on its hinge', () => {

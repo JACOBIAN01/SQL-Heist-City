@@ -1,4 +1,5 @@
 import {
+  InstancedBufferAttribute,
   InstancedBufferGeometry,
   InstancedInterleavedBuffer,
   InterleavedBufferAttribute,
@@ -9,7 +10,7 @@ import {
   type Matrix4,
   type MeshStandardMaterial,
 } from 'three';
-import type { Node } from 'three/webgpu';
+import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
 import { attribute, vec3, vec4 } from 'three/tsl';
 import { ShapedStandardMaterial } from './shapedMaterials';
 
@@ -29,14 +30,20 @@ const POSITION = by(vec4(attribute<'vec3'>('position', 'vec3'), 1));
 const NORMAL = by(vec4(attribute<'vec3'>('normal', 'vec3'), 0)).normalize();
 
 const placedMaterials = new WeakMap<Material, ShapedStandardMaterial>();
+const shadedMaterials = new WeakMap<Material, ShapedStandardMaterial>();
 
-function placed(plain: MeshStandardMaterial): ShapedStandardMaterial {
-  let m = placedMaterials.get(plain);
+function placed(
+  plain: MeshStandardMaterial | MeshStandardNodeMaterial,
+  shaded: boolean,
+): ShapedStandardMaterial {
+  const made = shaded ? shadedMaterials : placedMaterials;
+  let m = made.get(plain);
   if (!m) {
     m = ShapedStandardMaterial.from(plain);
     m.shapePositionNode = POSITION;
     m.shapeNormalNode = NORMAL;
-    placedMaterials.set(plain, m);
+    if (shaded) m.vertexColors = true;
+    made.set(plain, m);
   }
   return m;
 }
@@ -48,8 +55,10 @@ function placed(plain: MeshStandardMaterial): ShapedStandardMaterial {
  */
 export function stillInstances(
   shape: BufferGeometry,
-  material: MeshStandardMaterial,
+  material: MeshStandardMaterial | MeshStandardNodeMaterial,
   places: readonly Matrix4[],
+  /** How light or dark each of them is (1: as the material says). */
+  shades?: readonly number[],
 ): Mesh<InstancedBufferGeometry, ShapedStandardMaterial> {
   const geometry = new InstancedBufferGeometry();
   for (const [name, a] of Object.entries(shape.attributes)) geometry.setAttribute(name, a);
@@ -69,6 +78,10 @@ export function stillInstances(
   ROWS.forEach((name, i) =>
     geometry.setAttribute(name, new InterleavedBufferAttribute(buffer, 4, i * 4)),
   );
+  if (shades) {
+    const grey = new Float32Array(shades.flatMap((s) => [s, s, s]));
+    geometry.setAttribute('color', new InstancedBufferAttribute(grey, 3));
+  }
   geometry.boundingSphere = all;
-  return new Mesh(geometry, placed(material));
+  return new Mesh(geometry, placed(material, shades !== undefined));
 }

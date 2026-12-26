@@ -1,5 +1,6 @@
 import {
   Group,
+  InstancedBufferGeometry,
   InstancedMesh,
   Mesh,
   type BufferGeometry,
@@ -23,7 +24,8 @@ export function mergeByMaterial(root: Object3D, name = root.name): Group {
   const leftovers: Mesh[] = [];
   root.traverse((o) => {
     if (!(o instanceof Mesh)) return;
-    if (o instanceof InstancedMesh || Array.isArray(o.material)) {
+    const many = o instanceof InstancedMesh || o.geometry instanceof InstancedBufferGeometry;
+    if (many || Array.isArray(o.material)) {
       leftovers.push(o);
       return;
     }
