@@ -1,6 +1,6 @@
-import { DirectionalLight, Vector3 } from 'three';
+import { DirectionalLight, MeshStandardMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { SHADOW_ONLY_LAYER, SunShadows, type ShadowRange } from './SunShadows';
+import { SHADOW_ONLY_LAYER, SunShadows, keepVersion, type ShadowRange } from './SunShadows';
 
 const RANGES: readonly ShadowRange[] = [
   { radius: 10, every: 1 },
@@ -80,5 +80,28 @@ describe('SunShadows', () => {
     const [near, far] = made().shadows.ranges;
     expect(near?.shadow.camera.layers.mask).toBe(1 | (1 << SHADOW_ONLY_LAYER));
     expect(far?.shadow.camera.layers.mask).toBe(1 << SHADOW_ONLY_LAYER);
+  });
+});
+
+describe('keepVersion', () => {
+  it('takes the cut-outs of one thing after another without counting as changed', () => {
+    const [plain, kept] = [new MeshStandardMaterial(), new MeshStandardMaterial()];
+    keepVersion(kept);
+    for (const m of [plain, kept]) for (const cut of [0.5, 0, 0.5]) m.alphaTest = cut;
+    expect(plain.version).toBe(3); // what three.js does by itself
+    expect(kept.version).toBe(0);
+    expect(kept.alphaTest).toBe(0.5);
+  });
+
+  it('is done for every range', () => {
+    const { shadows } = made();
+    const nodes = (shadows as unknown as { nodes: { getShadowMaterial(): MeshStandardMaterial }[] })
+      .nodes;
+    for (const n of nodes) {
+      const m = n.getShadowMaterial();
+      const { version } = m;
+      m.alphaTest = 0.5;
+      expect(m.version).toBe(version);
+    }
   });
 });

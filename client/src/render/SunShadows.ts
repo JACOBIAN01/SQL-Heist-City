@@ -4,6 +4,7 @@ import {
   Vector3,
   type DirectionalLight,
   type DirectionalLightShadow,
+  type Material,
 } from 'three';
 import { ShadowBaseNode, type Node, type NodeBuilder } from 'three/webgpu';
 import { indoors } from './rooms';
@@ -78,6 +79,17 @@ class RangeLight extends Object3D {
 }
 
 /**
+ * Lets the material of a shadow map keep its version. Why: three.js lends it the `alphaTest` of each
+ * thing it draws, and going from leaves to a wall counts as a change of the material. Everything
+ * that throws a shadow is then checked for a new shader, 1.5 ms a frame in a crowd. Nothing here
+ * takes up or drops its cut-outs once it is drawn, so there is never one to find.
+ */
+export function keepVersion(material: Material): void {
+  const { alphaTest: value } = material;
+  Object.defineProperty(material, 'alphaTest', { value, writable: true, enumerable: true });
+}
+
+/**
  * The sun's shadows in ranges around you, each with a shadow map of its own (54.2).
  * Pattern: Composite — Why: to the light it is one shadow; that it is several maps, and that the
  * far one is drawn only now and then, stays in here.
@@ -100,6 +112,8 @@ export class SunShadows extends ShadowBaseNode {
     this.nodes = this.ranges.map(
       (l) => shadow(l as unknown as DirectionalLight, l.shadow) as unknown as Node<'float'>,
     );
+    for (const n of this.nodes)
+      keepVersion((n as unknown as { getShadowMaterial(): Material }).getShadowMaterial());
     this.drawnAt = ranges.map(() => new Vector3(Infinity, 0, 0));
     this.drawnFrom = ranges.map(() => new Vector3());
     for (const l of this.ranges) sun.add(l, l.target);
