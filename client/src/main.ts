@@ -181,6 +181,7 @@ import {
 import { addLighting } from './render/lighting';
 import { GridLighting, LightGrid } from './render/LightGrid';
 import { lightRoomNear, ringAlarm } from './render/rooms';
+import { standStill } from './render/standStill';
 import { WarmUp } from './render/WarmUp';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { recoverFromChipLoss } from './render/chipLost';
@@ -275,6 +276,8 @@ recoverFromChipLoss(renderer, () => {
 document.body.appendChild(renderer.domElement);
 
 const scene = new Scene();
+// The scene is drawn several times a frame, shadows included, but things move only once.
+scene.matrixAutoUpdate = scene.matrixWorldAutoUpdate = false;
 const lighting = addLighting(scene);
 /** Re-light the scene when the hour has moved this much (~10 s of a 30-minute day). */
 const SKY_STEP_HOURS = 0.005;
@@ -293,20 +296,20 @@ scene.add(mapObject);
 // Interiors are drawn only near a bank, and only the storeys that can be seen (BankLod).
 const bankLod = new BankLod(MAP.banks ?? [], BANK_LAYOUTS);
 if (bankMaterials) {
-  const shells = buildBankShells(MAP, bankMaterials);
+  const shells = standStill(buildBankShells(MAP, bankMaterials));
   scene.add(shells);
   bankLod.add(shells);
-  const fixtures = buildBankFixtures(MAP, bankMaterials);
+  const fixtures = standStill(buildBankFixtures(MAP, bankMaterials));
   scene.add(fixtures);
   bankLod.add(fixtures);
 }
 if (bankMaterials) {
-  const decor = buildBankDecor(MAP, bankMaterials);
+  const decor = standStill(buildBankDecor(MAP, bankMaterials));
   scene.add(decor);
   bankLod.add(decor);
 }
 const facades = bankMaterials ? buildBankFacades(MAP, bankMaterials) : undefined;
-if (facades) scene.add(facades.root);
+if (facades) scene.add(standStill(facades.root));
 // Round vault doors that turn, unbolt and swing open as locks are cracked; keypads and alarms.
 const vaultArt = bankMaterials ? new VaultArt(MAP, bankMaterials) : undefined;
 if (vaultArt) {
@@ -435,11 +438,11 @@ if (bankMaterials) later.add('bank pictures', () => bankPictures.load());
 if (bankMaterials)
   // Until it stands there, solid furniture shows as plain boxes.
   later.add('bank furniture', async () => {
-    const built = buildBankFurniture(bankMaterials, MAP);
+    const built = standStill(buildBankFurniture(bankMaterials, MAP));
     scene.add(built);
     bankLod.add(built);
     hideFurnitureBoxes(mapObject);
-    const scanned = buildBankFurnishings(await loadFurnishings(), MAP);
+    const scanned = standStill(buildBankFurnishings(await loadFurnishings(), MAP));
     scene.add(scanned);
     bankLod.add(scanned);
   });
@@ -1581,6 +1584,7 @@ if (params.has('perf') || spot)
         () => {
           renderer.info.reset();
           nextFrame(renderer);
+          scene.updateMatrixWorld();
           postFx.render();
         },
         () => graphicsDone(renderer),
@@ -1589,6 +1593,11 @@ if (params.has('perf') || spot)
     },
     __budget: () => sceneBudget(scene, camera),
     __renderer: renderer,
+    __scene: scene,
+    __camera: camera,
+    __postFx: postFx,
+    __lighting: lighting,
+    __clouds: clouds,
     __game: { player, input, vehicles, myCar, street, impacts, client, streetLife, police },
   });
 
@@ -1958,6 +1967,7 @@ renderer.setAnimationLoop((now) => {
       frameMs / 1000,
       covered,
     );
+    scene.updateMatrixWorld();
     postFx.render();
     photo.afterFrame();
     if (covered) {
