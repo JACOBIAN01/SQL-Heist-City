@@ -32,6 +32,21 @@ describe('SunShadows', () => {
     }
   });
 
+  it('draws one of the two near ranges a frame, in turns', () => {
+    const shadows = new SunShadows(new DirectionalLight());
+    const at = new Vector3(1, 0, 1);
+    shadows.follow(at, down);
+    const drawn = Array.from({ length: 10 }, () => {
+      for (const r of shadows.ranges) r.shadow.needsUpdate = false;
+      shadows.follow(at, down);
+      return shadows.ranges.slice(0, 2).map((r) => r.shadow.needsUpdate);
+    });
+    for (const [i, [feet, street]] of drawn.entries()) {
+      expect(feet).not.toBe(street);
+      expect(feet).not.toBe(drawn[i + 1]?.[0]);
+    }
+  });
+
   it('draws the near range every frame and the far one now and then', () => {
     const { frame } = made();
     const at = new Vector3(1, 0, 1);

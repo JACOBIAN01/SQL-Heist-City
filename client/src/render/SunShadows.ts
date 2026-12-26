@@ -22,9 +22,12 @@ export interface ShadowRange {
   readonly blocksOnly?: boolean;
 }
 
-/** Crisp at your feet, good across the street, there at all down to the end of it. */
+/**
+ * Crisp at your feet, good across the street, there at all down to the end of it. The first two take
+ * turns: a shadow that lags by one frame is not seen, and drawing both at once is.
+ */
 export const SHADOW_RANGES: readonly ShadowRange[] = [
-  { radius: 14, every: 1 },
+  { radius: 14, every: 2 },
   { radius: 60, every: 2 },
   { radius: 320, every: 12, blocksOnly: true },
 ];

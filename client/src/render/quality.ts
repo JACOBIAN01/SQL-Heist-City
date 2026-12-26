@@ -43,10 +43,14 @@ export function pixelPlan(sharpness: number, devicePixelRatio: number): PixelPla
   return { output, scale: Math.min(1, sharpness / output) };
 }
 
-/** Frames this long on average are too slow: under 42 a second, sharpness gives way to speed. */
-const BUDGET_MS = 24;
+/**
+ * Frames this long on average are too slow: under 53 a second, sharpness gives way to speed.
+ * Why so strict: a screen shows a frame that comes late for twice as long as the others, and a
+ * game that does this now and then feels worse than one with a few dots less.
+ */
+const BUDGET_MS = 19;
 /** Only this quick is there room to try a sharper picture (60 fps is 16.7 ms, with a little slack). */
-const ROOM_MS = 18;
+const ROOM_MS = 17.5;
 /** How long a stretch to average over (ms). Single spikes, a street being built, do not count. */
 const WINDOW_MS = 3000;
 /** Frames this long are far too slow: two steps at once, after half the time. */

@@ -26,7 +26,7 @@ describe('SharpnessControl', () => {
   it('starts sharp and stays so at any good speed and through single spikes', () => {
     const c = new SharpnessControl();
     expect(c.sharpness).toBe(FIRST_SHARPNESS);
-    for (let i = 0; i < 3000; i++) expect(c.push(i % 100 === 0 ? 80 : 22)).toBe(false);
+    for (let i = 0; i < 3000; i++) expect(c.push(i % 100 === 0 ? 80 : 18)).toBe(false);
     expect(c.sharpness).toBe(FIRST_SHARPNESS);
   });
 
@@ -74,7 +74,7 @@ describe('SharpnessControl', () => {
     expect(at(c)).toBe(2);
     run(c, 16.6, 6);
     expect(at(c)).toBe(2);
-    run(c, 21, 30); // good enough to stay, no room for more
+    run(c, 18.2, 30); // good enough to stay, no room for more
     expect(at(c)).toBe(2);
     run(c, 16.6, 10);
     expect(at(c)).toBe(1);
