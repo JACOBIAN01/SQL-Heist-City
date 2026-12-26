@@ -23,7 +23,7 @@ The project went from an empty repository to the state below in 14 days (2–15 
 | Area | Status | What exists |
 |---|---|---|
 | **Multiplayer game** | ✅ Built | Third-person 3D city made from a seed, with 5 multi-floor banks, cars, 5 guns, day/night, bounties, round awards and a tutorial. Server-authoritative netcode with prediction and lag compensation. |
-| **Question engine** | ✅ Built | 268 questions in 10 task kinds. Every question is a template seeded per player, so two students never get the same tables and copied answers don't work. Answers are graded in a locked-down in-memory SQLite sandbox. |
+| **Question engine** | ✅ Built | 323 questions in 10 task kinds. Every question is a template seeded per player, so two students never get the same tables and copied answers don't work. Answers are graded in a locked-down in-memory SQLite sandbox. |
 | **Learning analytics** | ✅ Built | Every item is tagged with RCSBE and Bloom. Scores pool marks across items, with rules for hints, abandoned questions and deaths. Live radars for students and teachers, a remediation signal and per-question item analysis. |
 | **Teaching loop** | ✅ Built | Hint ladder, plain-language explanations of SQL errors, 57 concept cards, a post-round review, difficulty that follows each student's mastery, spaced repetition, a solo practice mode and pre/post tests. |
 | **Classroom mode** | ✅ Built | Google sign-in, join by class code, one isolated match per class, a question set chosen per class, live teacher controls and stored results. |
