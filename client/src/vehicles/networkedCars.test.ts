@@ -99,6 +99,31 @@ describe('RemoteVehicles', () => {
     expect(model?.object.position.z).toBeCloseTo(-0.5); // left to the prediction
   });
 
+  it('draws a car that is sent less often smoothly: every frame moves it on', () => {
+    const v = new RemoteVehicles(new Scene(), DEFAULT_VEHICLE_SETTINGS);
+    v.setAssets(cars);
+    const seen: number[] = [];
+    // 8 m/s, heard of every 250 ms, drawn every 25.
+    for (let t = 0; t <= 4000; t += 25) {
+      if (t % 250 === 0) v.onSnapshot(t, [wire({ z: (-8 * t) / 1000, speed: 8 })], []);
+      v.update(t, 100, { x: 0, z: 0 });
+      if (t > 2000) seen.push(v.modelOf(1)?.object.position.z ?? 0);
+    }
+    const steps = seen.slice(1).map((z, i) => (seen[i] ?? 0) - z);
+    for (const step of steps) expect(step).toBeCloseTo(0.2, 1);
+  });
+
+  it('does not glide through the time a car stood still', () => {
+    const v = new RemoteVehicles(new Scene(), DEFAULT_VEHICLE_SETTINGS);
+    v.setAssets(cars);
+    v.onSnapshot(0, [wire()], []);
+    v.onSnapshot(10_000, [wire({ z: -1, speed: 10 })], []);
+    v.update(10_000, 100, { x: 0, z: 0 });
+    expect(v.modelOf(1)?.object.position.z).toBeCloseTo(0);
+    v.update(10_075, 100, { x: 0, z: 0 });
+    expect(v.modelOf(1)?.object.position.z).toBeCloseTo(-0.5);
+  });
+
   it('knows who drives and which empty car is in reach', () => {
     const v = new RemoteVehicles(new Scene(), DEFAULT_VEHICLE_SETTINGS);
     v.onSnapshot(0, [wire({ id: 1, driver: 7 }), wire({ id: 2, x: 10 })], []);

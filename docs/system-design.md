@@ -28,7 +28,7 @@ The important system-design ideas this project relies on: what each is, where we
 - **Why:** "I shot him on my screen" should usually count; capped to limit abuse ("shooting around corners").
 
 ## 6. Area of Interest (AOI) & interest management
-- **What:** each client only receives entities near them, via a **spatial hash grid** (64 m cells). Tiered rates: near 20 Hz, mid 10 Hz, far 5 Hz; hard cap ~30–40 entities per snapshot.
+- **What:** each client only receives entities near them, via a **spatial hash grid** (64 m cells). Tiered rates: near 20 Hz, mid 10 Hz, far 5 Hz; hard cap ~30–40 entities per snapshot. Traffic nobody drives gets sparser rates still, and the client draws each car a little further in the past the less often it hears of it.
 - **Why:** sending all 100–200 players to everyone is O(N²) bandwidth and CPU. AOI makes it roughly O(N·k). This is the key to scaling player count.
 
 ## 7. State synchronisation: snapshots + delta compression

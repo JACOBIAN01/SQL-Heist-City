@@ -68,6 +68,7 @@ import type { ChallengeGateway } from '../heist/ChallengeGateway';
 import type { IssueOptions } from '../challenges/ChallengeService';
 import { HeistController } from '../heist/HeistController';
 import type { Garage, MatchApi } from '../heist/MatchApi';
+import { CarInterest } from './CarInterest';
 import { InterestManager } from './InterestManager';
 import { LagCompensator, type BodyPose } from './LagCompensator';
 import { Player, type PlayerConnection } from './Player';
@@ -183,6 +184,7 @@ export class Match implements MatchApi {
   private readonly respawnMap: GameMap;
   private readonly lagComp: LagCompensator;
   private readonly interest: InterestManager;
+  private readonly carInterest: CarInterest;
   // Scratch space reused by every snapshot: nothing here is allocated per tick.
   private readonly scratchIds: number[] = [];
   private readonly scratchRemoved: number[] = [];
@@ -213,6 +215,7 @@ export class Match implements MatchApi {
     this.movement = deps.movement ?? DEFAULT_MOVEMENT_SETTINGS;
     this.combat = deps.combat ?? DEFAULT_COMBAT_SETTINGS;
     this.interest = new InterestManager(deps.settings.interest);
+    this.carInterest = new CarInterest(deps.settings.interest);
     this.seedNumber = hashString(deps.seed ?? 'match');
     this.snapshotMessage = {
       t: 'snapshot',
@@ -1215,22 +1218,26 @@ export class Match implements MatchApi {
     }
   }
 
-  /** Cars within this client's far range (and their own, always), plus the ones that left it. */
+  /**
+   * Cars within this client's range whose turn it is (their own, and ones new to them, always),
+   * plus the ones that left it.
+   */
   private selectVehicles(
     player: Player,
     counts: { vehicles?: number; vehiclesRemoved?: number },
   ): void {
-    const range = this.deps.settings.interest.farRange;
     const out = this.vehicleScratch;
     const inRange = this.inRange;
     inRange.clear();
     let n = 0;
     for (const car of this.vehicles.all()) {
-      const near =
-        car.id === player.vehicleId ||
-        Math.hypot(car.state.x - player.body.x, car.state.z - player.body.z) <= range;
-      if (!near) continue;
+      const own = car.id === player.vehicleId;
+      const distance = Math.hypot(car.state.x - player.body.x, car.state.z - player.body.z);
+      const every = own ? 1 : this.carInterest.every(car, distance);
+      if (every === undefined) continue;
       inRange.add(car.id);
+      if (player.knownVehicles.has(car.id) && !this.carInterest.due(car, every, this.tick))
+        continue;
       // Reused across clients and ticks: the encoder copies what it compares.
       out[n] = car.wireInto(out[n] ?? ({} as VehicleWire));
       n++;

@@ -84,6 +84,41 @@ describe('Match: cars in snapshots', () => {
   });
 });
 
+describe('Match: how often cars are sent', () => {
+  /** How many of the next 20 snapshots carry the car, which moves all the time. */
+  const heard = (distance: number, driverInIt: boolean) => {
+    const { match, join } = setup();
+    const { player, connection } = join('Ana');
+    const car = match.vehicles.get(1);
+    if (!car) throw new Error('no car');
+    match.teleport(player, distance, 0, 0);
+    if (driverInIt) car.driver = 99;
+    match.step(); // new to her: sent whatever its turn
+    expect(
+      connection
+        .of('snapshot')
+        .at(-1)
+        ?.vehicles.map((v) => v.id),
+    ).toEqual([1]);
+    for (let i = 0; i < 20; i++) {
+      car.state.steer = (i + 1) * 0.01;
+      match.step();
+    }
+    return connection
+      .of('snapshot')
+      .slice(-20)
+      .filter((s) => s.vehicles.length > 0).length;
+  };
+
+  it('far traffic seldom, a car somebody drives as often as people', () => {
+    expect(heard(20, false)).toBe(20);
+    expect(heard(150, false)).toBeLessThanOrEqual(4);
+    expect(heard(150, false)).toBeGreaterThan(0);
+    expect(heard(50, true)).toBe(20);
+    expect(heard(150, true)).toBe(5);
+  });
+});
+
 describe('Match: cars are solid', () => {
   it('stops a player walking into a parked car', () => {
     const { join, input } = setup();

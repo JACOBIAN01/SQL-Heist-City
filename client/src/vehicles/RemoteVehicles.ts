@@ -31,6 +31,13 @@ export function modelFor(kind: VehicleKind, variant: number): string {
 /** Cars further than this from the camera are not drawn (the fog has mostly hidden them). */
 const DRAW_DISTANCE = 220;
 const MAX_SAMPLES = 8;
+/**
+ * Cars far away are sent less often (every 250 ms at the slowest). A gap longer than this (ms) is a
+ * car that stood still: it says nothing about how often it is sent.
+ */
+const SILENCE_MS = 500;
+/** It stood where it was until this long (ms) before it was heard of again. */
+const HOLD_BEFORE_MS = 50;
 /** The motorbike's handlebar: how high, how far ahead of the middle, and from there to its ends (m). */
 const HANDLEBAR = { y: 1.1, z: -0.4, half: 0.4 } as const;
 /** Where a rider's feet would be (m above the road) when they sit on a motorbike. */
@@ -74,6 +81,8 @@ interface Sample {
 interface Tracked {
   latest: VehicleWire;
   readonly samples: Sample[];
+  /** Smoothed gap between updates (ms), 0 until there were two. */
+  interval: number;
   model: CarModel | undefined;
   /** As last drawn (the samples blended, or your prediction). */
   drawn: VehicleWire;
@@ -129,6 +138,7 @@ export class RemoteVehicles {
         tracked = {
           latest: car,
           samples: [],
+          interval: 0,
           model: undefined,
           drawn: car,
           brakes: new BrakeLights(),
@@ -140,8 +150,7 @@ export class RemoteVehicles {
       }
       tracked.latest = car;
       this.solid.set(car.id, { state: car, spec: this.settings.kinds[car.kind] });
-      tracked.samples.push({ t: serverTimeMs, car });
-      if (tracked.samples.length > MAX_SAMPLES) tracked.samples.shift();
+      record(tracked, serverTimeMs, car);
     }
     for (const id of removed) {
       const tracked = this.cars.get(id);
@@ -266,14 +275,17 @@ export class RemoteVehicles {
     return best;
   }
 
-  /** Draws every car `delayMs` in the past, blended between the two samples around that time. */
+  /**
+   * Draws every car `delayMs` in the past, blended between the two samples around that time; one
+   * the server sends less often 1.5 of its gaps in the past, so there are two to blend between.
+   */
   update(serverTimeMs: number, delayMs: number, viewer: { x: number; z: number }): void {
-    const at = serverTimeMs - delayMs;
     for (const [id, tracked] of this.cars) {
       const model = tracked.model;
       if (!model) continue;
       model.setPaint(tracked.latest.driver ? this.paintOf?.(tracked.latest.driver) : undefined);
       if (id === this.ownId) continue; // drawn by prediction
+      const at = serverTimeMs - Math.max(delayMs, tracked.interval * 1.5);
       const pose = sample(tracked.samples, at) ?? tracked.latest;
       model.object.visible = Math.hypot(pose.x - viewer.x, pose.z - viewer.z) < DRAW_DISTANCE;
       const moved =
@@ -328,6 +340,19 @@ export class RemoteVehicles {
     tracked.model.pose(tracked.latest, 0, false);
     this.scene.add(tracked.model.object);
   }
+}
+
+/** Keeps a new state of a car, and how often they come. */
+function record(tracked: Tracked, t: number, car: VehicleWire): void {
+  const { samples } = tracked;
+  const last = samples[samples.length - 1];
+  if (last) {
+    const gap = t - last.t;
+    if (gap > SILENCE_MS) samples.push({ t: t - HOLD_BEFORE_MS, car: last.car });
+    else tracked.interval += (gap - tracked.interval) * (tracked.interval === 0 ? 1 : 0.3);
+  }
+  samples.push({ t, car });
+  while (samples.length > MAX_SAMPLES) samples.shift();
 }
 
 /** The car's state at time `t`, blended between the samples either side (or the nearest end). */

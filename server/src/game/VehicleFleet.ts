@@ -69,6 +69,11 @@ export class Vehicle {
     return this.state.speed !== 0 || this.state.slide !== 0 || this.state.vy !== 0;
   }
 
+  /** Somebody sits in it, at the wheel or beside it. */
+  get occupied(): boolean {
+    return this.driver !== 0 || this.passengers.some((id) => id !== 0);
+  }
+
   get wrecked(): boolean {
     return this.wreckUntil !== 0;
   }

@@ -13,6 +13,15 @@ export const interestSettingsSchema = z.object({
   farEvery: z.number().int().min(1).default(4),
   /** Hard cap on other players per snapshot; the nearest win. */
   maxEntities: z.number().int().min(1).default(30),
+  /**
+   * The city's own traffic with nobody in it: every tick this close (m), every `trafficMidEvery`
+   * ticks up to `trafficMidRange`, every `trafficFarEvery` beyond. Cars with people in them follow
+   * the ranges for players above, because people aim at them.
+   */
+  trafficNearRange: z.number().positive().default(40),
+  trafficMidRange: z.number().positive().default(90),
+  trafficMidEvery: z.number().int().min(1).default(3),
+  trafficFarEvery: z.number().int().min(1).default(5),
 });
 
 export type InterestSettings = z.infer<typeof interestSettingsSchema>;
