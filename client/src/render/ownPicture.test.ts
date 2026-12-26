@@ -1,5 +1,6 @@
 import { Object3D, Texture } from 'three';
 import { NodeUpdateType, type NodeFrame } from 'three/webgpu';
+import { ivec2 } from 'three/tsl';
 import { describe, expect, it } from 'vitest';
 import { ownPicture } from './ownPicture';
 
@@ -29,5 +30,12 @@ describe('ownPicture', () => {
     const read = node.level(0 as never);
     read.update({ object: carrying(red) } as unknown as NodeFrame);
     expect(read.value).toBe(red);
+  });
+
+  it('is never turned: a body reads its bones 48 times a point, each with a matrix otherwise', () => {
+    const node = ownPicture('skin', new Texture());
+    const matrixOf = (n: unknown) => (n as { updateMatrix: boolean }).updateMatrix;
+    expect(matrixOf(node)).toBe(false);
+    expect(matrixOf(node.load(ivec2(1, 2)))).toBe(false);
   });
 });

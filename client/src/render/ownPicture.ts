@@ -22,6 +22,12 @@ class OwnPictureNode extends TextureNode {
   }
   override set updateType(_: NodeUpdateType) {}
 
+  // Three.js turns this on for every copy made without a place on the surface, and `load()` makes one
+  // per read: a matrix sent and multiplied for each bone of each point. These are never turned.
+  setUpdateMatrix(): this {
+    return this;
+  }
+
   override update(frame: NodeFrame): boolean | undefined {
     const { object } = frame as Drawing;
     const base = this.getBase() as unknown as OwnPictureNode;
