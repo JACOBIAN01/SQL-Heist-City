@@ -4,7 +4,9 @@ Branch `code-questions` at `e577ba6`, plus the uncommitted fixes listed below. E
 
 ## Verdict
 
-**7.6 / 10 after the fixes (6.6 before).** The core game works from start to finish and runs at 60 fps on the test laptop. The audit found one critical fault: the question panel printed pieces of the correct query. It is fixed. Before a full class plays, three things still need work: network traffic is about twice its budget, a dropped connection ends the game until the page is reloaded, and the game has not been run on a Windows laptop.
+**7.6 / 10 after the fixes (6.6 before).** The core game works from start to finish and runs at 60 fps on the test laptop. The audit found one critical fault: the question panel printed pieces of the correct query. It is fixed. Before a full class plays, three things still needed work: network traffic was about twice its budget, a dropped connection ended the game until the page was reloaded, and the game had not been run on a Windows laptop.
+
+**Update, 2026-12-26:** the first two are fixed, with issues 13 and 14 and half of 15. Windows is still untested. The scores and measurements below are the audit's own, from the day before; see [Issues](#issues) for what changed.
 
 | Category | Before | After | Main reason |
 |---|---|---|---|
@@ -86,19 +88,28 @@ Picking up the vault's own cash was not completed: guards killed the lone test p
 | 7 | Low | A slow start made an honest player look like a lag cheat in the logs. | Claim capped at what the server allows | Not reproduced again; no anomalies in the last 98-bot run |
 | 8 | Low | `npm run ci` failed when other worktrees existed; the traffic tests failed on a busy machine. | Folder ignored; tests run on game time | See "Automated checks" |
 
+### Fixed on 2026-12-26
+
+| # | Severity | Problem | Fix | Check |
+|---|---|---|---|---|
+| 9 | High | A dropped connection was final. | The page says the connection is lost, waits until the server answers, counts down and comes back by itself; the server still holds the seat. It gives up after five minutes, or after three returns in three minutes, and says so. Somebody the server turned away stays out and is told why | Server killed and restarted twice in a real browser: notice within 1 s, playing again 18–20 s after the server was back (development build); 2 browser tests |
+| 10 | Medium | 7.5–7.8 KB/s per client. | Empty and city cars are sent every tick only within 40 m, then every 3rd (to 90 m) or 5th tick; a car sends only the fields that changed. Cars with a player inside keep the players' rates | 98 socket bots in the city, old and new code in turn: 7.5 and 7.7 → 3.9 and 4.0 KB/s, same tick time; a test holds the city under 4 KB/s |
+| 13 | Low | Prompts sat under subtitles; the story card covered the minimap. | The prompts hide while a subtitle, card or panel shows; on narrow screens the card and subtitles move beside or above the minimap | No overlap at 1440, 1024, 900 and 700 px |
+| 14 | Low | Labels of 10–10.6 px. | 12 px at least | A test reads every style sheet |
+
+Fixes 1–8 were checked again on this code: all are present and their tests pass. Headings leaking a query are still 75 of 170 before the fix and 0 after it.
+
 ### Open
 
-| # | Severity | Problem | Recommendation |
+| # | Severity | Problem | State |
 |---|---|---|---|
-| 9 | High | A dropped connection is final: six seconds after the server returned, the game was still closed. | Rejoin automatically with a short countdown; the server already keeps seats |
-| 10 | Medium | 7.5–7.8 KB/s per client, about 3.3 of it traffic cars sent 20 times a second. | Send distant cars less often, as is already done for players |
-| 11 | Medium | Full effects average 52–57 fps on an M1. | Make bloom cheaper, for example at half resolution, before adding effects |
-| 12 | Medium | A lone player on bank 5's vault floor is killed within seconds of each lock. | Playtest with students before changing guard strength |
-| 13 | Low | "Click to play" and the tutorial button sit under subtitles; the story card covers the minimap on screens under 960 px. | Hide the prompts while a subtitle or panel is showing |
-| 14 | Low | Some phone, task and weapon labels are 10–10.6 px. | Use at least 12 px |
-| 15 | Low | Question mix: 70% "solve" against a 40% target, 12% "comprehend" against 25%. | Write more comprehension questions |
+| 11 | Medium | Full effects are slow on an M1: at 1.6× sharpness the street takes 32 ms a frame, the storm 33 and the night 38 (26–31 fps). The picture has gained a lot since the audit measured 52–57 fps. | The advice does not help: bloom already runs at a quarter of the resolution, and without it a frame is only about 1 ms shorter. More speed means a softer or plainer picture, which is the owner's choice. Automatic quality lowers sharpness by itself, to 1.15× at the least |
+| 12 | Medium | A lone player on bank 5's vault floor is killed within seconds of each lock. | Unchanged on purpose: playtest with students before changing guard strength |
+| 15 | Low | Question mix. | Half done: 35 new comprehension questions bring "comprehend" from 12% to 25%, its target. "Solve" went from 70% to 60%; its target is 40%, which needs more recall, build and evaluate questions |
 
 ### Risk: the `visual-max` branch
+
+**Update, 2026-12-26:** that branch has since been merged, with fixes 1 and 2 in place. Issue 11 has today's frame times.
 
 A copy of that branch ran at 23–32 fps on the same laptop, below the 30 fps floor in five of six scenes. After 20 s of settling, the two scenes re-measured reached about 35 fps. Its first frame took 3.3–4.6 s. It also has issues 1 and 2, so it needs those fixes before it ships.
 
@@ -113,6 +124,15 @@ A copy of that branch ran at 23–32 fps on the same laptop, below the 30 fps fl
 
 With all suites running at once beside iCloud sync (load average 48), five server tests failed. Run alone, the suite passes. Three were timeouts and one measures tick time. The fifth, "never jams", was a flaw in the test: its silent player was removed as idle, which stops the traffic. The test now runs on game time and passed on seven different seeds.
 
+### Again on 2026-12-26
+
+| Check | Result |
+|---|---|
+| Unit and integration tests | 3,550 passed, 10 skipped: 9 need Docker or Linux for the sealed Python runner |
+| Browser tests | All 11 passed |
+| Secrets, format, lint, types, production build, download size | Passed |
+| Question check | 323 questions, 0 errors, 20 warnings; Python solutions not run |
+
 ## Not tested
 
 - Windows, Chromebooks, gaming laptops, high-refresh screens, Firefox and Safari.
@@ -122,9 +142,9 @@ With all suites running at once beside iCloud sync (load average 48), five serve
 
 ## Next steps, in order
 
-1. Commit the fixes and carry 1 and 2 over to `visual-max`.
-2. Add automatic rejoin (9).
-3. Cut the car traffic (10) and measure again in the city, not on the bench map.
-4. Play one full round on a Windows laptop, checking Ctrl+W first.
+1. Play one full round on a Windows laptop, checking Ctrl+W first.
+2. Playtest bank 5's vault floor with students (12).
+3. Decide between look and speed on the slowest laptops (11).
+4. Write more recall, build and evaluate questions (15).
 
 ![Vault open and the player down](qa-audit/vault-open.jpg)

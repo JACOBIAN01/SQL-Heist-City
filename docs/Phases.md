@@ -1058,3 +1058,15 @@ The owner played it and missed the sharpness: on their screen the game had stepp
 | 66.4 | An empty match lets you in | whoever comes to a round everybody has left gets a new one | ✅ |
 | 66.5 | Squad buttons | a click is never lost because the panel was redrawn under it | ✅ it was redrawn every second |
 | 66.6 | Without a graphics chip | the page answers while shaders are made in a match, so nobody is thrown out for being silent | ✅ two new shaders a frame |
+
+## Phase 67 — The audit's open issues  🟦
+From [the QA audit](review/qa-audit.md), 2026-12-26.
+
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 67.1 | Come back after a drop | a restarted server or a lost connection puts the player back in the match without a click | ✅ |
+| 67.2 | Lighter traffic | under 4 KB/s per client in the real city at 100 players | ✅ 3.9–4.0, was 7.5–7.7 |
+| 67.3 | Nothing on top of anything | prompts, subtitles, story card and minimap never overlap; no label under 12 px | ✅ |
+| 67.4 | Question mix | Comprehend at 25% of the marks, Solve at 40% | Comprehend ✅ 25%; Solve 60%, needs more questions |
+| 67.5 | Full effects on an M1 | decided | needs the owner: bloom costs only 1 ms, so more speed means a plainer picture |
+| 67.6 | Guard strength at bank 5 | decided after a playtest | needs students |
