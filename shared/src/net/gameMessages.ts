@@ -18,6 +18,8 @@ export const MAX_COMMANDS_PER_MESSAGE = 8;
  * reconnects with a fresh ticket instead of giving up.
  */
 export const CLOSE_JOIN_TIMEOUT = 4009;
+/** Close code for a player not heard from for too long: their connection is as good as gone. */
+export const CLOSE_IDLE = 4002;
 
 // --- client → server ---------------------------------------------------------
 

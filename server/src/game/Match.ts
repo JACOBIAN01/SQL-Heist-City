@@ -1,4 +1,5 @@
 import {
+  CLOSE_IDLE,
   DEFAULT_HEIST_SETTINGS,
   CAR_EYE_HEIGHT,
   type ShotResult,
@@ -78,7 +79,6 @@ import { FarthestSpawnPolicy, type SpawnPolicy } from './SpawnPolicy';
 
 export const CLOSE_PROTOCOL = 4000;
 export const CLOSE_FULL = 4001;
-export const CLOSE_IDLE = 4002;
 export const CLOSE_ROUND = 4003;
 export const CLOSE_DUPLICATE = 4004;
 export const CLOSE_SIGN_IN = 4005;

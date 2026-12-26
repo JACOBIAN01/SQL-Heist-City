@@ -24,7 +24,8 @@ export interface GameClientListener {
   event?(event: GameEvent): void;
   /** A JSON message from the heist layer (SQL task replies, interaction results…). */
   json?(message: JsonServerMessage): void;
-  closed?(reason: string): void;
+  /** `code` is the WebSocket close code; none when the connection failed without one. */
+  closed?(reason: string, code?: number): void;
 }
 
 export interface GameClientOptions {
@@ -40,9 +41,15 @@ export interface GameClientOptions {
   readonly joinRetries?: number;
   /** Wait before such a reconnect, ms (default 1000). */
   readonly retryDelayMs?: number;
+  /** Pings in a row without a word from the server before the connection counts as lost (default 10). */
+  readonly silentPings?: number;
 }
 
 const RTT_SMOOTHING = 0.2;
+/** RFC 6455: a normal close, a protocol error, a connection that broke without a goodbye. */
+const CLOSED_NORMALLY = 1000;
+const CLOSED_BAD_DATA = 1002;
+const CLOSED_BROKEN = 1006;
 
 /**
  * Game-connection client: joins, sends input, measures round-trip time, and
@@ -66,6 +73,8 @@ export class GameClient {
   private ticket = '';
   private fetching = false;
   private retries = 0;
+  /** Pings sent since the server was last heard. */
+  private silent = 0;
 
   constructor(
     private readonly openTransport: () => GameTransport,
@@ -126,7 +135,7 @@ export class GameClient {
   close(): void {
     clearTimeout(this.retryTimer);
     this.transport?.close();
-    this.handleClose('left');
+    this.handleClose('left', CLOSED_NORMALLY);
   }
 
   private handleOpen(): void {
@@ -142,6 +151,7 @@ export class GameClient {
   }
 
   private handleMessage(bytes: Uint8Array): void {
+    this.silent = 0;
     let messages;
     try {
       // One frame can carry a snapshot plus the shots and kills of that tick.
@@ -149,7 +159,7 @@ export class GameClient {
     } catch (error) {
       if (!(error instanceof CodecError)) throw error;
       this.transport?.close();
-      this.handleClose('bad data from server');
+      this.handleClose('bad data from server', CLOSED_BAD_DATA);
       return;
     }
     for (const message of messages) this.dispatch(message);
@@ -204,12 +214,24 @@ export class GameClient {
       return;
     }
     this.status = 'closed';
-    for (const l of this.listeners) l.closed?.(reason);
+    for (const l of this.listeners) l.closed?.(reason, code);
   }
 
+  /**
+   * Why it counts pings and not time: a network that went away leaves the socket open for minutes,
+   * but a page that was asleep or busy has only not listened. It sends one ping when it is back and
+   * hears the server at once.
+   */
   private startPinging(): void {
-    const send = () =>
+    this.silent = 0;
+    const send = () => {
+      if (this.silent++ >= (this.options.silentPings ?? 10)) {
+        this.transport?.close();
+        this.handleClose('the server went quiet', CLOSED_BROKEN);
+        return;
+      }
       this.transport?.send(encodeClientMessage({ t: 'ping', clientTime: this.now() }));
+    };
     send();
     this.pingTimer = setInterval(send, this.options.pingIntervalMs ?? 1000);
   }

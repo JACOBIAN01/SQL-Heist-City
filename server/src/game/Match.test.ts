@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLOSE_IDLE,
   DEFAULT_MATCH_SETTINGS,
   PROTOCOL_VERSION,
   TEST_MAP,
@@ -12,7 +13,7 @@ import {
   type InputCommand,
   type GameMap,
 } from '@heist/shared';
-import { CLOSE_FULL, CLOSE_IDLE, CLOSE_PROTOCOL, Match } from './Match';
+import { CLOSE_FULL, CLOSE_PROTOCOL, Match } from './Match';
 import { FakeConnection } from './testing';
 
 const make = (maxPlayers = 100, clock = { t: 0 }) => ({

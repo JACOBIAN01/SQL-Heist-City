@@ -112,7 +112,7 @@ describe('GameClient', () => {
     transport.drop('server full');
     transport.drop('again');
     expect(closed).toHaveBeenCalledOnce();
-    expect(closed).toHaveBeenCalledWith('server full');
+    expect(closed).toHaveBeenCalledWith('server full', undefined);
     expect(client.status).toBe('closed');
     const pings = transport.of('ping').length;
     vi.advanceTimersByTime(5000);
@@ -125,7 +125,21 @@ describe('GameClient', () => {
     transport.open();
     transport.receiveRaw(new Uint8Array([0x7f]));
     expect(transport.closed).toBe(true);
-    expect(closed).toHaveBeenCalledWith('bad data from server');
+    expect(closed).toHaveBeenCalledWith('bad data from server', 1002);
+  });
+
+  it('notices a server that went quiet on a socket that is still open', () => {
+    const closed = vi.fn();
+    client.subscribe({ closed });
+    transport.open();
+    transport.receive(welcome);
+    vi.advanceTimersByTime(8000);
+    transport.receive(snapshot); // a hiccup, not the end
+    vi.advanceTimersByTime(8000);
+    expect(client.status).toBe('playing');
+    vi.advanceTimersByTime(3000);
+    expect(closed).toHaveBeenCalledWith('the server went quiet', 1006);
+    expect(transport.closed).toBe(true);
   });
 });
 
@@ -227,7 +241,7 @@ describe('GameClient connecting', () => {
     }
     expect(sockets).toHaveLength(3);
     expect(c.status).toBe('closed');
-    expect(closed).toHaveBeenCalledExactlyOnceWith('Join expected');
+    expect(closed).toHaveBeenCalledExactlyOnceWith('Join expected', CLOSE_JOIN_TIMEOUT);
   });
 
   it('does not retry a refusal, or a join timeout once playing', async () => {
@@ -252,6 +266,6 @@ describe('GameClient connecting', () => {
     c.close();
     await retry();
     expect(sockets).toHaveLength(1);
-    expect(closed).toHaveBeenCalledExactlyOnceWith('left');
+    expect(closed).toHaveBeenCalledExactlyOnceWith('left', 1000);
   });
 });
