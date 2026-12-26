@@ -17,3 +17,6 @@
 - Admin-editable reward icons (an `icon` field per reward in the DB + picker); today the reward → icon map lives in client code.
 - Vehicles and street furniture are not in the free city kit: hand-download the Quaternius Cars pack (Google Drive) or build simple procedural ones; lamps/hydrants/trees likewise (see city-kit.md).
 - Traffic jams: in 2 of 40 randomly seeded cities, a quarter or more of the cars near the player stood still for a minute (measured in Phase 59, the same with the old and the new stop line). The test uses one seed that does not jam. Worth finding out which junctions lock.
+- The first load: guns and most passers-by (some 8 MB) are fetched before play starts, though `check-bundle-size.mjs` counts them as later. Ask for them only once the player is in the match, and make the check measure it (Phase 68 audit).
+- Some 145 shaders are still written twice or more while loading (trees, street furniture, vault bolts), about 2 s of processor time on an M1. They move or change number, so `stillInstances` does not fit as it is.
+- `mergeByMaterial` moves an instanced or multi-material mesh twice if it has a position of its own (it copies the position, then applies the world matrix). No caller does that today.

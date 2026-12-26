@@ -406,6 +406,20 @@ What it was:
 
 **The price:** loading takes 3–4 s longer on that laptop (dev server: 11.6–15.0 s against 8.7–10.6 s).
 
+### The audit after it (2026-12-26)
+Every part was profiled first, and only what was proven was changed. Same laptop and settings:
+
+| Cause | Before | Now |
+|---|---|---|
+| Three to six pictures queued up for the graphics chip, each showing old input (`PictureQueue`) | ready 63 ms after it was begun, among 60 bots | 32 ms, for 3 fps (58 to 55). A hot laptop gains more: 108 to 42 ms |
+| Three.js added a matrix to each of the 48 bone reads per point of a body (`ownPicture`) | 6 people close by: 3.3 ms | 1.8 ms |
+| The shadow material counted as changed after every cut-out (`keepVersion`) | – | 1.5 ms of JavaScript less among 60 bots, 0.1 ms alone |
+| A shader for each mesh in the five vaults (`stillInstances`) | 327 shaders written while loading, 200 of them copies | 54 fewer: about a second |
+
+Looked at and left alone, as it gained nothing: fetching files earlier (loading waits for the processor, not the line), simpler people far away (0.2 ms), passers-by without shadows, one picture waiting instead of two (23–29 fps).
+
+**Not solved:** the built game fetches some 32 MB before play starts, not the 23.6 MB that `npm run size` says. That check takes the guns and most passers-by for fetched later, but they arrive while shaders are still being made. See [backlog.md](backlog.md).
+
 **About the older numbers here:** `npm run look` and `__time()` draw neither the clouds nor the shadow maps again, so the times of Phases 56 to 66 are lower than what a player got. Trust a live match.
 
 ## QA audit, 2026-12-25 — the real city, not the bench map

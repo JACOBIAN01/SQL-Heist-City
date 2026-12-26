@@ -1081,3 +1081,4 @@ The owner, on a MacBook Air: rich to look at, but it lags. Numbers in [performan
 | 68.3 | Less work a frame | places worked out once, near shadows in turns, nothing drawn that is far behind you | ✅ JavaScript 5 ms a frame while running, was 17 |
 | 68.4 | Aim for 60 | sharpness gives way below 53 fps, not 42, and never below the crisp lowest step | ✅ |
 | 68.5 | A long match | an hour's play on the hot laptop | needs the owner |
+| 68.6 | After the audit | input shows sooner; people, shadows and vaults cost less | ✅ in a crowd a picture is ready 32 ms after it is begun, was 63 |
