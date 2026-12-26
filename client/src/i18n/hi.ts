@@ -44,4 +44,7 @@ export const hi: Partial<Record<MessageKey, string>> = {
   'action.fire': 'गोली चलाएँ',
   'action.jump': 'कूदें',
   'loading.city': 'शहर तैयार हो रहा है',
+  'connection.waiting': 'कनेक्शन टूट गया। सर्वर का इंतज़ार…',
+  'connection.rejoining': 'कनेक्शन टूट गया। {seconds} में खेल में वापसी…',
+  'connection.gaveUp': 'कनेक्शन टूट गया। फिर कोशिश करने के लिए पेज रीलोड करें।',
 };

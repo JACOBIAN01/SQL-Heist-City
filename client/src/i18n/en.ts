@@ -431,6 +431,12 @@ export const en = {
   // --- in the game ------------------------------------------------------------------------
   'loading.city': 'Getting the city ready',
   'game.hint': 'Click to play',
+  'connection.waiting': 'Connection lost. Waiting for the server…',
+  'connection.rejoining': 'Connection lost. Back in the game in {seconds}…',
+  'connection.gaveUp': 'Connection lost. Reload the page to try again.',
+  'connection.refused': 'Disconnected: {reason}. Reload the page to try again.',
+  'connection.signIn':
+    'Disconnected: {reason}. Open the menu (remove everything after the address) to sign in.',
   'moment.start': 'It went wrong',
   'moment.startLine': 'Drive. {cash} in the bag: get it to the safehouse',
   'moment.vault': 'The cash is yours',

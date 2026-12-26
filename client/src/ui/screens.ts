@@ -46,6 +46,12 @@ export class Screens {
     entry.shown?.();
   }
 
+  /** Whether one of them is up. */
+  get open(): boolean {
+    for (const { screen } of this.byAction.values()) if (!screen.hidden) return true;
+    return this.others.some((screen) => !screen.hidden);
+  }
+
   closeAll(): void {
     for (const { screen } of this.byAction.values()) screen.hidden = true;
     for (const screen of this.others) screen.hidden = true;

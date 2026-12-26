@@ -1083,6 +1083,11 @@
   transform: translateX(-50%);
   pointer-events: none;
 }
+.click-to-play.notice {
+  z-index: 960;
+  max-width: 90vw;
+  text-align: center;
+}
 .click-to-play[hidden] {
   display: none;
 }

@@ -184,6 +184,7 @@ import { lightRoomNear, ringAlarm } from './render/rooms';
 import { WarmUp } from './render/WarmUp';
 import { WeatherFx, pinnedWeather } from './render/WeatherFx';
 import { recoverFromChipLoss } from './render/chipLost';
+import { PlayPrompt } from './ui/hud/PlayPrompt';
 import { judgeComputer, readComputer } from './render/computerCheck';
 import { computeViewport } from './render/viewport';
 import { CarDebris } from './vehicles/CarDebris';
@@ -451,15 +452,11 @@ if (atParam && atParam.length >= 2 && atParam.every(Number.isFinite)) {
   player.teleport(x, y, z);
   if (yaw !== undefined) input.setLook(yaw);
 }
-const hint = document.createElement('div');
-hint.className = 'click-to-play';
-hint.textContent = i18n.t('game.hint');
-document.body.appendChild(hint);
 // Newcomers in a real match are pointed at the tutorial until they have finished it once.
 const invite = tutorial ? undefined : tutorialInvite(document.body, storage);
+const playPrompt = new PlayPrompt(document.body, i18n, invite);
 const pointer = new PointerLock(renderer.domElement, input, (locked) => {
-  hint.hidden = locked;
-  if (invite) invite.hidden = locked;
+  playPrompt.setLocked(locked);
 });
 // The browser asks before it closes the tab on Ctrl+W, which no page can refuse outright.
 window.addEventListener('beforeunload', (event) => {
@@ -1016,13 +1013,11 @@ client.subscribe({
   },
   closed: (reason) => {
     // The server said why (round under way, match full, out of date): show it and stay on screen.
-    hint.hidden = false;
-    invite?.remove();
-    hint.textContent = `Disconnected: ${reason.replace(/\.+$/, '')}. ${
-      /sign in|ticket/i.test(reason)
-        ? 'Open the menu (remove everything after the address) to sign in.'
-        : 'Reload the page to try again.'
-    }`;
+    const why = reason.replace(/\.+$/, '');
+    const signIn = /sign in|ticket/i.test(reason);
+    playPrompt.setNotice(() =>
+      i18n.t(signIn ? 'connection.signIn' : 'connection.refused', { reason: why }),
+    );
   },
   json: (message) => {
     if (challengeApi.handle(message) || interactions.handle(message)) return;
@@ -1500,7 +1495,6 @@ const applySettings = (): void => {
   sound.setChannelVolume('master', s.audio.master);
   sound.setChannelVolume('effects', s.audio.effects);
   sound.setChannelVolume('ambience', s.audio.ambience);
-  hint.textContent = i18n.t('game.hint');
   touch.refresh();
   pinnedSharpness = s.graphics.quality === 'auto' ? undefined : QUALITY_PRESETS[s.graphics.quality];
   resize();
@@ -1653,6 +1647,17 @@ renderer.setAnimationLoop((now) => {
     if (down) moments.died();
   }
   barkView.frame(now);
+  playPrompt.setCovered(
+    !barkView.root.hidden ||
+      !coach.root.hidden ||
+      sceneView.playing ||
+      sqlPanel.state === 'open' ||
+      settingsPanel.isOpen ||
+      fullMap.isOpen ||
+      phone.isOpen ||
+      photo.isOpen ||
+      screens.open,
+  );
   vaultArt?.update(now / 1000, frameMs / 1000);
   bankingProgress.update(now);
   roundUi.update(now);
