@@ -270,7 +270,6 @@ export class Clouds {
         .level(float(0));
     soft.fragmentNode = read(-1, -1).add(read(1, -1)).add(read(-1, 1)).add(read(1, 1)).div(4);
     this.smooth = new QuadMesh(soft);
-    (this.targets[2] as RenderTarget).scissorTest = true;
   }
 
   /** True when the sky has its clouds. */
@@ -301,6 +300,9 @@ export class Clouds {
     state = RendererUtils.resetRendererState(renderer, state);
     renderer.autoClear = false;
     renderer.setRenderTarget(target);
+    // Why on the renderer: three.js takes the strip from the target but overlooks the target's own
+    // `scissorTest`, and the whole sky would be drawn every frame.
+    renderer.setScissorTest(true);
     this.quad.render(renderer);
     renderer.setRenderTarget(null);
     RendererUtils.restoreRendererState(renderer, state);
