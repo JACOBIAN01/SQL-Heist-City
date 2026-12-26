@@ -76,6 +76,7 @@ import { AimAssist, type AimTarget } from './input/AimAssist';
 import { Gunfire, forceOf } from './render/Gunfire';
 import { Impacts } from './render/action/Impacts';
 import { JoinPause } from './render/JoinPause';
+import { PictureQueue } from './render/PictureQueue';
 import { WeaponHand } from './game/WeaponHand';
 import { WeaponWheel } from './ui/hud/WeaponWheel';
 import { TouchControls } from './ui/touch/TouchControls';
@@ -1630,8 +1631,10 @@ let cityReady: () => void = () => {};
 const wholeCity = new Promise<void>((resolve) => (cityReady = resolve));
 let covered = true;
 const joinPause = new JoinPause();
+const pictures = effects ? new PictureQueue(() => graphicsDone(renderer)) : undefined;
 renderer.setAnimationLoop((now) => {
-  if (timing) return;
+  // Behind the loading screen nothing answers to you: there it is only about getting done.
+  if (timing || (!covered && pictures?.full(now))) return;
   const frameMs = now - last;
   last = now;
   stats.push(frameMs);
@@ -1969,6 +1972,7 @@ renderer.setAnimationLoop((now) => {
     );
     scene.updateMatrixWorld();
     postFx.render();
+    pictures?.sent(now);
     warmUp?.after();
     photo.afterFrame();
     if (covered) {
