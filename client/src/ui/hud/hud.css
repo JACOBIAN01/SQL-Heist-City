@@ -69,6 +69,25 @@
 .bark[hidden] {
   display: none;
 }
+/* The minimap ends 210 px from the left: on a narrower screen both move over beside it… */
+@media (max-width: 1110px) {
+  .scene,
+  .bark {
+    box-sizing: border-box;
+    left: calc(50% + 100px);
+    width: max-content;
+    max-width: min(680px, calc(100vw - 232px));
+  }
+}
+/* …and where there is no room beside it, above it. */
+@media (max-width: 640px) {
+  .scene,
+  .bark {
+    left: 50%;
+    bottom: 268px;
+    max-width: 92vw;
+  }
+}
 
 .hud {
   position: fixed;
@@ -678,7 +697,8 @@
 .hud-captions {
   position: fixed;
   left: 50%;
-  bottom: 18%;
+  /* Above "Click to play" and the button to the tutorial, also on a low screen. */
+  bottom: max(18%, 184px);
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
