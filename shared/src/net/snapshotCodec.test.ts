@@ -76,14 +76,17 @@ describe('delta snapshots', () => {
     expect(second.bytes).toBeLessThan(first.bytes);
   });
 
-  it('sends a small step as a 3-byte position delta', () => {
+  it('sends a small step as a 2-byte position delta, 3 bytes when it goes up or down', () => {
     const { send } = link();
     send(snap(1, [ent(2)]));
     const empty = send(snap(2, [])).bytes;
     const moved = send(snap(3, [ent(2, { x: 10.3, z: 20.1 })]));
-    expect(moved.bytes - empty).toBe(2 + 1 + 3); // id, mask, dx dy dz
+    expect(moved.bytes - empty).toBe(2 + 1 + 2); // id, mask, dx dz
     expect(moved.out.entities[0]?.x).toBeCloseTo(10.3, 1);
     expect(moved.out.entities[0]?.z).toBeCloseTo(20.1, 1);
+    const climbed = send(snap(4, [ent(2, { x: 10.3, y: 0.5, z: 20.1 })]));
+    expect(climbed.bytes - empty).toBe(2 + 1 + 3); // id, mask, dx dy dz
+    expect(climbed.out.entities[0]?.y).toBeCloseTo(0.5, 1);
   });
 
   it('falls back to absolute position for jumps bigger than a delta can hold (a respawn)', () => {
@@ -234,14 +237,59 @@ describe('vehicles in snapshots', () => {
     expect(roundTrip(enc, dec, snap(5, [], [], [car({ x: 13 })])).vehicles).toHaveLength(1);
   });
 
-  it('costs 16 bytes per changed car, a little more only while it slides or carries people', () => {
+  it('costs 17 bytes for a new car, a little more only while it slides or carries people', () => {
     const size = (cars: VehicleWire[]) =>
       new SnapshotEncoder().encode(snap(1, [], [], cars), 0x81).length;
     const empty = size([]);
-    expect(size([car()]) - empty).toBe(16);
-    expect(size([car({ slide: 3 })]) - empty).toBe(18);
-    expect(size([car({ passengers: [0, 0, 0] })]) - empty).toBe(16);
-    expect(size([car({ passengers: [9, 0, 12] })]) - empty).toBe(22);
+    expect(size([car()]) - empty).toBe(17);
+    expect(size([car({ slide: 3 })]) - empty).toBe(19);
+    expect(size([car({ passengers: [0, 0, 0] })]) - empty).toBe(17);
+    expect(size([car({ passengers: [9, 0, 12] })]) - empty).toBe(23);
+  });
+
+  it('costs 5 bytes for a car that only rolled on', () => {
+    const enc = new SnapshotEncoder();
+    const size = (cars: VehicleWire[]) => enc.encode(snap(1, [], [], cars), 0x81).length;
+    size([car()]);
+    const empty = size([]);
+    expect(size([car({ x: 13 })]) - empty).toBe(2 + 1 + 2); // id, mask, dx dz
+  });
+
+  it('refuses a change for a car the client never had', () => {
+    const enc = new SnapshotEncoder();
+    enc.encode(snap(1, [], [], [car()]), 0x81);
+    const change = enc.encode(snap(2, [], [], [car({ x: 13 })]), 0x81);
+    expect(() => new SnapshotDecoder().decode(new Reader(change.subarray(1)))).toThrow(CodecError);
+  });
+
+  it('keeps both sides the same over a long drive with every kind of change', () => {
+    const enc = new SnapshotEncoder();
+    const dec = new SnapshotDecoder();
+    const rng = new SeededRng('cars');
+    let now = car();
+    for (let tick = 1; tick < 2000; tick++) {
+      now = {
+        ...now,
+        // Small steps mostly, a leap now and then (a car put back at its parking spot).
+        x: rng.bool(0.02) ? rng.next() * 600 - 300 : now.x + rng.next() - 0.5,
+        z: now.z + rng.next() - 0.5,
+        ...(rng.bool(0.3) ? { yaw: rng.next() * 6, steer: rng.next() - 0.5 } : {}),
+        ...(rng.bool(0.3) ? { speed: rng.next() * 40 - 10 } : {}),
+        ...(rng.bool(0.1) ? { slide: rng.bool(0.5) ? rng.next() * 6 : 0 } : {}),
+        ...(rng.bool(0.1) ? { y: rng.bool(0.5) ? rng.next() * 3 : 0, vy: 0 } : {}),
+        ...(rng.bool(0.05) ? { hp: rng.int(0, 100), flags: rng.int(0, 31) } : {}),
+        ...(rng.bool(0.05) ? { driver: rng.int(0, 200) } : {}),
+        ...(rng.bool(0.05) ? { passengers: [rng.int(0, 1) * 9, 0, 0] } : {}),
+      };
+      const [got] = roundTrip(enc, dec, snap(tick, [], [], [now])).vehicles;
+      // A client that has just arrived gets everything in full: the other must know the same.
+      const [fresh] = roundTrip(
+        new SnapshotEncoder(),
+        new SnapshotDecoder(),
+        snap(tick, [], [], [now]),
+      ).vehicles;
+      if (got) expect(got).toEqual(fresh);
+    }
   });
 
   it('carries sliding, health, flags and who sits where', () => {

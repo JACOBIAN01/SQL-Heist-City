@@ -35,3 +35,15 @@ describe('tick budget at 100 players', () => {
     240000,
   );
 });
+
+// docs/rules.md: under 4 KB/s per client on average. The bench map has no cars, which
+// hid that the real city was at twice this (docs/review/qa-audit.md, 10). Bytes do not depend on
+// how busy the machine is, so one run says it.
+describe('bandwidth at 100 players', () => {
+  it('the real city: under 4 KB/s per client', () => {
+    const map = mapById('city');
+    if (!map) throw new Error('map missing');
+    const r = runHeadlessBench({ players: 100, map, seconds: 10, fireRate: 0.1 });
+    expect(r.bytesPerClientPerSec / 1024).toBeLessThan(4);
+  }, 120_000);
+});

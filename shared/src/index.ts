@@ -1,5 +1,5 @@
 /** Bumped whenever the client/server wire protocol changes incompatibly. */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 export * from './questions/analytics';
 export * from './questions/coverage';

@@ -26,7 +26,33 @@ const enum Change {
   Pitch = 8,
   Flags = 16,
   Hp = 32,
+  /** As PosDelta, on the flat: two bytes, no height. */
+  PosFlat = 64,
 }
+
+/** What about a car follows its id and this byte, in this order. */
+const enum CarChange {
+  /** x and z as signed bytes, against what the client has. */
+  PosDelta = 1,
+  /** x and z in full (i16). */
+  PosAbs = 2,
+  Yaw = 4,
+  Steer = 8,
+  Speed = 16,
+  Driver = 32,
+  /** look, hp and flags: they change together or hardly ever. */
+  State = 64,
+  /** Slide, passengers and height: of these, the ones the flags say it has. */
+  Extra = 128,
+}
+/** What a car the client does not know must come with (Extra only if its flags ask for it). */
+const WHOLE_CAR =
+  CarChange.PosAbs |
+  CarChange.Yaw |
+  CarChange.Steer |
+  CarChange.Speed |
+  CarChange.Driver |
+  CarChange.State;
 
 interface Quantised {
   x: number;
@@ -64,11 +90,11 @@ function toEntity(id: number, q: Quantised): EntityState {
 const SELF_BYTES = 12 + 6 + 5 + 2 + 4;
 
 /**
- * Car on the wire: id u16, look u8 (kind × 16 + variant), x z i16, yaw u16, steer i8, speed i16,
- * driver u16, hp u8, flags u8, then only when their flag bit is set: slide i16, passengers u16 × 3,
- * height i16 and climb i16 (a car that is not on the flat).
+ * Car on the wire: id u16, what changed u8 ({@link CarChange}), then only that: x z i8 (or i16),
+ * yaw u16, steer i8, speed i16, driver u16, state (look u8 = kind × 16 + variant, hp u8, flags u8),
+ * extra (slide i16, passengers u16 × 3, height i16 and climb i16, each only when its flag bit is
+ * set). A car on a straight road costs 5 bytes, a new one 17.
  */
-const VEHICLE_BYTES = 16;
 /** Bits of the flags byte the codec uses itself, above the ones in {@link VehicleFlag}. */
 const HAS_HEIGHT = 32;
 const HAS_SLIDE = 64;
@@ -95,6 +121,24 @@ interface QuantisedVehicle {
   p2: number;
   p3: number;
 }
+
+const NO_CAR: Readonly<QuantisedVehicle> = {
+  look: 0,
+  x: 0,
+  y: 0,
+  z: 0,
+  vy: 0,
+  yaw: 0,
+  steer: 0,
+  speed: 0,
+  slide: 0,
+  driver: 0,
+  hp: 0,
+  flags: 0,
+  p1: 0,
+  p2: 0,
+  p3: 0,
+};
 
 const qYaw16 = (rad: number): number =>
   Math.round(((((rad % TAU) + TAU) % TAU) / TAU) * 65536) & 0xffff;
@@ -145,22 +189,28 @@ function vehicleOf(id: number, q: QuantisedVehicle): VehicleWire {
   };
 }
 
-const sameVehicle = (a: QuantisedVehicle, b: QuantisedVehicle) =>
-  a.look === b.look &&
-  a.x === b.x &&
-  a.y === b.y &&
-  a.z === b.z &&
-  a.vy === b.vy &&
-  a.yaw === b.yaw &&
-  a.steer === b.steer &&
-  a.speed === b.speed &&
-  a.slide === b.slide &&
-  a.driver === b.driver &&
-  a.hp === b.hp &&
-  a.flags === b.flags &&
-  a.p1 === b.p1 &&
-  a.p2 === b.p2 &&
-  a.p3 === b.p3;
+const small = (d: number): boolean => d >= -127 && d <= 127;
+
+/** What a client that has `a` must be told to have `b`; 0 when it is up to date. */
+function carChanges(a: QuantisedVehicle, b: QuantisedVehicle): number {
+  let mask = 0;
+  if (a.x !== b.x || a.z !== b.z)
+    mask |= small(b.x - a.x) && small(b.z - a.z) ? CarChange.PosDelta : CarChange.PosAbs;
+  if (a.yaw !== b.yaw) mask |= CarChange.Yaw;
+  if (a.steer !== b.steer) mask |= CarChange.Steer;
+  if (a.speed !== b.speed) mask |= CarChange.Speed;
+  if (a.driver !== b.driver) mask |= CarChange.Driver;
+  if (a.look !== b.look || a.hp !== b.hp || a.flags !== b.flags) mask |= CarChange.State;
+  // What a car no longer has needs no bytes: its flag is gone, and with it the value.
+  const has = (bit: number) => (b.flags & bit) !== 0;
+  if (
+    (has(HAS_SLIDE) && a.slide !== b.slide) ||
+    (has(HAS_PASSENGERS) && (a.p1 !== b.p1 || a.p2 !== b.p2 || a.p3 !== b.p3)) ||
+    (has(HAS_HEIGHT) && (a.y !== b.y || a.vy !== b.vy))
+  )
+    mask |= CarChange.Extra;
+  return mask;
+}
 
 /**
  * The car a driver predicts must arrive exactly as the server holds it, so
@@ -208,23 +258,7 @@ const scratchView = new DataView(scratch.buffer);
 export class SnapshotEncoder {
   private readonly baseline = new Map<number, Quantised>();
   private readonly vehicleBaseline = new Map<number, QuantisedVehicle>();
-  private readonly vehicleScratch: QuantisedVehicle = {
-    look: 0,
-    x: 0,
-    y: 0,
-    z: 0,
-    vy: 0,
-    yaw: 0,
-    steer: 0,
-    speed: 0,
-    slide: 0,
-    driver: 0,
-    hp: 0,
-    flags: 0,
-    p1: 0,
-    p2: 0,
-    p3: 0,
-  };
+  private readonly vehicleScratch: QuantisedVehicle = { ...NO_CAR };
 
   /** Entities with a record for the client right now (for tests and metrics). */
   get known(): number {
@@ -302,8 +336,10 @@ export class SnapshotEncoder {
         dz = qz - base.z;
         if (dx !== 0 || dy !== 0 || dz !== 0) {
           mask |=
-            Math.abs(dx) <= 127 && Math.abs(dy) <= 127 && Math.abs(dz) <= 127
-              ? Change.PosDelta
+            small(dx) && small(dy) && small(dz)
+              ? dy === 0
+                ? Change.PosFlat
+                : Change.PosDelta
               : Change.PosAbs;
         }
         if (qyaw !== base.yaw) mask |= Change.Yaw;
@@ -319,6 +355,10 @@ export class SnapshotEncoder {
       if (mask & Change.PosDelta) {
         v.setInt8(o++, dx);
         v.setInt8(o++, dy);
+        v.setInt8(o++, dz);
+      }
+      if (mask & Change.PosFlat) {
+        v.setInt8(o++, dx);
         v.setInt8(o++, dz);
       }
       if (mask & Change.PosAbs) {
@@ -352,7 +392,7 @@ export class SnapshotEncoder {
     v.setUint8(countAt, written);
     v.setUint8(countAt + 1, removedCount);
 
-    // Cars: sent in full when anything about them changed for this client.
+    // Cars: what changed about them for this client.
     const carCountAt = o;
     o += 2;
     let carsWritten = 0;
@@ -360,35 +400,60 @@ export class SnapshotEncoder {
       const car = message.vehicles[i] as VehicleWire;
       const q = quantiseVehicle(car, this.vehicleScratch);
       const base = this.vehicleBaseline.get(car.id);
-      if (base && sameVehicle(base, q)) continue;
-      if (base) Object.assign(base, q);
-      else this.vehicleBaseline.set(car.id, { ...q });
+      const mask = base
+        ? carChanges(base, q)
+        : WHOLE_CAR | (q.flags & (HAS_SLIDE | HAS_PASSENGERS | HAS_HEIGHT) ? CarChange.Extra : 0);
+      if (mask === 0) continue;
       v.setUint16(o, car.id, true);
-      v.setUint8(o + 2, q.look);
-      v.setInt16(o + 3, q.x, true);
-      v.setInt16(o + 5, q.z, true);
-      v.setUint16(o + 7, q.yaw, true);
-      v.setInt8(o + 9, q.steer);
-      v.setInt16(o + 10, q.speed, true);
-      v.setUint16(o + 12, q.driver, true);
-      v.setUint8(o + 14, q.hp);
-      v.setUint8(o + 15, q.flags);
-      o += VEHICLE_BYTES;
-      if (q.flags & HAS_SLIDE) {
-        v.setInt16(o, q.slide, true);
-        o += 2;
+      v.setUint8(o + 2, mask);
+      o += 3;
+      if (base && mask & CarChange.PosDelta) {
+        v.setInt8(o++, q.x - base.x);
+        v.setInt8(o++, q.z - base.z);
       }
-      if (q.flags & HAS_PASSENGERS) {
-        v.setUint16(o, q.p1, true);
-        v.setUint16(o + 2, q.p2, true);
-        v.setUint16(o + 4, q.p3, true);
-        o += 6;
-      }
-      if (q.flags & HAS_HEIGHT) {
-        v.setInt16(o, q.y, true);
-        v.setInt16(o + 2, q.vy, true);
+      if (mask & CarChange.PosAbs) {
+        v.setInt16(o, q.x, true);
+        v.setInt16(o + 2, q.z, true);
         o += 4;
       }
+      if (mask & CarChange.Yaw) {
+        v.setUint16(o, q.yaw, true);
+        o += 2;
+      }
+      if (mask & CarChange.Steer) v.setInt8(o++, q.steer);
+      if (mask & CarChange.Speed) {
+        v.setInt16(o, q.speed, true);
+        o += 2;
+      }
+      if (mask & CarChange.Driver) {
+        v.setUint16(o, q.driver, true);
+        o += 2;
+      }
+      if (mask & CarChange.State) {
+        v.setUint8(o, q.look);
+        v.setUint8(o + 1, q.hp);
+        v.setUint8(o + 2, q.flags);
+        o += 3;
+      }
+      if (mask & CarChange.Extra) {
+        if (q.flags & HAS_SLIDE) {
+          v.setInt16(o, q.slide, true);
+          o += 2;
+        }
+        if (q.flags & HAS_PASSENGERS) {
+          v.setUint16(o, q.p1, true);
+          v.setUint16(o + 2, q.p2, true);
+          v.setUint16(o + 4, q.p3, true);
+          o += 6;
+        }
+        if (q.flags & HAS_HEIGHT) {
+          v.setInt16(o, q.y, true);
+          v.setInt16(o + 2, q.vy, true);
+          o += 4;
+        }
+      }
+      if (base) Object.assign(base, q);
+      else this.vehicleBaseline.set(car.id, { ...q });
       carsWritten++;
     }
     for (let i = 0; i < vehicleRemovedCount; i++) {
@@ -406,6 +471,7 @@ export class SnapshotEncoder {
 /** The client's mirror of {@link SnapshotEncoder}: rebuilds absolute states from changes. */
 export class SnapshotDecoder {
   private readonly baseline = new Map<number, Quantised>();
+  private readonly vehicleBaseline = new Map<number, QuantisedVehicle>();
 
   decode(r: Reader): SnapshotMessage {
     const tick = r.u32();
@@ -453,6 +519,10 @@ export class SnapshotDecoder {
         q.y += r.i8();
         q.z += r.i8();
       }
+      if (mask & Change.PosFlat) {
+        q.x += r.i8();
+        q.z += r.i8();
+      }
       if (mask & Change.PosAbs) {
         q.x = r.i16();
         q.y = r.i16();
@@ -475,23 +545,49 @@ export class SnapshotDecoder {
     const vehicles: VehicleWire[] = [];
     for (let i = 0; i < carCount; i++) {
       const id = r.u16();
-      const q: QuantisedVehicle = {
-        look: r.u8(),
-        x: r.i16(),
-        z: r.i16(),
-        yaw: r.u16(),
-        steer: r.i8(),
-        speed: r.i16(),
-        driver: r.u16(),
-        hp: r.u8(),
-        flags: r.u8(),
-        y: 0,
-        vy: 0,
-        slide: 0,
-        p1: 0,
-        p2: 0,
-        p3: 0,
-      };
+      vehicles.push(vehicleOf(id, this.readVehicle(r, id)));
+    }
+    const vehiclesRemoved: number[] = [];
+    for (let i = 0; i < carRemovedCount; i++) {
+      const id = r.u16();
+      vehiclesRemoved.push(id);
+      this.vehicleBaseline.delete(id);
+    }
+    r.end();
+    return { t: 'snapshot', tick, ackSeq, self, entities, removed, vehicles, vehiclesRemoved };
+  }
+
+  /** Brings what is known of car `id` up to date with the changes that come next. */
+  private readVehicle(r: Reader, id: number): QuantisedVehicle {
+    const mask = r.u8();
+    let q = this.vehicleBaseline.get(id);
+    if (!q) {
+      // A change against nothing is only valid as a full record.
+      if ((mask & WHOLE_CAR) !== WHOLE_CAR) throw new CodecError('car update without a baseline');
+      q = { ...NO_CAR };
+      this.vehicleBaseline.set(id, q);
+    }
+    if (mask & CarChange.PosDelta) {
+      q.x += r.i8();
+      q.z += r.i8();
+    }
+    if (mask & CarChange.PosAbs) {
+      q.x = r.i16();
+      q.z = r.i16();
+    }
+    if (mask & CarChange.Yaw) q.yaw = r.u16();
+    if (mask & CarChange.Steer) q.steer = r.i8();
+    if (mask & CarChange.Speed) q.speed = r.i16();
+    if (mask & CarChange.Driver) q.driver = r.u16();
+    if (mask & CarChange.State) {
+      q.look = r.u8();
+      q.hp = r.u8();
+      q.flags = r.u8();
+      if (!(q.flags & HAS_SLIDE)) q.slide = 0;
+      if (!(q.flags & HAS_PASSENGERS)) q.p1 = q.p2 = q.p3 = 0;
+      if (!(q.flags & HAS_HEIGHT)) q.y = q.vy = 0;
+    }
+    if (mask & CarChange.Extra) {
       if (q.flags & HAS_SLIDE) q.slide = r.i16();
       if (q.flags & HAS_PASSENGERS) {
         q.p1 = r.u16();
@@ -502,11 +598,7 @@ export class SnapshotDecoder {
         q.y = r.i16();
         q.vy = r.i16();
       }
-      vehicles.push(vehicleOf(id, q));
     }
-    const vehiclesRemoved: number[] = [];
-    for (let i = 0; i < carRemovedCount; i++) vehiclesRemoved.push(r.u16());
-    r.end();
-    return { t: 'snapshot', tick, ackSeq, self, entities, removed, vehicles, vehiclesRemoved };
+    return q;
   }
 }

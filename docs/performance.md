@@ -385,3 +385,14 @@ In a live match (no bots) it settled at 1.34× and 43–49 fps. The laptop was c
 
 ## QA audit, 2026-12-25 — the real city, not the bench map
 The bandwidth figures above come from `MATCH_MAP=bench`, which has no cars. In the city players play in, each client gets **7.4–7.8 KB/s** at 100 players (budget 4), about 3.3 KB/s of it moving traffic, which is sent at the full 20 Hz to everybody in range. The server tick stays inside its budget (p99 7.2–13.8 ms with 98 socket bots on the same laptop as the server and a browser). Full numbers: [review/qa-audit.md](review/qa-audit.md).
+
+**Fixed on 2026-12-26.** Empty and city cars are sent less often with distance (`CarInterest`), and every car sends only what changed. 98 bots on real sockets in the city, old and new code in turn on the same laptop, on battery:
+
+| | KB/s per client | tick p50 / p99 |
+|---|---|---|
+| before | 7.5, 7.7 | 11.5, 11.8 / 14.5, 13.5 ms |
+| after | 3.9, 4.0 | 11.8, 11.8 / 14.6, 14.7 ms |
+
+`tickBudget.test.ts` keeps the city under 4 KB/s.
+
+**What bloom costs.** Taken out for a moment on the 2020 MacBook Air at 1.6× sharpness, the street went from 32.1 to 30.9 ms a frame and the night from 38.6 to 38.0. It already runs at a quarter of the resolution, so making it cheaper wins next to nothing.
