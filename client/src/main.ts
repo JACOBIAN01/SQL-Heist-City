@@ -434,18 +434,19 @@ if (city)
     .finally(() => (cityOnItsWay = false));
 /** Everything the game can start without; downloads begin once you are in the match. */
 const later = new BackgroundLoads();
-if (bankMaterials) later.add('bank pictures', () => bankPictures.load());
-if (bankMaterials)
-  // Until it stands there, solid furniture shows as plain boxes.
+if (bankMaterials) {
+  later.add('bank pictures', () => bankPictures.load());
+  // Made here from what is there already: during a match it would hold up the game.
+  const built = standStill(buildBankFurniture(bankMaterials, MAP));
+  scene.add(built);
+  bankLod.add(built);
+  hideFurnitureBoxes(mapObject);
   later.add('bank furniture', async () => {
-    const built = standStill(buildBankFurniture(bankMaterials, MAP));
-    scene.add(built);
-    bankLod.add(built);
-    hideFurnitureBoxes(mapObject);
     const scanned = standStill(buildBankFurnishings(await loadFurnishings(), MAP));
     scene.add(scanned);
     bankLod.add(scanned);
   });
+}
 const predicted = new PredictedPlayer(player);
 const input = new InputSampler(window, undefined, bindings);
 input.setLook(spawn.yaw);
@@ -1635,13 +1636,12 @@ renderer.setAnimationLoop((now) => {
   last = now;
   stats.push(frameMs);
   renderer.info.reset();
-  // While you join and the rest of the art arrives, or a shader is being made, frames say nothing
-  // about how fast this machine draws.
+  // While you join, frames say nothing about how fast this machine draws. Without a graphics chip
+  // the same goes for as long as the rest of the art arrives.
   const settled =
     client.status !== 'connecting' &&
     client.status !== 'joining' &&
-    later.pending === 0 &&
-    !warmUp?.left;
+    (effects || later.pending === 0);
   if (settled && !sharpestNow && sharpness.push(frameMs) && !pinnedSharpness && !sharpParam)
     resize();
   aimAssist.update(frameMs / 1000);
@@ -1959,7 +1959,7 @@ renderer.setAnimationLoop((now) => {
   lighting.follow((driven && vehicles.modelOf(myCar.carId)?.object) ?? me.rig.object);
   const joining = client.status === 'connecting' || client.status === 'joining';
   if (joinPause.draws(joining, now, frameMs)) {
-    warmUp?.update();
+    warmUp?.before(covered, frameMs);
     clouds?.update(
       renderer,
       coverIn(weather),
@@ -1969,12 +1969,14 @@ renderer.setAnimationLoop((now) => {
     );
     scene.updateMatrixWorld();
     postFx.render();
+    warmUp?.after();
     photo.afterFrame();
     if (covered) {
       // What may come into view later is made ready behind the game.
       const left = shaders?.inView ?? 0;
       loading.preparing(left);
-      if (left === 0 && !cityOnItsWay && (clouds?.ready ?? true)) cityReady();
+      if (left === 0 && !cityOnItsWay && (clouds?.ready ?? true) && (warmUp?.done ?? true))
+        cityReady();
     }
   }
 
