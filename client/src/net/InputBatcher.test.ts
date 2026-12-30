@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { InputCommand } from '@heist/shared';
+import { Button, type InputCommand } from '@heist/shared';
 import { InputBatcher } from './InputBatcher';
 
-const cmd = (seq: number): InputCommand => ({
+const cmd = (seq: number, buttons = 0): InputCommand => ({
   seq,
   moveX: 0,
   moveY: 0,
   yaw: 0,
   pitch: 0,
-  buttons: 0,
+  buttons,
   viewLagMs: 0,
 });
 
@@ -23,6 +23,20 @@ describe('InputBatcher', () => {
     b.push(cmd(3));
     b.flush(34);
     expect(sent).toEqual([[1], [2, 3]]);
+  });
+
+  it('sends a fresh shot at once, and a trigger held down at the usual pace', () => {
+    const sent: number[][] = [];
+    const b = new InputBatcher((c) => sent.push(c.map((x) => x.seq)), 33);
+    b.push(cmd(1));
+    b.flush(0);
+    b.push(cmd(2, Button.Fire));
+    b.flush(8);
+    b.push(cmd(3, Button.Fire));
+    b.flush(16);
+    expect(sent).toEqual([[1], [2]]);
+    b.flush(42);
+    expect(sent).toEqual([[1], [2], [3]]);
   });
 
   it('sends nothing when idle', () => {
