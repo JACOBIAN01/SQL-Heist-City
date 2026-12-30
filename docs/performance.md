@@ -435,3 +435,42 @@ The bandwidth figures above come from `MATCH_MAP=bench`, which has no cars. In t
 `tickBudget.test.ts` keeps the city under 4 KB/s.
 
 **What bloom costs.** Taken out for a moment on the 2020 MacBook Air at 1.6× sharpness, the street went from 32.1 to 30.9 ms a frame and the night from 38.6 to 38.0. It already runs at a quarter of the resolution, so making it cheaper wins next to nothing.
+
+## Phase 69: what a frame is spent on (2026-12-30 and 31)
+The same MacBook Air (M1), 1440 × 900 with two pixels per CSS pixel, 1.15×, no server.
+
+**What the street costs.** Each thing switched off and on in turn, in a stopped frame. Measured on the code from before phase 68, so furniture and shadows cost less by now. The parts overlap and do not add up:
+
+| | ms a frame |
+|---|---|
+| City buildings (620,000 triangles) | 7.5 |
+| Pedestrians (about twenty) | 4.4 |
+| Light between near things, with the mirrors | 4.2 |
+| Street furniture and trees | 4.2 |
+| Drawing the shadow maps | 3.4–3.7 |
+| Upscaler | 2.7–3.0 |
+| Looking up the sun's shadow | 1.3–2.7 |
+| Banks | 2.4 |
+| Haze | 0.6–1.4 |
+| Bloom | 0.5 |
+
+Game logic, physics, sound and HUD are about 1 ms together, on the processor.
+
+**Before and after**, against the end of phase 68. Both builds stopped and timed in turns, seven pairs each (`__time()`, so without clouds and shadow maps):
+
+| | street | junction | lobby | night |
+|---|---|---|---|---|
+| before | 22.0 ms | 21.9 ms | 21.5 ms | 24.4 ms |
+| after | 19.8 ms | 19.6 ms | 20.0 ms | 22.3 ms |
+| draw calls | 229 → 216 | 213 → 193 | 261 → 244 | 198 → 183 |
+
+On the hill 1,325,000 triangles became 840,000 (18.6 → 16.6 ms).
+
+**The game running**, standing still, frames drawn a second in three stretches of 4 s:
+
+| | street | junction |
+|---|---|---|
+| before | 59.9, 58.0, 57.5 | 58.0, 57.5, 55.0 |
+| after | 60.0, 60.0, 60.0 | 60.0, 60.0, 59.2 |
+
+**Tried and dropped.** Motion in two channels instead of four: Three.js cannot blend into such a picture.

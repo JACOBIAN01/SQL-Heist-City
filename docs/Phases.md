@@ -1082,3 +1082,15 @@ The owner, on a MacBook Air: rich to look at, but it lags. Numbers in [performan
 | 68.4 | Aim for 60 | sharpness gives way below 53 fps, not 42, and never below the crisp lowest step | ✅ |
 | 68.5 | A long match | an hour's play on the hot laptop | needs the owner |
 | 68.6 | After the audit | input shows sooner; people, shadows and vaults cost less | ✅ in a crowd a picture is ready 32 ms after it is begun, was 63 |
+
+## Phase 69 — What a frame is spent on  ✅
+Every part of a frame measured, 2026-12-30 and 31. Numbers in [performance.md](performance.md).
+
+| Sub | What | Done when | Status |
+|---|---|---|---|
+| 69.1 | No tap is lost | a click shorter than a frame shoots, and a shot is sent at once | ✅ |
+| 69.2 | Others move evenly | the server's clock never jumps | ✅ it runs at most 4% fast or slow |
+| 69.3 | Light and upscaler | the same picture for less | ✅ |
+| 69.4 | Only what is seen | no grass out of view, no bank's inside from behind it | ✅ with 69.3 1.5–2.4 ms a frame |
+| 69.5 | One shader for the banks' surfaces | thirty-odd fewer to make while loading | ✅ |
+| 69.6 | Buildings | their triangles cost less with no visible change | open: 7.5 ms of the street, the largest item left |
