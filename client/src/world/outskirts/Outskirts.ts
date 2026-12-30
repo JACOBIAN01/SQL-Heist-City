@@ -1,5 +1,13 @@
 import { uniform } from 'three/tsl';
-import { Color, Group, InstancedMesh, Mesh, Object3D, type BufferGeometry } from 'three';
+import {
+  Color,
+  Group,
+  InstancedMesh,
+  Mesh,
+  Object3D,
+  type BufferGeometry,
+  type PerspectiveCamera,
+} from 'three';
 import { SeededRng, type CityLayout, type OutskirtsLayout } from '@heist/shared';
 import { createBakedColourMaterial } from '../../render/bakedColourMaterial';
 import type { Skins, SurfaceTextures } from '../city/building/surfaces';
@@ -53,7 +61,7 @@ export class Outskirts {
       this.land.push(mesh);
     }
     this.grass = rich ? new Grass(city, o) : undefined;
-    if (this.grass) this.root.add(this.grass.mesh);
+    if (this.grass) this.root.add(this.grass.root);
     this.sea = new Sea(o);
     this.farShore = new FarShore(o);
     this.root.add(this.sea.mesh, this.farShore.mesh);
@@ -76,9 +84,10 @@ export class Outskirts {
     this.farShore.setNight(night, hour);
   }
 
-  update(dtSeconds: number, rain: number, eye: { readonly x: number; readonly z: number }): void {
+  /** Call once the camera is where it stays for this frame. */
+  update(dtSeconds: number, rain: number, camera: PerspectiveCamera): void {
     this.sea.update(dtSeconds, rain);
-    this.grass?.update(eye);
+    this.grass?.update(camera);
   }
 
   /** Photographs of the ground have arrived: until then it is painted in plain colours. */

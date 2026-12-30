@@ -1,4 +1,12 @@
-import { DataUtils } from 'three';
+import {
+  DataUtils,
+  Frustum,
+  Matrix4,
+  PerspectiveCamera,
+  Vector3,
+  type InstancedBufferGeometry,
+  type Mesh,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 import { mapById, type CityLayout } from '@heist/shared';
 import { BEYOND, landHeight } from '../outskirts/terrain';
@@ -40,13 +48,62 @@ describe('Grass', () => {
       expect(Math.abs(at(x, z).high - landHeight(o, x, z))).toBeLessThan(0.6);
   });
 
-  it('is one draw call, and none in the middle of the city', () => {
+  const camera = new PerspectiveCamera(75, 16 / 9, 0.1, 800);
+  const lookFrom = (x: number, z: number, toX: number, toZ: number) => {
+    camera.position.set(x, landHeight(o, x, z) + 1.7, z);
+    camera.lookAt(toX, camera.position.y, toZ);
+    camera.updateMatrixWorld();
+  };
+  const patches = (grass: Grass) => grass.root.children as Mesh<InstancedBufferGeometry>[];
+
+  it('has every tuft once, and none in the middle of the city', () => {
     const grass = new Grass(city, o);
-    expect(grass.mesh.geometry.instanceCount).toBe(TUFTS);
-    expect(((grass.mesh.geometry.index?.count ?? 0) / 3) * TUFTS).toBeLessThan(900_000);
-    grass.update({ x: 0, z: 0 });
-    expect(grass.mesh.visible).toBe(false);
-    grass.update({ x: -230, z: 0 });
-    expect(grass.mesh.visible).toBe(true);
+    const count = patches(grass).reduce((n, p) => n + p.geometry.instanceCount, 0);
+    expect(count).toBe(TUFTS);
+    lookFrom(0, 0, 1, 0);
+    grass.update(camera);
+    expect(grass.root.visible).toBe(false);
+    lookFrom(-230, 0, -231, 0);
+    grass.update(camera);
+    expect(grass.root.visible).toBe(true);
+  });
+
+  it('draws every tuft in view, wherever you stand, and leaves out at least half', () => {
+    const grass = new Grass(city, o);
+    const root = new Vector3();
+    const view = new Frustum();
+    let drawn = 0;
+    const eyes = [
+      [-230, 0],
+      [-243.7, 61.3],
+      [-256.2, -88.8],
+      [231.9, -212.4],
+    ] as const;
+    for (const [n, [x, z]] of [...eyes, ...eyes].entries()) {
+      const way = n * 0.8;
+      lookFrom(x, z, x + Math.cos(way), z + Math.sin(way));
+      grass.update(camera);
+      view.setFromProjectionMatrix(
+        new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      );
+      for (const patch of patches(grass)) {
+        if (patch.visible) {
+          drawn += patch.geometry.instanceCount;
+          continue;
+        }
+        const seeds = patch.geometry.getAttribute('aSeed');
+        for (let i = 0; i < seeds.count; i++) {
+          // As the shader places it.
+          const place = (seed: number, eye: number) => {
+            const s = seed - eye / 50;
+            return (s - Math.floor(s) - 0.5) * 50 + eye;
+          };
+          const [tx, tz] = [place(seeds.getX(i), x), place(seeds.getY(i), z)];
+          if (Math.hypot(tx - x, tz - z) > 24.5) continue;
+          expect(view.containsPoint(root.set(tx, landHeight(o, tx, tz), tz))).toBe(false);
+        }
+      }
+    }
+    expect(drawn / (eyes.length * 2 * TUFTS)).toBeLessThan(0.5);
   });
 });

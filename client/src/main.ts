@@ -1933,7 +1933,7 @@ renderer.setAnimationLoop((now) => {
     serverClock.ready ? (serverClock.serverTimeAt(now) - INTERP_DELAY_MS) / 1000 : undefined,
   );
   vehicles.dress(lighting.state.night, camera.position, frameMs / 1000);
-  outskirts?.update(frameMs / 1000, weather.rain, camera.position);
+  outskirts?.update(frameMs / 1000, weather.rain, camera);
   if (lightGrid) {
     lightGrid.begin(camera.position.x, camera.position.z);
     const { night } = lighting.state;
