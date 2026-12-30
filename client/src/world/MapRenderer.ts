@@ -1,4 +1,5 @@
 import {
+  type BufferGeometry,
   BoxGeometry,
   CanvasTexture,
   CylinderGeometry,
@@ -13,6 +14,7 @@ import {
   SRGBColorSpace,
   type Object3D,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AnchorKind, GameMap, MapBox, MapBoxKind } from '@heist/shared';
 
 const ANCHOR_COLOR: Readonly<Record<AnchorKind, number>> = {
@@ -120,15 +122,20 @@ export function buildMapObject(map: GameMap, skip: (b: MapBox) => boolean = () =
   }
 
   // A glowing pad on the floor wherever F does something.
-  for (const a of map.anchors ?? []) {
-    const color = ANCHOR_COLOR[a.kind];
-    const pad = new Mesh(
-      new CylinderGeometry(a.radius * 0.6, a.radius * 0.6, 0.06, 24),
+  const pads = new Map<AnchorKind, BufferGeometry[]>();
+  for (const { kind, radius, x, y, z } of map.anchors ?? []) {
+    const pad = new CylinderGeometry(radius * 0.6, radius * 0.6, 0.06, 24);
+    pads.set(kind, [...(pads.get(kind) ?? []), pad.translate(x, y + 0.03, z)]);
+  }
+  // One mesh a kind: there are over forty pads, and they never move.
+  for (const [kind, all] of pads) {
+    const color = ANCHOR_COLOR[kind];
+    const mesh = new Mesh(
+      mergeGeometries(all),
       new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6 }),
     );
-    pad.position.set(a.x, a.y + 0.03, a.z);
-    pad.name = `anchor-${a.id}`;
-    root.add(pad);
+    mesh.name = `anchors-${kind}`;
+    root.add(mesh);
   }
   return root;
 }
