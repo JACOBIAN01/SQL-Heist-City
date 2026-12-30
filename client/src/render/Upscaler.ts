@@ -1,5 +1,15 @@
-import type { RenderTarget } from 'three';
-import type { Node, NodeBuilder, NodeMaterial, TextureNode } from 'three/webgpu';
+import { Texture, Vector2, type Matrix4, type PerspectiveCamera, type RenderTarget } from 'three';
+import {
+  NodeMaterial,
+  QuadMesh,
+  RendererUtils,
+  type Node,
+  type NodeBuilder,
+  type NodeFrame,
+  type TextureNode,
+  type UniformNode,
+  type Renderer,
+} from 'three/webgpu';
 import {
   Fn,
   If,
@@ -28,15 +38,34 @@ const LEAST = 0.015;
 /** How far a drawn dot's colour reaches, as a bell: bigger is narrower. */
 const REACH = 2.29;
 
+const size = new Vector2();
+const quad = new QuadMesh(new NodeMaterial());
+let state: ReturnType<typeof RendererUtils.resetRendererState>;
+
+function paint(renderer: Renderer, material: NodeMaterial, to: RenderTarget): void {
+  renderer.setRenderTarget(to);
+  quad.material = material;
+  quad.name = material.name;
+  quad.render(renderer);
+  renderer.setRenderTarget(null);
+}
+
 /** What three.js's upscaler keeps to itself. */
 interface Inside {
   readonly _jitterOffset: Node<'vec2'>;
-  readonly _cameraNearFar: Node<'vec2'>;
+  readonly _cameraNearFar: UniformNode<'vec2', Vector2>;
   readonly _previousDepthNode: TextureNode;
-  readonly _previousCameraProjectionMatrixInverse: Node<'mat4'>;
-  readonly _previousCameraWorldMatrix: Node<'mat4'>;
-  readonly _cameraWorldMatrixInverse: Node<'mat4'>;
-  readonly _historyRenderTarget: RenderTarget;
+  readonly _previousDepthRenderTarget: RenderTarget;
+  readonly _previousCameraProjectionMatrixInverse: UniformNode<'mat4', Matrix4>;
+  readonly _previousCameraWorldMatrix: UniformNode<'mat4', Matrix4>;
+  readonly _cameraWorldMatrix: UniformNode<'mat4', Matrix4>;
+  readonly _cameraWorldMatrixInverse: UniformNode<'mat4', Matrix4>;
+  readonly _cameraProjectionMatrixInverse: UniformNode<'mat4', Matrix4>;
+  readonly _textureNode: TextureNode;
+  readonly _seedMaterial: NodeMaterial;
+  _historyRenderTarget: RenderTarget;
+  _resolveRenderTarget: RenderTarget;
+  _needsPostProcessingSync: boolean;
   readonly _resolveMaterial: NodeMaterial & {
     colorNode: Node | null;
     outputNode: Node | null;
@@ -78,9 +107,81 @@ function lastPicture(picture: TextureNode, at: Node<'vec2'>, size: Node<'vec2'>)
  * what they show adds up. The bookkeeping is three.js's TAAUNode; how a dot is worked out is ours:
  *  - the last picture is read with a curve, so it stays sharp while the camera moves;
  *  - a frame counts for a dot only as far as one of its drawn dots lies near it, so fine detail is
- *    gathered over frames instead of being smeared over the gaps.
+ *    gathered over frames instead of being smeared over the gaps;
+ *  - this picture and the last one change places each frame. Why: three.js copies the one into the
+ *    other, all of the finished picture's dots, and keeps a second texture that nobody reads.
  */
 export class Upscaler extends TAAUNode {
+  /** The last picture, as the shader reads it. */
+  private readonly last = texture(new Texture());
+
+  constructor(...args: ConstructorParameters<typeof TAAUNode>) {
+    super(...args);
+    const inside = this as unknown as Inside;
+    inside._historyRenderTarget.dispose();
+    inside._historyRenderTarget = inside._resolveRenderTarget.clone();
+    // Why: three.js tells two textures in one place apart by their version alone. With the same one it
+    // would go on reading the first, and nothing would ever add up.
+    inside._historyRenderTarget.texture.needsUpdate = true;
+    this.last.value = inside._historyRenderTarget.texture;
+  }
+
+  /** Three.js's own, but for the end: the pictures change places. */
+  override updateBefore({ renderer }: NodeFrame): undefined {
+    if (!renderer) return;
+    const inside = this as unknown as Inside;
+    const camera = this.camera as PerspectiveCamera;
+    inside._previousCameraWorldMatrix.value.copy(inside._cameraWorldMatrix.value);
+    inside._previousCameraProjectionMatrixInverse.value.copy(
+      inside._cameraProjectionMatrixInverse.value,
+    );
+    inside._cameraNearFar.value.set(camera.near, camera.far);
+    inside._cameraWorldMatrix.value.copy(camera.matrixWorld);
+    inside._cameraWorldMatrixInverse.value.copy(camera.matrixWorldInverse);
+    inside._cameraProjectionMatrixInverse.value.copy(camera.projectionMatrixInverse);
+
+    const { width, height } = renderer.getDrawingBufferSize(size);
+    state = RendererUtils.resetRendererState(renderer, state);
+    const { _historyRenderTarget: before } = inside;
+    const fresh = before.width !== width || before.height !== height;
+    this.setSize(width, height);
+    if (fresh) {
+      renderer.initRenderTarget(before);
+      renderer.initRenderTarget(inside._resolveRenderTarget);
+      // Nothing to go on from: this frame, enlarged.
+      paint(renderer, inside._seedMaterial, before);
+    }
+    if (inside._needsPostProcessingSync) {
+      const { width: w, height: h } = this.beautyNode.value.image as {
+        width: number;
+        height: number;
+      };
+      this.setViewOffset(w, h);
+      inside._needsPostProcessingSync = false;
+    }
+    this.last.value = before.texture;
+    paint(renderer, inside._resolveMaterial, inside._resolveRenderTarget);
+    inside._textureNode.value = inside._resolveRenderTarget.texture;
+    inside._historyRenderTarget = inside._resolveRenderTarget;
+    inside._resolveRenderTarget = before;
+    this.keepDepth(renderer, inside);
+    RendererUtils.restoreRendererState(renderer, state);
+  }
+
+  private keepDepth(renderer: Renderer, inside: Inside): void {
+    const depth = this.depthNode.value as Texture;
+    const { width, height } = (depth.image ?? {}) as { width?: number; height?: number };
+    if (!width || !height) return;
+    const kept = inside._previousDepthRenderTarget;
+    if (kept.width !== width || kept.height !== height) {
+      kept.setSize(width, height);
+      renderer.initRenderTarget(kept);
+    }
+    const to = kept.depthTexture as Texture;
+    renderer.copyTextureToTexture(depth, to);
+    inside._previousDepthNode.value = to;
+  }
+
   override setup(builder: NodeBuilder): Node {
     const made = super.setup(builder) as Node;
     const inside = this as unknown as Inside;
@@ -90,7 +191,7 @@ export class Upscaler extends TAAUNode {
   }
 
   private resolve(inside: Inside): Node<'vec4'> {
-    const history = texture(inside._historyRenderTarget.texture);
+    const history = this.last;
     const jitter = inside._jitterOffset;
     return Fn(() => {
       const here = uv();
