@@ -37,6 +37,9 @@ export class ShapedStandardMaterial extends MeshStandardNodeMaterial implements 
     const m = new ShapedStandardMaterial();
     m.copy(plain as unknown as MeshStandardNodeMaterial);
     m.alphaTest = plain.alphaTest; // an accessor, which copy() leaves out
+    // Why: copy() sends this through JSON, and vectors in it come out as plain objects. The shader of
+    // the bank's surfaces reads its numbers from here, and three.js then cannot tell their type.
+    m.userData = { ...plain.userData };
     return m;
   }
 
