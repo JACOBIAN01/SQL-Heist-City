@@ -56,6 +56,15 @@ describe('BankLod', () => {
     expect(shown(shell)).toEqual([false, false]);
   });
 
+  it('draws nothing of the inside for whoever stands behind the bank, away from its door', () => {
+    const { lod, groups } = scene();
+    lod.update(100, 0, 50 - BANK_1.depth / 2 - 3);
+    expect(shown(groups)).toEqual([false, false, false]);
+    // Beside its front the camera may already look in.
+    lod.update(100 + BANK_1.width / 2 + 3, 0, 50 + BANK_1.depth / 2 - 2);
+    expect(shown(groups)).toEqual([true, false, false]);
+  });
+
   it('draws only the ground floor from the street, near the bank', () => {
     const { lod, groups } = scene();
     lod.update(100, 0, 50 + BANK_1.depth / 2 + 10);
