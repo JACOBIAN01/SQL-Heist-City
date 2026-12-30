@@ -37,7 +37,9 @@ export class PointerLock {
   }
 
   private readonly onClick = (): void => {
-    if (!this.locked) void this.element.requestPointerLock?.();
+    if (this.locked) return;
+    // Refused for a second after Esc: "click to play" is still there to click again.
+    Promise.resolve(this.element.requestPointerLock?.()).catch(() => {});
   };
 
   private readonly onMouse = (event: MouseEvent): void => {
