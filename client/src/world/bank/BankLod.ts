@@ -15,6 +15,11 @@ export const BANK_LOD = {
   shellRange: 160,
   /** From the street, small things on the ground floor (cups, screens) are drawn only this near. */
   fineRange: 14,
+  /**
+   * The only door is in the front (+z). Whoever stands this far behind that front (m) cannot look in
+   * through it, and nothing of the inside is drawn. More than the camera is ever ahead of you.
+   */
+  behindDoor: 6,
   /** Storeys above and below the player's that are still drawn inside. */
   storeysAround: 1,
 } as const;
@@ -107,6 +112,7 @@ export class BankLod {
         e.group.visible = !inside || here === 0;
       } else if (distance > (e.shell ? this.settings.shellRange : this.settings.range))
         e.group.visible = false;
+      else if (!inside && z < r.maxZ - this.settings.behindDoor) e.group.visible = false;
       else if (!inside)
         // From the street: the ground floor, through the door.
         e.group.visible = e.storey === 0 && (!e.fine || distance <= this.settings.fineRange);

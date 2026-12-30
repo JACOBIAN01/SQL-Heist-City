@@ -84,8 +84,10 @@ export function isOne(node: unknown): boolean {
  * The scene's environment: gives every material the sky, or indoors the room, as its light and
  * its reflection, and what is `around` it on the screen.
  */
-export const skyEnvironment = (around?: Around) =>
-  Fn((_inputs: unknown, builder: unknown) => {
+export const skyEnvironment = (around?: Around) => {
+  // Why one node for both questions a material asks (see below): the shader then works it out once.
+  const light = around?.light().toVar();
+  return Fn((_inputs: unknown, builder: unknown) => {
     const { context } = builder as EnvironmentBuilder;
     const direction = vec3(context.getUV(null, builder)).toVar();
     const level = context.getTextureLevel(null);
@@ -101,16 +103,18 @@ export const skyEnvironment = (around?: Around) =>
       });
     }
     const sky = clear.mul(SKY.strength);
-    const light = sky.toVar();
+    const open = sky.toVar();
     const inside = indoors().toVar();
     If(inside.greaterThan(0), () => {
       const room = mirrors ? roomMirror(direction, blur) : roomLight(direction);
-      light.assign(mix(light, room, inside));
+      open.assign(mix(open, room, inside));
     });
-    if (!around) return light;
-    const near = around.light().toVar();
-    const lit = light.mul(near.a).add(near.rgb.mul(blur));
+    if (!around || !light) return open;
+    // Kept here, before the mirror's branch: what is first worked out inside a branch (the motion of
+    // this dot, which the upscaler needs too) would be missing for all who do not take it.
+    const lit = open.mul(light.a).add(light.rgb.mul(blur)).toVar();
     if (!mirrors) return lit;
     const seen = around.mirror(direction, blur).toVar();
     return mix(lit, seen.rgb, seen.a);
   })();
+};

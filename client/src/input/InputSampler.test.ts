@@ -48,6 +48,28 @@ describe('InputSampler', () => {
     expect(input.closingByMistake).toBe(false);
   });
 
+  it('shoots and jumps on a tap that is over before the next command, once', () => {
+    input.setLooking(true);
+    input.pressMouse(0, true);
+    input.pressMouse(0, false);
+    key('keydown', 'Space');
+    key('keyup', 'Space');
+    expect(input.sample().buttons).toBe(Button.Fire | Button.Jump);
+    expect(input.sample().buttons).toBe(0);
+    input.setActionHeld('fire', true);
+    input.setActionHeld('fire', false);
+    expect(input.sample().buttons).toBe(Button.Fire);
+    expect(input.sample().buttons).toBe(0);
+  });
+
+  it('forgets a tap once the mouse is given back', () => {
+    input.setLooking(true);
+    input.pressMouse(0, true);
+    input.pressMouse(0, false);
+    input.setLooking(false);
+    expect(input.sample().buttons).toBe(0);
+  });
+
   it('keeps the body still while the keys are for something else, but still knows what is held', () => {
     key('keydown', 'KeyW');
     key('keydown', 'Space');

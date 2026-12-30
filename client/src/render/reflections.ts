@@ -9,7 +9,11 @@ import {
   cameraViewMatrix,
   float,
   interleavedGradientNoise,
+  metalness,
+  mix,
+  normalViewGeometry,
   positionView,
+  positionViewDirection,
   screenCoordinate,
   texture,
   vec2,
@@ -25,6 +29,10 @@ const REACH = 45;
 const THICKNESS = 1.2;
 /** Rougher than this a surface mirrors nothing you could make out. */
 export const ROUGHEST = 0.5;
+/** The same for stone, paint and the like seen from the front: they throw back a twentieth of the light. */
+export const ROUGHEST_FACED = 0.3;
+/** How far from the front that is: the cosine of the angle where it starts and where it is reached. */
+const FACED = { from: 0.45, to: 0.65 } as const;
 
 /** The last finished frame, small: its colours, and how far away each dot is (m). */
 export interface Seen {
@@ -42,7 +50,13 @@ export interface Seen {
 export const mirrored = (seen: Seen, motion: Node<'vec2'>) =>
   Fn(([direction, blur]: [Node<'vec3'>, Node<'float'>]) => {
     const found = vec4(0).toVar();
-    If(blur.lessThan(ROUGHEST), () => {
+    // Why: following the ray is the dearest thing a wall does, and most walls are seen from the front.
+    const faced = normalViewGeometry
+      .dot(positionViewDirection)
+      .smoothstep(FACED.from, FACED.to)
+      .mul(metalness.oneMinus());
+    const roughest = mix(ROUGHEST, ROUGHEST_FACED, faced).toVar();
+    If(blur.lessThan(roughest), () => {
       const from = positionView;
       const ray = cameraViewMatrix.mul(vec4(direction, 0)).xyz.normalize().toVar();
       const colourAt = texture(seen.colour) as unknown as TextureNode<'vec4'>;
@@ -91,7 +105,7 @@ export const mirrored = (seen: Seen, motion: Node<'vec2'>) =>
         const edge = at.x.min(at.y).min(at.x.oneMinus()).min(at.y.oneMinus());
         const sure = edge
           .smoothstep(0, 0.08)
-          .mul(blur.smoothstep(ROUGHEST * 0.5, ROUGHEST).oneMinus())
+          .mul(blur.smoothstep(roughest.mul(0.5), roughest).oneMinus())
           .mul(far.div(longest).smoothstep(0.7, 1).oneMinus());
         found.assign(vec4(colourAt.sample(at).level(float(0)).rgb, sure));
       });

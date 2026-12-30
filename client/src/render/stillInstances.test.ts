@@ -1,5 +1,6 @@
-import { BoxGeometry, Matrix4, MeshStandardMaterial, Vector3 } from 'three';
+import { BoxGeometry, Matrix4, MeshStandardMaterial, Vector3, Vector4 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { createBankMaterials } from '../world/bank/bankMaterials';
 import { stillInstances } from './stillInstances';
 
 describe('stillInstances', () => {
@@ -48,5 +49,13 @@ describe('stillInstances', () => {
     expect(tables.material).toBe(chairs.material);
     const other = stillInstances(box, new MeshStandardMaterial(), [at(1)]).material;
     expect(other.shapePositionNode).toBe(chairs.material.shapePositionNode);
+  });
+
+  it("keeps the numbers of a bank's surface as vectors, which its shader reads them as", () => {
+    const { doorSteel } = createBankMaterials();
+    const { userData } = stillInstances(box, doorSteel, [at(1)]).material;
+    expect(Object.keys(userData)).toEqual(Object.keys(doorSteel.userData));
+    expect(Object.values(userData).length).toBeGreaterThan(0);
+    for (const v of Object.values(userData)) expect(v).toBeInstanceOf(Vector4);
   });
 });

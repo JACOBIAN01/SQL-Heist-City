@@ -1,15 +1,21 @@
 import {
+  Box3,
   BufferAttribute,
   DataTexture,
   DataUtils,
   DoubleSide,
+  Frustum,
+  Group,
   HalfFloatType,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   LinearFilter,
+  Matrix4,
   Mesh,
   RGFormat,
+  Vector3,
   type BufferGeometry,
+  type PerspectiveCamera,
 } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
@@ -35,6 +41,13 @@ import { BEYOND, landHeight, surfaceAt } from '../outskirts/terrain';
 /** Tufts round you, and the side of the square they stand in (m). */
 export const TUFTS = 52000;
 const BOX = 50;
+/** From here on (m) every blade has sunk into the ground. */
+const GONE = BOX * 0.49;
+/** The square is cut into this many patches a side, so that those behind you are left out. */
+const PATCHES = 8;
+const PATCH = BOX / PATCHES;
+/** A box round a patch: it, blades that lean out, and up and down the slope of a hill under it. */
+const AROUND = new Vector3(PATCH + 1, 6, PATCH + 1);
 const BLADES = 5;
 /** Dots a side of the map that says how high the land is and where grass grows. */
 const MAP = 512;
@@ -97,39 +110,102 @@ export function growthMap(city: CityLayout, o: OutskirtsLayout, size = MAP): Uin
  * Blades of grass on the open land round you (60.3). They stand in a square that goes with the
  * camera: one that leaves it on one side comes in on the other, at a place of its own, so a tuft
  * never moves while you look at it. How high the ground is there is read from a small map.
+ * It is drawn in patches. Why: two thirds of the square are behind you, beside you or too far off,
+ * and the graphics chip works out every blade it is given, seen or not.
  */
 export class Grass {
-  readonly mesh: Mesh<InstancedBufferGeometry, MeshStandardNodeMaterial>;
+  readonly root = new Group();
+  private readonly patches: Mesh[] = [];
   private readonly inCity: number;
+  private readonly view = new Frustum();
+  private readonly projected = new Matrix4();
+  private readonly middle = new Vector3();
+  private readonly box = new Box3();
 
-  constructor(city: CityLayout, o: OutskirtsLayout) {
+  constructor(
+    city: CityLayout,
+    private readonly o: OutskirtsLayout,
+  ) {
     this.inCity = city.halfSize - BOX / 2;
     const shape = tuft();
-    const geometry = new InstancedBufferGeometry();
-    geometry.setAttribute('position', new BufferAttribute(shape.position, 3));
-    geometry.setAttribute('aBlade', new BufferAttribute(shape.side, 2));
-    geometry.setIndex(shape.index);
+    const position = new BufferAttribute(shape.position, 3);
+    const blade = new BufferAttribute(shape.side, 2);
+    const index = new BufferAttribute(new Uint16Array(shape.index), 1);
     let seed = 4242;
     const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-    geometry.setAttribute(
-      'aSeed',
-      new InstancedBufferAttribute(new Float32Array(TUFTS * 4).map(rnd), 4),
-    );
-    geometry.instanceCount = TUFTS;
+    const seeds: number[][] = Array.from({ length: PATCHES * PATCHES }, () => []);
+    for (let i = 0; i < TUFTS; i++) {
+      const own = [rnd(), rnd(), rnd(), rnd()] as const;
+      seeds[Math.floor(own[1] * PATCHES) * PATCHES + Math.floor(own[0] * PATCHES)]?.push(...own);
+    }
     const map = new DataTexture(growthMap(city, o), MAP, MAP, RGFormat, HalfFloatType);
     map.minFilter = map.magFilter = LinearFilter;
     map.needsUpdate = true;
-    this.mesh = new Mesh(geometry as BufferGeometry as InstancedBufferGeometry, material(map, o));
-    this.mesh.name = 'grass';
-    this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
+    const grass = material(map, o);
+    this.root.name = 'grass';
+    for (const own of seeds) {
+      const geometry = new InstancedBufferGeometry();
+      geometry.setAttribute('position', position);
+      geometry.setAttribute('aBlade', blade);
+      geometry.setIndex(index);
+      geometry.setAttribute('aSeed', new InstancedBufferAttribute(new Float32Array(own), 4));
+      geometry.instanceCount = own.length / 4;
+      const mesh = new Mesh(geometry as BufferGeometry, grass);
+      mesh.name = 'grass';
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      this.patches.push(mesh);
+      this.root.add(mesh);
+    }
   }
 
-  /** Not worth drawing where none of it can grow. */
-  update(at: { readonly x: number; readonly z: number }): void {
-    this.mesh.visible = Math.max(Math.abs(at.x), Math.abs(at.z)) > this.inCity;
+  /** Call once the camera is where it stays for this frame. */
+  update(camera: PerspectiveCamera): void {
+    const { x, z } = camera.position;
+    // Not worth drawing where none of it can grow.
+    this.root.visible = Math.max(Math.abs(x), Math.abs(z)) > this.inCity;
+    if (!this.root.visible) return;
+    camera.updateMatrixWorld();
+    this.projected.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.view.setFromProjectionMatrix(
+      this.projected,
+      camera.coordinateSystem,
+      camera.reversedDepth,
+    );
+    for (let i = 0; i < this.patches.length; i++) {
+      const patch = this.patches[i];
+      if (patch) patch.visible = this.inView(i % PATCHES, Math.floor(i / PATCHES), x, z);
+    }
+  }
+
+  /**
+   * Whether any of a patch may show. Its tufts stand every BOX metres (see `flat` in the shader);
+   * at the edge of the square, part of it is on one side of you and part on the other.
+   */
+  private inView(i: number, j: number, eyeX: number, eyeZ: number): boolean {
+    const x = nearest((i + 0.5) * PATCH - BOX / 2, eyeX);
+    const z = nearest((j + 0.5) * PATCH - BOX / 2, eyeZ);
+    const otherX = x - Math.sign(x - eyeX) * BOX;
+    const otherZ = z - Math.sign(z - eyeZ) * BOX;
+    return (
+      this.shows(x, z, eyeX, eyeZ) ||
+      this.shows(otherX, z, eyeX, eyeZ) ||
+      this.shows(x, otherZ, eyeX, eyeZ) ||
+      this.shows(otherX, otherZ, eyeX, eyeZ)
+    );
+  }
+
+  private shows(x: number, z: number, eyeX: number, eyeZ: number): boolean {
+    const dx = Math.max(0, Math.abs(x - eyeX) - PATCH / 2);
+    const dz = Math.max(0, Math.abs(z - eyeZ) - PATCH / 2);
+    if (dx * dx + dz * dz > GONE * GONE) return false;
+    this.middle.set(x, landHeight(this.o, x, z), z);
+    return this.view.intersectsBox(this.box.setFromCenterAndSize(this.middle, AROUND));
   }
 }
+
+/** The one of the places `BOX` metres apart that is nearest to `eye`. */
+const nearest = (at: number, eye: number) => at + Math.round((eye - at) / BOX) * BOX;
 
 function material(map: DataTexture, o: OutskirtsLayout): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ name: 'grass', side: DoubleSide, roughness: 0.8 });
@@ -151,7 +227,7 @@ function material(map: DataTexture, o: OutskirtsLayout): MeshStandardNodeMateria
     .add(0.12)
     .mul(bare.mul(0.75).oneMinus())
     .mul(step(0.97, here.y))
-    .mul(smoothstep(BOX * 0.3, BOX * 0.49, away).oneMinus())
+    .mul(smoothstep(BOX * 0.3, GONE, away).oneMinus())
     .toVar();
   const a = own.w.mul(40);
   const [c, s] = [a.cos(), a.sin()];

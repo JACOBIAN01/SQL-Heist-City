@@ -9,7 +9,7 @@ import {
   type Scene,
 } from 'three';
 import type { Node } from 'three/webgpu';
-import { attribute, float, ivec2, max, mix, textureLoad, vec3, vec4 } from 'three/tsl';
+import { Fn, If, attribute, float, ivec2, max, mix, textureLoad, vec3, vec4 } from 'three/tsl';
 import { ownPicture } from '../../render/ownPicture';
 import { ShapedStandardMaterial } from '../../render/shapedMaterials';
 import type { BakedPedestrian, PedestrianShape } from './bakePedestrian';
@@ -194,7 +194,15 @@ function material(baked: BakedPedestrian, sharp: boolean): ShapedStandardMateria
   const row = (r: number): Vec4 => {
     const now = mix(rowIn(pose.x, r), rowIn(pose.y, r), pose.z);
     const left = () => mix(rowIn(was.x, r), rowIn(was.y, r), was.z);
-    return (sharp ? mix(now, left(), was.w) : now) as Vec4;
+    if (!sharp) return now as Vec4;
+    // Most of the time nobody changes what they do: then the old move is not read at all.
+    return Fn(() => {
+      const at = vec4(now).toVar();
+      If(was.w.greaterThan(0), () => {
+        at.assign(mix(at, left(), was.w));
+      });
+      return at;
+    })() as unknown as Vec4;
   };
   const rows = [row(0), row(1), row(2)] as const;
   type Rows = readonly [Vec4, Vec4, Vec4];
