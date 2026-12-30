@@ -11,6 +11,18 @@ describe('bank materials', () => {
     }
   });
 
+  it('draws every photographed surface with one shader, each with its own numbers', () => {
+    const materials = createBankMaterials();
+    const names = Object.keys(SURFACES) as (keyof typeof SURFACES)[];
+    expect(new Set(names.map((n) => materials[n].customProgramCacheKey())).size).toBe(1);
+    expect(materials.gold.userData.make).toMatchObject({ y: 0, w: 1 });
+    expect(materials.marble.userData.look).toMatchObject({
+      z: 0.13,
+      w: pictureOf('marbleBlack').layer,
+    });
+    expect(materials.walnut.userData.layer.x).toBe(pictureOf('walnut').layer);
+  });
+
   it('shows plain colours until the photographs are there, then those', () => {
     const pictures = new BankPictures();
     expect(pictures.colour.value.image).toMatchObject({ width: 1, depth: BANK_PICTURES.length });

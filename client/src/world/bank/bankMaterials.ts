@@ -1,4 +1,4 @@
-import { Color, Vector2, Vector4, type Texture } from 'three';
+import { Color, Vector4, type Texture } from 'three';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import {
   cameraViewMatrix,
@@ -162,25 +162,67 @@ export class BankPictures {
   }
 }
 
+/** What a style says, as numbers for the shader: kept in each material's `userData`. */
+interface StyleNumbers {
+  /** Size of a slab (m), how far every other row is pushed along, width of the joint (m). */
+  readonly cut: Vector4;
+  /** How light the joint is, how much slabs differ, size of the inset (m), its picture. */
+  readonly look: Vector4;
+  /** The tint, and how much of the grain shows. */
+  readonly tint: Vector4;
+  /** The picture's average colour, and what multiplies its roughness. */
+  readonly mean: Vector4;
+  /** Metres the picture covers, 1 if cut into slabs, depth of the relief, metalness. */
+  readonly make: Vector4;
+  /** Which picture. */
+  readonly layer: Vector4;
+}
+
+const withFourth = (colour: Color, w: number) => new Vector4(colour.r, colour.g, colour.b, w);
+
+function numbersOf(style: SurfaceStyle): StyleNumbers {
+  const { layer, metres, colour } = pictureOf(style.picture);
+  const { w = 0, h = 1, shift = 0, gap = 0.003, joint = 0.45 } = style.slabs ?? {};
+  const { differ = 0.08, inset } = style.slabs ?? {};
+  const insetLayer = inset ? pictureOf(inset.picture).layer : layer;
+  return {
+    cut: new Vector4(w || 1, h, shift, gap),
+    look: new Vector4(joint, differ, inset?.size ?? 0, insetLayer),
+    tint: withFourth(new Color(style.tint ?? 0xffffff), style.grain ?? 1),
+    mean: withFourth(new Color(colour), style.rough ?? 1),
+    make: new Vector4(metres * (style.scale ?? 1), w ? 1 : 0, style.relief ?? 1, style.metal ?? 0),
+    layer: new Vector4(layer),
+  };
+}
+
+/** One of the {@link StyleNumbers} of whichever material is being drawn. */
+const styleNumber = (name: keyof StyleNumbers) =>
+  uniform(new Vector4()).onObjectUpdate(
+    ({ material }) => (material as { userData: Partial<StyleNumbers> } | null)?.userData[name],
+  );
+
+type PhotoNodes = Pick<
+  MeshStandardNodeMaterial,
+  'colorNode' | 'roughnessNode' | 'metalnessNode' | 'normalNode'
+>;
+
 /**
  * A photographed surface, cut into slabs if it is stone. No two slabs show the same piece of the
  * picture, and each lies a hair differently, so that a polished floor mirrors a room in pieces, as
  * real ones do.
- * Everything a style says is a uniform, not a number in the shader. Why: all of them are then one
- * shader, compiled once.
+ *
+ * Why (Flyweight): these nodes are made once and shared by every surface, and what a style says is
+ * read from the material being drawn. three.js tells shaders apart by their nodes, so nodes of
+ * their own would have each of the thirty-odd surfaces built anew, some 25 ms apiece.
  */
-function photographed(name: string, style: SurfaceStyle, from: BankPictures) {
-  const m = new MeshStandardNodeMaterial({ name: `bank-${name}` });
-  const { layer, metres, colour } = pictureOf(style.picture);
-  const { w = 0, h = 1, shift = 0, gap = 0.003, joint = 0.45 } = style.slabs ?? {};
-  const { differ = 0.08, inset } = style.slabs ?? {};
-  const size = uniform(metres * (style.scale ?? 1));
-  const cut = uniform(new Vector4(w || 1, h, shift, gap));
-  const isCut = uniform(w ? 1 : 0);
-  const look = uniform(new Vector2(joint, differ));
-  const other = inset ? pictureOf(inset.picture) : { layer, metres };
-  const letIn = uniform(new Vector2(inset?.size ?? 0, other.layer));
-  const own = uniform(layer);
+function photographed(from: BankPictures): PhotoNodes {
+  const cut = styleNumber('cut');
+  const look = styleNumber('look');
+  const tinted = styleNumber('tint');
+  const average = styleNumber('mean');
+  const make = styleNumber('make');
+  const own = styleNumber('layer').x;
+  const [size, isCut] = [make.x, make.y];
 
   const at = uv();
   const row = at.y.div(cut.y).floor();
@@ -193,14 +235,14 @@ function photographed(name: string, style: SurfaceStyle, from: BankPictures) {
   /** Metres to the nearest edge of the slab, across and up. */
   const inside = vec2(across.fract(), at.y.div(cut.y).fract()).toVar();
   const edge = inside.min(inside.oneMinus()).mul(cut.xy).toVar();
-  const isInset = edge.x.add(edge.y).lessThan(letIn.x).toVar();
+  const isInset = edge.x.add(edge.y).lessThan(look.z).toVar();
   // Turned by quarters, and moved: every slab is sawn from another part of the block.
   const flat = at.div(size).toVar();
   const turned = chance.x.greaterThan(0.5).select(vec2(flat.y, flat.x.negate()), flat);
   const place = turned.add(chance.yz.mul(17));
   // The step from one slab to the next is none for the picture: its size comes from the metres.
   const [dx, dy] = [dFdx(flat).mul(mipStep), dFdy(flat).mul(mipStep)];
-  const index = int(isInset.select(letIn.y, own).add(0.5)).toVar();
+  const index = int(isInset.select(look.w, own).add(0.5)).toVar();
   const photo = from.colour.sample(place).depth(index).grad(dx, dy).toVar();
   const detail = from.relief.sample(place).depth(index).grad(dx, dy).toVar();
 
@@ -209,21 +251,19 @@ function photographed(name: string, style: SurfaceStyle, from: BankPictures) {
   // From far off a joint is thinner than a dot: it fades to its share of the picture.
   const joints = mix(float(1), seam, cut.w.div(dot).mul(1.5).clamp(0, 1).mul(isCut)).toVar();
   const shade = chance.z.sub(0.5).mul(look.y).add(1);
-  const tint = uniform(new Color(style.tint ?? 0xffffff)) as unknown as Node<'vec3'>;
-  const mean = uniform(new Color(colour)) as unknown as Node<'vec3'>;
-  const grain = isInset.select(1, uniform(style.grain ?? 1));
-  m.colorNode = mix(mean, photo.rgb, grain)
-    .mul(isInset.select(vec3(1), tint))
+  const grain = isInset.select(1, tinted.w);
+  const colorNode = mix(average.xyz, photo.rgb, grain)
+    .mul(isInset.select(vec3(1), tinted.xyz))
     .mul(shade)
     .mul(mix(look.x, float(1), joints));
   // Where people walk and lean, it is a little duller.
   const worn = sample(hollows(), positionWorld.xz.add(positionWorld.y).div(9)).r.sub(0.35).max(0);
-  m.roughnessNode = detail.b
-    .mul(uniform(style.rough ?? 1))
+  const roughnessNode = detail.b
+    .mul(average.w)
     .add(worn.mul(0.12))
     .add(joints.oneMinus().mul(0.4))
     .clamp(0.05, 1);
-  m.metalnessNode = uniform(style.metal ?? 0).mul(joints);
+  const metalnessNode = make.w.mul(joints);
 
   const n = normalWorldGeometry;
   const level = n.y.abs().greaterThan(0.7);
@@ -233,15 +273,11 @@ function photographed(name: string, style: SurfaceStyle, from: BankPictures) {
     .select(vec3(0, 0, 1), vec3(1, 0, 0));
   const right = level.select(vec3(1, 0, 0), alongX);
   const top = level.select(vec3(0, 0, 1), vec3(0, 1, 0));
-  const tip = detail.xy
-    .mul(2)
-    .sub(1)
-    .mul(uniform(style.relief ?? 1))
-    .add(chance.xy.sub(0.5).mul(0.006));
-  m.normalNode = cameraViewMatrix
+  const tip = detail.xy.mul(2).sub(1).mul(make.z).add(chance.xy.sub(0.5).mul(0.006));
+  const normalNode = cameraViewMatrix
     .transformDirection(right.mul(tip.x).add(top.mul(tip.y)).add(n))
     .normalize() as Node<'vec3'>;
-  return m;
+  return { colorNode, roughnessNode, metalnessNode, normalNode };
 }
 
 /** How bright a screen is. */
@@ -262,8 +298,12 @@ const printed = (name: string, map: Texture | undefined, plain: number, roughnes
  */
 export function createBankMaterials(pictures = new BankPictures()): BankMaterials {
   const out = {} as Record<BankSurface, MeshStandardNodeMaterial>;
-  for (const [name, style] of Object.entries(SURFACES) as [Photographed, SurfaceStyle][])
-    out[name] = photographed(name, style, pictures);
+  const nodes = photographed(pictures);
+  for (const [name, style] of Object.entries(SURFACES) as [Photographed, SurfaceStyle][]) {
+    const m = new MeshStandardNodeMaterial({ name: `bank-${name}` });
+    out[name] = Object.assign(m, nodes);
+    Object.assign(m.userData, numbersOf(style));
+  }
   out.lamp = new MeshStandardNodeMaterial({ name: 'bank-lamp', color: 0x222222, roughness: 0.4 });
   out.lamp.emissiveNode = lampGlow();
   out.beacon = new MeshStandardNodeMaterial({
