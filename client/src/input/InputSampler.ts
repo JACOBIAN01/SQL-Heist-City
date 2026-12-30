@@ -47,6 +47,12 @@ export class InputSampler {
   private invertY = false;
   /** Held by something other than a key: a gamepad button, a touch control. */
   private readonly virtualHeld = new Set<Action>();
+  /**
+   * Pressed since the last command, even if let go again by now. Why: a tap on a trackpad is down
+   * and up within a millisecond, between two commands, and would otherwise not shoot.
+   */
+  private readonly tapped = new Set<string>();
+  private readonly virtualTapped = new Set<Action>();
   /** Analog movement from a stick (−1…1), added to the keys. */
   private stickX = 0;
   private stickY = 0;
@@ -91,8 +97,11 @@ export class InputSampler {
 
   /** An action held or let go by something that is not a key (gamepad, touch). */
   setActionHeld(action: Action, held: boolean): void {
-    if (held) this.virtualHeld.add(action);
-    else this.virtualHeld.delete(action);
+    if (!held) this.virtualHeld.delete(action);
+    else if (!this.virtualHeld.has(action)) {
+      this.virtualHeld.add(action);
+      this.virtualTapped.add(action);
+    }
   }
 
   /** Analog movement, each −1…1 (+x right, +y forward). Zero when the stick is let go. */
@@ -140,6 +149,15 @@ export class InputSampler {
     return this.virtualHeld.has(action) || this.bindings.keys(action).some((c) => this.down.has(c));
   }
 
+  /** Whether the action was held at any moment since the last command. */
+  private pressed(action: Action): boolean {
+    return (
+      this.isHeld(action) ||
+      this.virtualTapped.has(action) ||
+      this.bindings.keys(action).some((c) => this.tapped.has(c))
+    );
+  }
+
   /** Network delay + interpolation delay as the player sees the world; the server rewinds shots by it. */
   setViewLag(ms: number): void {
     this.viewLagMs = quantiseLag(ms);
@@ -169,14 +187,17 @@ export class InputSampler {
     const does = (action: Action) => !this.still && this.isHeld(action);
     const axis = (positive: Action, negative: Action, stick: number) =>
       this.still ? 0 : (does(positive) ? 1 : 0) - (does(negative) ? 1 : 0) + stick;
+    const did = (action: Action) => !this.still && this.pressed(action);
     let buttons = 0;
-    if (does('jump')) buttons |= Button.Jump;
+    if (did('jump')) buttons |= Button.Jump;
     if (does('crouch')) buttons |= Button.Crouch;
     if (does('sprint')) buttons |= Button.Sprint;
-    if (does('fire')) buttons |= Button.Fire;
+    if (did('fire')) buttons |= Button.Fire;
     if (this.aiming) buttons |= Button.Aim;
-    if (does('reload')) buttons |= Button.Reload;
+    if (did('reload')) buttons |= Button.Reload;
     if (this.cover.sample(inCover)) buttons |= Button.Cover;
+    this.tapped.clear();
+    this.virtualTapped.clear();
     const clamp = (v: number) => Math.max(-1, Math.min(1, v));
     this.seq = (this.seq + 1) & 0xffff;
     return {
@@ -201,6 +222,7 @@ export class InputSampler {
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (isTyping(event.target)) return;
+    if (!event.repeat) this.tapped.add(event.code);
     this.down.add(event.code);
     // Stop a key the page would scroll or move focus with (Space, the arrows) while it is a game key,
     // and the browser's own Ctrl+S, Ctrl+D or Ctrl+F while someone crouches with Ctrl and walks.
@@ -217,6 +239,7 @@ export class InputSampler {
 
   private readonly releaseAll = (): void => {
     this.down.clear();
+    this.tapped.clear();
   };
 
   private readonly onMouseMove = (event: MouseEvent): void => {
@@ -231,7 +254,9 @@ export class InputSampler {
   /** Mouse buttons come through the same set as keys (`Mouse0` = left, `Mouse2` = right). */
   pressMouse(button: number, pressed: boolean): void {
     const code = `Mouse${button}`;
-    if (pressed && this.looking) this.down.add(code);
-    else this.down.delete(code);
+    if (pressed && this.looking) {
+      this.down.add(code);
+      this.tapped.add(code);
+    } else this.down.delete(code);
   }
 }
