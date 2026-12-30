@@ -3,9 +3,18 @@ import { paletteVariables } from './palettes';
 
 const VARIABLES = Object.keys(paletteVariables('default'));
 
-/** Whether the device asks for less motion. */
-export const systemReducedMotion = (): boolean =>
-  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+let asked: typeof matchMedia | undefined;
+let answer: MediaQueryList | undefined;
+
+/** Whether the device asks for less motion. The browser keeps the one answer up to date; it is read several times a frame. */
+export function systemReducedMotion(): boolean {
+  if (typeof matchMedia !== 'function') return false;
+  if (asked !== matchMedia) {
+    asked = matchMedia;
+    answer = matchMedia('(prefers-reduced-motion: reduce)');
+  }
+  return answer?.matches ?? false;
+}
 
 /** Motion that is off, for the player's choice or the device's. */
 export function reducedMotion(settings: PlayerSettings, system = systemReducedMotion()): boolean {
