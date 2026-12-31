@@ -214,7 +214,12 @@ export function playerRoutes(options: PlayerAuthOptions): Router {
   };
   // Calls with a cookie must come from the game page (CORS preflight enforces it for the custom header).
   const fromGamePage = (req: Request, res: Response): boolean => {
-    if (req.get('x-heist-player') === '1' && allowedOrigin(req.get('origin'), req)) return true;
+    const origin = req.get('origin');
+    // Why: a browser names no origin when a page reads from its own site, as the live game does. It
+    // then says so in a header that no page can set.
+    const ownRead =
+      origin === undefined && req.method === 'GET' && req.get('sec-fetch-site') === 'same-origin';
+    if (req.get('x-heist-player') === '1' && (ownRead || allowedOrigin(origin, req))) return true;
     res.status(403).json({ error: { code: 'csrf', message: 'Not from the game page' } });
     return false;
   };
