@@ -740,6 +740,26 @@ describe('player settings (22.1)', () => {
     expect(other.status).toBe(403);
   });
 
+  it('can be read as a browser asks from the live site: with no origin, but marked as its own', async () => {
+    google.state.claims = { email: 'ana@school.edu', name: 'Ana' };
+    const { cookies } = await signIn();
+    const ask = async (path: string, more: Record<string, string>, method = 'GET') =>
+      (await fetch(`${base}${path}`, { method, headers: { cookie: cookies, ...more } })).status;
+    const own = { 'x-heist-player': '1', 'sec-fetch-site': 'same-origin' };
+    for (const what of ['settings', 'profile', 'export']) {
+      const path = `/auth/player/${what}`;
+      expect(await ask(path, own), what).toBe(200);
+      expect(await ask(path, { 'x-heist-player': '1' }), what).toBe(403);
+      expect(await ask(path, { 'sec-fetch-site': 'same-origin' }), what).toBe(403);
+      for (const site of ['same-site', 'cross-site', 'none'])
+        expect(await ask(path, { ...own, 'sec-fetch-site': site }), `${what} ${site}`).toBe(403);
+      expect(await ask(path, { ...own, origin: 'https://evil.test' }), what).toBe(403);
+    }
+    // Browsers always name the origin of what changes something: without one it is refused.
+    expect(await ask('/auth/player/logout', own, 'POST')).toBe(403);
+    expect(await ask('/auth/player/me', own, 'DELETE')).toBe(403);
+  });
+
   it('goes with the account when it is deleted', async () => {
     google.state.claims = { email: 'ana@school.edu', name: 'Ana' };
     const { cookies } = await signIn();
